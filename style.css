@@ -496,3 +496,4 @@ body.editing-layout .tbtn.locked { display: block; opacity: 0.5; }
 .bar.xp > div { background: linear-gradient(90deg, #3aa8ff, #9ee6ff); }
 .lvbad { color: #ff6a6a; }
 .item.lvlocked { opacity: 0.55; border-style: dashed; }
+.m-sec { margin: 14px 0 4px; font-size: 1.05em; color: var(--gold); }

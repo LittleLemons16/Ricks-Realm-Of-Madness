@@ -13,6 +13,14 @@ export const ENEMY_TYPES = {
   gazorpazorpian: { name: 'Gazorpazorpian Warrior', hp: 135, speed: 5.4, dmg: 22, ai: 'brute', radius: 0.85, range: 2.9, rate: 1.3, windup: 0.45, drops: { schmeckles: [7, 14], health: 0.2, parts: 0.2 } },
   meeseeks: { name: 'Rogue Mr. Meeseeks', hp: 28, speed: 7.2, dmg: 7, ai: 'swarm', radius: 0.45, range: 1.8, rate: 0.75, windup: 0.2, drops: { schmeckles: [1, 4], health: 0.06 } },
 };
+// tougher variants that appear in later chapters / deeper runs (they reuse the base rigs at a bigger scale)
+Object.assign(ENEMY_TYPES, {
+  gromflomite_cmdr: { name: 'Gromflomite Commander', rig: 'gromflomite', scale: 1.25, hp: 110, speed: 4.8, dmg: 13, ai: 'ranged', radius: 0.6, range: 20, rate: 0.9, projSpeed: 38, color: 0xffb030, late: 1, drops: { schmeckles: [8, 16], health: 0.18, parts: 0.3 } },
+  cronenberg_titan: { name: 'Cronenberg Titan', rig: 'cronenberg', scale: 1.45, hp: 300, speed: 3.2, dmg: 30, ai: 'melee', radius: 1.2, range: 3.2, rate: 1.5, windup: 0.6, late: 2, drops: { schmeckles: [14, 26], health: 0.3, parts: 0.25 } },
+  gear_sapper: { name: 'Gear Sapper', rig: 'gear', scale: 1.15, hp: 90, speed: 4.6, dmg: 22, ai: 'thrower', radius: 0.6, range: 11, rate: 1.4, projSpeed: 14, color: 0xff7a30, late: 1, drops: { schmeckles: [9, 16], parts: 0.7 } },
+  gazorpazorpian_champ: { name: 'Gazorpazorpian Champion', rig: 'gazorpazorpian', scale: 1.3, hp: 260, speed: 5.8, dmg: 34, ai: 'brute', radius: 1.0, range: 3.3, rate: 1.15, windup: 0.4, late: 2, drops: { schmeckles: [16, 28], health: 0.25, parts: 0.35 } },
+  meeseeks_frenzy: { name: 'Meeseeks Frenzy', rig: 'meeseeks', scale: 1.1, hp: 45, speed: 9, dmg: 10, ai: 'swarm', radius: 0.5, range: 1.9, rate: 0.6, windup: 0.15, late: 1, drops: { schmeckles: [3, 7], health: 0.1 } },
+});
 export const ENEMY_IDS = Object.keys(ENEMY_TYPES);
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -162,9 +170,9 @@ export class Enemy {
     this.id = opts.id ?? _eid++;
     this.type = type; this.def = ENEMY_TYPES[type];
     this.team = 'enemy'; this.isPuppet = !!opts.puppet; this.elite = !!opts.elite;
-    this.rig = buildEnemy(type);
+    this.rig = buildEnemy(this.def.rig || type);
     this.root = this.rig.root;
-    this.baseScale = (this.elite ? 1.3 : 1) * (type === 'cronenberg' ? 1.15 : 1);
+    this.baseScale = (this.elite ? 1.3 : 1) * (type === 'cronenberg' ? 1.15 : 1) * (this.def.scale || 1);
     this.root.scale.setScalar(this.baseScale);
     game.scene.add(this.root);
     this.pos = pos.clone(); this.vel = new THREE.Vector3(); this.knock = new THREE.Vector3(); this.yaw = Math.random() * TAU;
@@ -410,31 +418,42 @@ export class Enemy {
  * ------------------------------------------------------------------------- */
 export const BOSS_TYPES = {
   tammy: {
-    name: 'Tammy & Phoenixperson', title: 'The Federation strikes back', hp: 1800,
+    name: 'Tammy & Phoenixperson', title: 'The Federation strikes back', hp: 2200,
     parts: [{ model: 'phoenixperson', scale: 2.3, share: 0.6, fly: 4.5, radius: 1.3, name: 'Phoenixperson' }, { model: 'tammy', scale: 1.55, share: 0.4, radius: 0.8, name: 'Tammy' }],
     phases: [1, 0.6, 0.25], quotes: ['Federation protocol engaged.', 'Phoenixperson, burn them!', 'Wedding\'s over, losers.'],
   },
   zeep: {
-    name: 'Zeep Xanflorp', title: 'in his Microverse Mech', hp: 2300,
+    name: 'Zeep Xanflorp', title: 'in his Microverse Mech', hp: 2700,
     parts: [{ model: 'zeep', scale: 1.15, share: 1, radius: 2.2, name: 'Zeep Mech' }],
     phases: [1, 0.6, 0.3], quotes: ['You stole our power, Rick!', 'Microverse, ATTACK!', 'Overdrive engaged!'],
   },
   devil: {
-    name: 'The Devil', title: 'Mr. Needful', hp: 1700,
+    name: 'The Devil', title: 'Mr. Needful', hp: 2100,
     parts: [{ model: 'devil', scale: 1.9, share: 1, radius: 0.9, name: 'Mr. Needful' }],
     phases: [1, 0.6, 0.3], quotes: ['Every item has a price.', 'Rise, my cursed children!', 'Let\'s make a deal... with DEATH!'],
   },
   evilmorty: {
-    name: 'Evil Morty', title: 'President of the Citadel', hp: 2700,
+    name: 'Evil Morty', title: 'President of the Citadel', hp: 3000,
     parts: [{ model: 'evilmorty', scale: 1.8, share: 1, radius: 0.85, name: 'Evil Morty' }],
     phases: [1, 0.6, 0.3], quotes: ['The Citadel is mine.', 'Guards! Mortys! Now!', 'Time to leave the Central Finite Curve.'],
   },
   cromulon: {
-    name: 'Giant Cromulon', title: 'SHOW ME WHAT YOU GOT', hp: 2800,
+    name: 'Giant Cromulon', title: 'SHOW ME WHAT YOU GOT', hp: 3100,
     parts: [{ model: 'cromulon', scale: 1, share: 1, fly: 10, radius: 5.2, name: 'Cromulon', hoverBase: -5.8, heightOverride: 11.6 }],
     phases: [1, 0.66, 0.33], rhythmPhases: [1, 2], quotes: ['SHOW ME WHAT YOU GOT!', 'SHOW ME WHAT YOU GOT!!', 'DISQUALIFIED?'],
   },
 };
+// harder rematch versions: same fighting patterns, more health, new lines and extra reinforcements
+Object.assign(BOSS_TYPES, {
+  needful2: { ...BOSS_TYPES.devil, name: 'Mr. Needful, Unbound', title: 'The price just went up', hp: 3900, variant: true, minDepth: 4,
+    quotes: ['No refunds.', 'Rise, my cursed children!', 'Your soul is overdue.'], summons: [['cronenberg_titan', 2], ['cronenberg', 3]] },
+  federation2: { ...BOSS_TYPES.tammy, name: 'Federation Elite Squad', title: 'Tammy and Phoenixperson, reinforced', hp: 3700, variant: true, minDepth: 5,
+    quotes: ['Elite squad, engage.', 'Phoenixperson, full burn!', 'Nobody walks away from this.'], summons: [['gromflomite_cmdr', 2], ['gromflomite', 4]] },
+  megazeep: { ...BOSS_TYPES.zeep, name: 'Zeep Xanflorp Mk. II', title: 'Overclocked Microverse Mech', hp: 4300, variant: true, minDepth: 6,
+    quotes: ['Upgrade complete!', 'Microverse overclock!', 'Power surge, you thief!'], summons: [['gear_sapper', 3], ['gear', 3]] },
+  encore: { ...BOSS_TYPES.cromulon, name: 'Cromulon Encore', title: 'SHOW ME WHAT YOU GOT. AGAIN.', hp: 4500, variant: true, minDepth: 7,
+    quotes: ['ENCORE!', 'SHOW ME WHAT YOU GOT!!', 'DISQUALIFIED. AGAIN.'], summons: [['meeseeks_frenzy', 5]] },
+});
 export const BOSS_IDS = Object.keys(BOSS_TYPES);
 
 class BossPart {
@@ -582,6 +601,7 @@ export class Boss {
     this.game.shake(0.6, this.home);
     for (const p of this.parts) if (p.hp > 0) this.game.fx.burst(p.center().clone(), 0xff3355, 30, 10);
     if (this.def.rhythmPhases && this.def.rhythmPhases.includes(n)) this.startRhythm();
+    if (this.def.summons && n === 1) for (const [t, c] of this.def.summons) this.summon(t, c);
     if (this.type === 'tammy' && n === 1) this.summon('gromflomite', 3 + this.game.party.length);
     if (this.type === 'zeep' && n === 1) this.summon('gear', 4);
     if (this.type === 'devil' && n === 1) this.summon('cronenberg', 3);
@@ -855,7 +875,12 @@ export class EnemyManager {
   /* ---------- director ---------- */
   waveTypes() {
     const dim = this.game.world.dim;
-    return dim && dim.enemies ? dim.enemies : [['gromflomite', 1]];
+    const base = dim && dim.enemies ? dim.enemies : [['gromflomite', 1]];
+    const run = this.game.run;
+    const tier = !run?.active ? 0 : run.mode === 'story' ? Math.max(0, run.chapter - 1) : run.mode === 'bounty' ? 1 + Math.floor((run.bounty?.minLevel || 5) / 8) : Math.floor(((run.depth || 1) - 1) / 2);
+    if (tier <= 0) return base;
+    const extra = Object.entries(ENEMY_TYPES).filter(([, d]) => d.late && d.late <= tier).map(([id, d]) => [id, 1.2 * tier / d.late]);
+    return base.concat(extra);
   }
   spawnGroup(center, count, opts = {}) {
     const types = this.waveTypes();

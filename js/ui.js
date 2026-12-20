@@ -6,7 +6,7 @@
 // =============================================================================
 import * as THREE from 'three';
 import { CHARACTERS, CHARACTER_ORDER, WEAPONS, GADGETS, ARMORS, RARITIES, itemDef, itemName, scrapValue, itemReqLevel, ABILITY_UNLOCKS, xpToNext, MAX_LEVEL } from './combat.js';
-import { STORY } from './story_multiplayer.js';
+import { STORY, BOUNTIES } from './story_multiplayer.js';
 import { BOSS_TYPES } from './enemies.js';
 import { SETTING_TABS, SETTING_DEFS } from './settings_schema.js';
 
@@ -243,7 +243,12 @@ export class UI {
       return `<button class="mission focusable ${done ? 'done' : ''} ${i === save.story.chapter && !save.story.complete ? 'default-focus' : ''}" data-cmd="startStory" data-arg="${i}" ${can ? '' : 'disabled'}>
         <div class="m-title">${esc(ch.title)} ${done ? '✓' : ''}</div><div class="muted small">${esc(ch.intro)}</div><div class="m-boss">Boss: ${esc(boss.name)}${ch.keycard ? ` · Reward: ${esc(ch.keycard)}` : ''}${can ? '' : ` · 🔒 ${lockMsg}`}</div></button>`;
     }).join('');
-    this.$('mission-list').innerHTML = list + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Portal Run</div><div class="muted small">Randomised dimensions, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
+    const lv = g.playerLevel();
+    const bounties = '<h3 class="m-sec">🎯 Side Bounties <span class="muted small">repeatable, unlocked by level</span></h3>' + BOUNTIES.map((b, i) => {
+      const can = lv >= b.minLevel, n = (save.bounties || {})[b.id] || 0;
+      return `<button class="mission focusable ${n ? 'done' : ''}" data-cmd="startBounty" data-arg="${i}" ${can ? '' : 'disabled'}><div class="m-title">${esc(b.title)} ${n ? `✓×${n}` : ''}</div><div class="muted small">${esc(b.intro)}</div><div class="m-boss">Boss: ${esc(BOSS_TYPES[b.boss].name)} · Reward: 🪙${b.schmeckles}${b.seeds ? ` 🌱${b.seeds}` : ''}${can ? '' : ` · 🔒 Level ${b.minLevel}`}</div></button>`;
+    }).join('');
+    this.$('mission-list').innerHTML = list + bounties + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Portal Run</div><div class="muted small">Randomised dimensions, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
   }
   render_coop() {
     const g = this.game, s = g.save.data.settings, net = g.coop.net;

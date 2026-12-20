@@ -266,6 +266,18 @@ export const STORY = [
     intro: 'All four keycards. The Citadel doors are open. Rescue Birdperson, Squanchy and Mr. Poopybutthole, then stop Evil Morty.' },
 ];
 
+/** Repeatable side bounties: unlocked by player level, each a fixed dimension + boss with big rewards. */
+export const BOUNTIES = [
+  { id: 'b1', title: 'Scrap Collector', dim: 'gear', boss: 'zeep', minLevel: 3, schmeckles: 220, seeds: 0, intro: 'A junk dealer on Gear World will pay well if you clear out the battery thieves.' },
+  { id: 'b2', title: 'Wasteland Cleanup', dim: 'apocalypse', boss: 'devil', minLevel: 6, schmeckles: 320, seeds: 1, intro: 'Mr. Needful is selling cursed junk in the ruins of Earth. Shut down his shop.' },
+  { id: 'b3', title: 'Federation Raid', dim: 'gazorpazorp', boss: 'federation2', minLevel: 9, schmeckles: 450, seeds: 1, intro: 'The Federation sent an elite squad to take back their outpost. Welcome them.' },
+  { id: 'b4', title: 'Flesh Garden', dim: 'cronenberg', boss: 'needful2', minLevel: 12, schmeckles: 600, seeds: 1, intro: 'Mr. Needful has come back, unbound and hungry. The Cronenbergs are his new customers.' },
+  { id: 'b5', title: 'Candy Meltdown', dim: 'froopy', boss: 'encore', minLevel: 15, schmeckles: 800, seeds: 2, intro: 'The giant head is back for an encore and Froopyland is falling apart.' },
+  { id: 'b6', title: 'Overclocked', dim: 'gear', boss: 'megazeep', minLevel: 18, schmeckles: 1000, seeds: 2, intro: 'Zeep rebuilt his mech with stolen Citadel parts. Take it apart again.' },
+  { id: 'b7', title: 'Citadel Sweep', dim: 'citadel', boss: 'federation2', minLevel: 22, schmeckles: 1300, seeds: 2, intro: 'A rogue Federation unit has taken over a Citadel wing. Clear it out.' },
+  { id: 'b8', title: 'The Final Encore', dim: 'froopy', boss: 'megazeep', minLevel: 26, schmeckles: 1800, seeds: 3, intro: 'Everyone you beat has teamed up in one dimension. Make it your last bounty.' },
+];
+
 export class QuestManager {
   constructor(game) { this.game = game; }
   get progress() { return this.game.save.data.story; }
@@ -287,6 +299,10 @@ export class QuestManager {
     if (w.cells.length) lines.push({ text: `Free captured allies (${w.cells.filter((c) => c.freed).length}/${w.cells.length})`, done: w.cells.every((c) => c.freed) });
     const bossName = BOSS_TYPES[run.bossType]?.name || 'Dimension Boss';
     lines.push({ text: `Defeat ${bossName}`, done: run.bossDefeated });
+    if (run.mode === 'bounty') {
+      lines.push({ text: 'Return through the exit portal', done: false });
+      return { title: `Bounty — ${run.bounty.title}`, lines };
+    }
     if (run.mode === 'story') {
       const ch = STORY[run.chapter];
       if (ch.keycard) lines.push({ text: `Collect the ${ch.keycard}`, done: run.keycardCollected });
@@ -326,6 +342,7 @@ export class QuestManager {
  * ========================================================================= */
 export class RunManager {
   constructor(game) { this.game = game; this.reset(); }
+  get bounty() { return this.mode === 'bounty' ? BOUNTIES[this.chapter] : null; }
   reset() {
     this.active = false; this.mode = 'story'; this.depth = 1; this.chapter = 0; this.dimId = null; this.seed = 1; this.bossType = null;
     this.backpack = []; this.bossDefeated = false; this.keycardCollected = false; this.lastDims = [];
@@ -341,6 +358,7 @@ export class RunManager {
     this.seed = Math.floor(rng() * 1e9);
     if (forceDim) this.dimId = forceDim;
     else if (this.mode === 'story') this.dimId = STORY[this.chapter].dim;
+    else if (this.mode === 'bounty') this.dimId = BOUNTIES[this.chapter].dim;
     else {
       const pool = DIMENSION_IDS.filter((d) => !this.lastDims.includes(d));
       this.dimId = pool[Math.floor(rng() * pool.length)] || 'cronenberg';
@@ -348,8 +366,9 @@ export class RunManager {
     this.lastDims = [this.dimId, ...this.lastDims].slice(0, 2);
     const dimBoss = DIMENSIONS[this.dimId].boss;
     if (this.mode === 'story') this.bossType = STORY[this.chapter].boss;
+    else if (this.mode === 'bounty') this.bossType = BOUNTIES[this.chapter].boss;
     else {
-      const pool = BOSS_IDS.filter((b) => b !== 'evilmorty' || this.depth >= 5);
+      const pool = BOSS_IDS.filter((b) => (b !== 'evilmorty' || this.depth >= 5) && this.depth >= (BOSS_TYPES[b].minDepth || 0));
       this.bossType = dimBoss && rng() < 0.7 ? dimBoss : pool[Math.floor(rng() * pool.length)];
     }
     this.bossDefeated = false; this.keycardCollected = false;
@@ -367,8 +386,8 @@ export class RunManager {
   difficulty(partySize = 1) {
     const d = this.active ? this.depth : 1;
     // gentle on-ramp: the first chapter is easy and each one after ramps up; endless mode starts mild and grows with depth
-    const chapterBoost = this.mode === 'story' ? this.chapter * 0.2 : 0;
-    const ease = this.mode === 'story' ? [0.7, 0.85, 0.95, 1.05, 1.15][Math.min(4, this.chapter)] : Math.min(1, 0.8 + (d - 1) * 0.07);
+    const chapterBoost = this.mode === 'story' ? this.chapter * 0.2 : this.mode === 'bounty' ? BOUNTIES[this.chapter].minLevel * 0.045 : 0;
+    const ease = this.mode === 'story' ? [0.7, 0.85, 0.95, 1.05, 1.15][Math.min(4, this.chapter)] : this.mode === 'bounty' ? 0.95 : Math.min(1, 0.8 + (d - 1) * 0.07);
     return { hp: ease * (1 + (d - 1) * 0.16 + chapterBoost) * (1 + (partySize - 1) * 0.45), dmg: Math.min(1, ease + 0.1) * (1 + (d - 1) * 0.1 + chapterBoost * 0.5) };
   }
 }
