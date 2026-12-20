@@ -15,11 +15,11 @@ export const ENEMY_TYPES = {
 };
 // tougher variants that appear in later chapters / deeper runs (they reuse the base rigs at a bigger scale)
 Object.assign(ENEMY_TYPES, {
-  gromflomite_cmdr: { name: 'Gromflomite Commander', rig: 'gromflomite', scale: 1.25, hp: 110, speed: 4.8, dmg: 13, ai: 'ranged', radius: 0.6, range: 20, rate: 0.9, projSpeed: 38, color: 0xffb030, late: 1, drops: { schmeckles: [8, 16], health: 0.18, parts: 0.3 } },
-  cronenberg_titan: { name: 'Cronenberg Titan', rig: 'cronenberg', scale: 1.45, hp: 300, speed: 3.2, dmg: 30, ai: 'melee', radius: 1.2, range: 3.2, rate: 1.5, windup: 0.6, late: 2, drops: { schmeckles: [14, 26], health: 0.3, parts: 0.25 } },
-  gear_sapper: { name: 'Gear Sapper', rig: 'gear', scale: 1.15, hp: 90, speed: 4.6, dmg: 22, ai: 'thrower', radius: 0.6, range: 11, rate: 1.4, projSpeed: 14, color: 0xff7a30, late: 1, drops: { schmeckles: [9, 16], parts: 0.7 } },
-  gazorpazorpian_champ: { name: 'Gazorpazorpian Champion', rig: 'gazorpazorpian', scale: 1.3, hp: 260, speed: 5.8, dmg: 34, ai: 'brute', radius: 1.0, range: 3.3, rate: 1.15, windup: 0.4, late: 2, drops: { schmeckles: [16, 28], health: 0.25, parts: 0.35 } },
-  meeseeks_frenzy: { name: 'Meeseeks Frenzy', rig: 'meeseeks', scale: 1.1, hp: 45, speed: 9, dmg: 10, ai: 'swarm', radius: 0.5, range: 1.9, rate: 0.6, windup: 0.15, late: 1, drops: { schmeckles: [3, 7], health: 0.1 } },
+  gromflomite_cmdr: { name: 'Gromflomite Commander', rig: 'gromflomite', scale: 1.25, hp: 110, speed: 4.8, dmg: 13, ai: 'ranged', radius: 0.6, range: 20, rate: 0.9, projSpeed: 38, color: 0xffb030, tint: 0xffc860, late: 1, drops: { schmeckles: [8, 16], health: 0.18, parts: 0.3 } },
+  cronenberg_titan: { name: 'Cronenberg Titan', rig: 'cronenberg', scale: 1.45, hp: 300, speed: 3.2, dmg: 30, ai: 'melee', radius: 1.2, range: 3.2, rate: 1.5, windup: 0.6, tint: 0xc8a0ff, late: 2, drops: { schmeckles: [14, 26], health: 0.3, parts: 0.25 } },
+  gear_sapper: { name: 'Gear Sapper', rig: 'gear', scale: 1.15, hp: 90, speed: 4.6, dmg: 22, ai: 'thrower', radius: 0.6, range: 11, rate: 1.4, projSpeed: 14, color: 0xff7a30, tint: 0xff9060, late: 1, drops: { schmeckles: [9, 16], parts: 0.7 } },
+  gazorpazorpian_champ: { name: 'Gazorpazorpian Champion', rig: 'gazorpazorpian', scale: 1.3, hp: 260, speed: 5.8, dmg: 34, ai: 'brute', radius: 1.0, range: 3.3, rate: 1.15, windup: 0.4, tint: 0x80c8ff, late: 2, drops: { schmeckles: [16, 28], health: 0.25, parts: 0.35 } },
+  meeseeks_frenzy: { name: 'Meeseeks Frenzy', rig: 'meeseeks', scale: 1.1, hp: 45, speed: 9, dmg: 10, ai: 'swarm', radius: 0.5, range: 1.9, rate: 0.6, windup: 0.15, tint: 0xff80c0, late: 1, drops: { schmeckles: [3, 7], health: 0.1 } },
 });
 export const ENEMY_IDS = Object.keys(ENEMY_TYPES);
 
@@ -172,6 +172,7 @@ export class Enemy {
     this.team = 'enemy'; this.isPuppet = !!opts.puppet; this.elite = !!opts.elite;
     this.rig = buildEnemy(this.def.rig || type);
     this.root = this.rig.root;
+    if (this.def.tint && this.rig.material?.color) this.rig.material.color.setHex(this.def.tint);
     this.baseScale = (this.elite ? 1.3 : 1) * (type === 'cronenberg' ? 1.15 : 1) * (this.def.scale || 1);
     this.root.scale.setScalar(this.baseScale);
     game.scene.add(this.root);
@@ -445,13 +446,13 @@ export const BOSS_TYPES = {
 };
 // harder rematch versions: same fighting patterns, more health, new lines and extra reinforcements
 Object.assign(BOSS_TYPES, {
-  needful2: { ...BOSS_TYPES.devil, name: 'Mr. Needful, Unbound', title: 'The price just went up', hp: 3900, variant: true, minDepth: 4,
+  needful2: { tint: 0xc090ff, scaleMul: 1.15, ...BOSS_TYPES.devil, name: 'Mr. Needful, Unbound', title: 'The price just went up', hp: 3900, variant: true, minDepth: 4,
     quotes: ['No refunds.', 'Rise, my cursed children!', 'Your soul is overdue.'], summons: [['cronenberg_titan', 2], ['cronenberg', 3]] },
-  federation2: { ...BOSS_TYPES.tammy, name: 'Federation Elite Squad', title: 'Tammy and Phoenixperson, reinforced', hp: 3700, variant: true, minDepth: 5,
+  federation2: { tint: 0x90c0ff, scaleMul: 1.15, ...BOSS_TYPES.tammy, name: 'Federation Elite Squad', title: 'Tammy and Phoenixperson, reinforced', hp: 3700, variant: true, minDepth: 5,
     quotes: ['Elite squad, engage.', 'Phoenixperson, full burn!', 'Nobody walks away from this.'], summons: [['gromflomite_cmdr', 2], ['gromflomite', 4]] },
-  megazeep: { ...BOSS_TYPES.zeep, name: 'Zeep Xanflorp Mk. II', title: 'Overclocked Microverse Mech', hp: 4300, variant: true, minDepth: 6,
+  megazeep: { tint: 0xffd060, scaleMul: 1.15, ...BOSS_TYPES.zeep, name: 'Zeep Xanflorp Mk. II', title: 'Overclocked Microverse Mech', hp: 4300, variant: true, minDepth: 6,
     quotes: ['Upgrade complete!', 'Microverse overclock!', 'Power surge, you thief!'], summons: [['gear_sapper', 3], ['gear', 3]] },
-  encore: { ...BOSS_TYPES.cromulon, name: 'Cromulon Encore', title: 'SHOW ME WHAT YOU GOT. AGAIN.', hp: 4500, variant: true, minDepth: 7,
+  encore: { tint: 0xff90e0, scaleMul: 1.15, ...BOSS_TYPES.cromulon, name: 'Cromulon Encore', title: 'SHOW ME WHAT YOU GOT. AGAIN.', hp: 4500, variant: true, minDepth: 7,
     quotes: ['ENCORE!', 'SHOW ME WHAT YOU GOT!!', 'DISQUALIFIED. AGAIN.'], summons: [['meeseeks_frenzy', 5]] },
 });
 export const BOSS_IDS = Object.keys(BOSS_TYPES);
@@ -460,10 +461,13 @@ class BossPart {
   constructor(boss, def, index) {
     this.boss = boss; this.def = def; this.index = index; this.game = boss.game;
     this.id = `${boss.id}_${index}`; this.team = 'enemy'; this.isBoss = true; this.isPuppet = boss.isPuppet;
-    this.rig = buildBoss(def.model); this.root = this.rig.root; this.root.scale.setScalar(def.scale);
+    this.rig = buildBoss(def.model); this.root = this.rig.root;
+    const mul = boss.def.scaleMul || 1; this.sizeMul = mul;
+    if (boss.def.tint && this.rig.material?.color) this.rig.material.color.setHex(boss.def.tint);
+    this.root.scale.setScalar(def.scale * mul);
     this.game.scene.add(this.root);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.yaw = 0; this.phase = 0;
-    this.radius = def.radius; this.height = def.heightOverride ?? this.rig.dims.height * def.scale; this.hoverBase = def.hoverBase || 0;
+    this.radius = def.radius * mul; this.height = def.heightOverride ?? this.rig.dims.height * def.scale * mul; this.hoverBase = def.hoverBase || 0;
     this.maxHp = Math.round(boss.maxHp * def.share); this.hp = this.maxHp; this.flashT = 0; this.attackT = 2 + index; this.anim = 0;
     this._c = new THREE.Vector3(); this.st = { frozenT: 0, shrinkT: 0 };
     this.net = { pos: new THREE.Vector3(), yaw: 0 };
