@@ -94,13 +94,29 @@ export function toonMaterial(opts = {}) {
   return new THREE.MeshToonMaterial({ gradientMap: toonGradient(), ...opts });
 }
 /** Toon material with a soft cel rim light: gives characters a cleaner, polished silhouette. */
+let _charGradient = null;
+/** Finer 6-step ramp for characters: smoother, higher-definition shading that still reads as cel. */
+function charGradient() {
+  if (!_charGradient) {
+    _charGradient = new THREE.DataTexture(new Uint8Array([78, 118, 160, 198, 232, 255]), 6, 1, THREE.RedFormat);
+    _charGradient.minFilter = _charGradient.magFilter = THREE.NearestFilter;
+    _charGradient.generateMipmaps = false; _charGradient.needsUpdate = true;
+  }
+  return _charGradient;
+}
 export function rimToonMaterial(opts = {}) {
-  const m = toonMaterial(opts);
+  const m = new THREE.MeshToonMaterial({ gradientMap: charGradient(), ...opts });
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-      float rimK = smoothstep(0.58, 0.72, rimF);
-      outgoingLight += (diffuseColor.rgb * 0.38 + vec3(0.06)) * rimK;
+      vec3 viewDirR = normalize(vViewPosition);
+      float rimF = 1.0 - clamp(dot(normal, viewDirR), 0.0, 1.0);
+      float rimK = smoothstep(0.6, 0.74, rimF);
+      outgoingLight += (diffuseColor.rgb * 0.34 + vec3(0.05)) * rimK;
+      #if NUM_DIR_LIGHTS > 0
+        vec3 halfR = normalize(directionalLights[0].direction + viewDirR);
+        float specR = pow(max(dot(normal, halfR), 0.0), 90.0);
+        outgoingLight += directionalLights[0].color * smoothstep(0.55, 0.75, specR) * 0.035;
+      #endif
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'rimToon';
@@ -163,14 +179,18 @@ export function addOutline(mesh) {
 /* ----------------------------------------------------------------------------
  * Smooth geometry primitives
  * ------------------------------------------------------------------------- */
+/** Mesh detail level (1 = full HD). Set once at startup: phones / Performance mode build lighter meshes. */
+let DETAIL = 1;
+export function setModelDetail(k) { DETAIL = clamp(k, 0.4, 1); }
+const sd = (n, min = 3) => Math.max(min, Math.round(n * DETAIL));
 export const G = {
-  sphere: (r = 1, w = 32, h = 24) => new THREE.SphereGeometry(r, w, h),
-  hemi: (r = 1, thetaLen = Math.PI / 2, w = 32, h = 16) => new THREE.SphereGeometry(r, w, h, 0, TAU, 0, thetaLen),
-  capsule: (r, len, cap = 10, rad = 24) => new THREE.CapsuleGeometry(r, Math.max(0.001, len), cap, rad),
-  cyl: (rt, rb, h, rad = 32, hs = 1, open = false) => new THREE.CylinderGeometry(rt, rb, h, rad, hs, open),
-  cone: (r, h, rad = 28) => new THREE.ConeGeometry(r, h, rad, 4),
-  torus: (R, r, rs = 16, ts = 48, arc = TAU) => new THREE.TorusGeometry(R, r, rs, ts, arc),
-  lathe: (pts, seg = 40, phiStart = 0, phiLen = TAU) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), seg, phiStart, phiLen),
+  sphere: (r = 1, w = 32, h = 24) => new THREE.SphereGeometry(r, sd(w, 8), sd(h, 6)),
+  hemi: (r = 1, thetaLen = Math.PI / 2, w = 32, h = 16) => new THREE.SphereGeometry(r, sd(w, 8), sd(h, 4), 0, TAU, 0, thetaLen),
+  capsule: (r, len, cap = 10, rad = 24) => new THREE.CapsuleGeometry(r, Math.max(0.001, len), sd(cap, 3), sd(rad, 8)),
+  cyl: (rt, rb, h, rad = 32, hs = 1, open = false) => new THREE.CylinderGeometry(rt, rb, h, sd(rad, 6), hs, open),
+  cone: (r, h, rad = 28) => new THREE.ConeGeometry(r, h, sd(rad, 6), 4),
+  torus: (R, r, rs = 16, ts = 48, arc = TAU) => new THREE.TorusGeometry(R, r, sd(rs, 5), sd(ts, 10), arc),
+  lathe: (pts, seg = 40, phiStart = 0, phiLen = TAU) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), sd(seg, 8), phiStart, phiLen),
   tube: (pts, r = 0.05, seg = 48, rad = 12) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, rad, false),
   /** Rounded box built by inflating a sphere around an inner box: perfectly smooth normals. */
   roundBox(w, h, d, r = 0.06, seg = 28) {
@@ -346,8 +366,8 @@ function smoothProfile(pts, n = 36) {
   return c.getPoints(n).map((v) => [Math.max(0.0001, v.x), v.y]);
 }
 /** Smooth tapered limb segment hanging down from its pivot: radius r0 at the joint, r1 at the far end, rounded caps. */
-function taper(r0, r1, len, seg = 22) {
-  const pts = [], n = 6;
+function taper(r0, r1, len, seg = 32) {
+  const pts = [], n = 10;
   for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + (i / n) * (Math.PI / 2); pts.push([Math.max(0.0001, Math.cos(a) * r1), -len + Math.sin(a) * r1]); }
   for (let i = 1; i <= n; i++) { const a = (i / n) * (Math.PI / 2); pts.push([Math.max(0.0001, Math.cos(a) * r0), Math.sin(a) * r0]); }
   return G.lathe(pts, seg);
@@ -367,7 +387,7 @@ function humanoid(key, opts, extra) {
       legLen: 0.82, legR: 0.1, hipW: 0.13, torsoLen: 0.62, torsoR: 0.22, torsoScale: [1.12, 1, 0.82],
       shoulderW: 0.29, armLen: 0.64, armR: 0.075, armY: null, headR: 0.25, headScale: [1, 1.05, 1], neck: 0.07,
       skin: 0xf2c9a0, shirt: 0x8888cc, pants: 0x553322, shoes: 0x222222, hands: null, sleeves: true,
-      eyeScale: 1, eyeWhite: 0xffffff, pupil: 0x111111, iris: null, brows: null, browTilt: 0, ears: false,
+      eyeScale: 1, eyeWhite: 0xffffff, pupil: 0x111111, iris: null, brows: null, browTilt: 0, ears: false, nose: 0, lids: 0,
       belt: undefined, noEyes: false, noTorso: false, noNeck: false,
     }, opts);
     const armY = d.armY != null ? d.armY : d.torsoLen - 0.05;
@@ -415,8 +435,15 @@ function humanoid(key, opts, extra) {
       P['arm' + s].add(taper(d.armR * 1.05, d.armR * 0.94, upper), sleeve);
       P['fore' + s].add(taper(d.armR * 0.94, d.armR * 0.8, lower - d.armR * 0.6), sleeve);
       if (d.sleeves && d.shirt !== d.skin) P['fore' + s].add(G.torus(d.armR * 0.84, d.armR * 0.2, 10, 24), tint(d.shirt, -0.15), { pos: [0, -lower + d.armR * 0.75, 0], rot: [Math.PI / 2, 0, 0] });
-      P['hand' + s].add(G.sphere(d.armR * 1.28, 22, 16), hand, { pos: [0, -d.armR * 0.25, 0.01], scale: [0.92, 1.12, 0.82] });
-      P['hand' + s].add(G.capsule(d.armR * 0.42, d.armR * 0.55, 6, 12), hand, { pos: [-sx * d.armR * 0.55, -d.armR * 0.05, d.armR * 0.62], dir: [-sx * 0.35, -0.55, 1] });
+      // hand: palm + three relaxed, curled fingers + thumb
+      const ar = d.armR;
+      P['hand' + s].add(G.sphere(ar * 1.12, 32, 24), hand, { pos: [0, -ar * 0.15, 0.01], scale: [0.95, 1.05, 0.72] });
+      for (let f = 0; f < 3; f++) {
+        const fx = (f - 1) * ar * 0.56;
+        P['hand' + s].add(G.capsule(ar * 0.27, ar * 0.42, 8, 16), hand, { pos: [fx, -ar * 1.02, ar * 0.12], dir: [fx * 0.6, -1, 0.42] });
+        P['hand' + s].add(G.sphere(ar * 0.27, 16, 12), hand, { pos: [fx * 1.05, -ar * 1.42, ar * 0.42] });
+      }
+      P['hand' + s].add(G.capsule(ar * 0.3, ar * 0.5, 8, 16), hand, { pos: [-sx * ar * 0.62, -ar * 0.32, ar * 0.5], dir: [-sx * 0.45, -0.6, 1] });
     }
     if (!d.noTorso) {
       const r = d.torsoR, L = d.torsoLen;
@@ -433,7 +460,8 @@ function humanoid(key, opts, extra) {
       }
     }
     if (!d.noNeck) P.torso.add(G.cyl(d.headR * 0.3, d.headR * 0.36, d.neck + 0.12, 24), d.skin, { pos: [0, d.torsoLen + d.neck / 2, 0] });
-    P.head.add(G.sphere(d.headR, 44, 32), d.skin, { pos: hc, scale: hs });
+    P.head.add(G.sphere(d.headR, 64, 48), d.skin, { pos: hc, scale: hs });
+    if (d.nose) P.head.add(G.sphere(d.headR * 0.13 * d.nose, 24, 18), tint(d.skin, -0.04), { pos: surf([0, -0.08, 1], 0.99), scale: [0.85, 1.05, 1.15] });
     if (d.ears) {
       for (const sx of [1, -1]) {
         const ep = surf([sx, 0.02, 0.05], 0.96);
@@ -445,7 +473,12 @@ function humanoid(key, opts, extra) {
       for (const sx of [1, -1]) {
         const er = d.headR * 0.21 * d.eyeScale;
         const ep = surf([0.36 * sx, 0.16, 0.92], 0.9); ep[1] -= eyeY;
-        P.eyes.add(G.sphere(er, 26, 20), d.eyeWhite, { pos: ep, scale: [1, 1.1, 0.75] });
+        P.eyes.add(G.sphere(er, 36, 28), d.eyeWhite, { pos: ep, scale: [1, 1.1, 0.75] });
+        if (d.lids) {
+          // upper-lid crease line and a soft lower-lid line: gives the face definition
+          P.head.add(G.torus(er * 1.08, er * 0.085, 8, 32, Math.PI * 0.8), tint(d.skin, -0.32), { pos: [ep[0], ep[1] + eyeY + er * 0.12, ep[2] - er * 0.05], rot: [-0.35, 0, Math.PI * 0.1] });
+          if (d.lids > 1) P.head.add(G.torus(er * 0.95, er * 0.07, 8, 28, Math.PI * 0.6), tint(d.skin, -0.18), { pos: [ep[0], ep[1] + eyeY - er * 0.25, ep[2] - er * 0.05], rot: [0.25, 0, Math.PI * 1.2] });
+        }
         const front = [ep[0] - sx * er * 0.05, ep[1], ep[2] + er * 0.6];
         if (d.iris != null) P.eyes.add(G.sphere(er * 0.46, 18, 12), d.iris, { pos: [front[0], front[1], front[2] - er * 0.04], scale: [1, 1, 0.5] });
         P.eyes.add(G.sphere(er * (d.iris != null ? 0.26 : 0.34), 16, 12), d.pupil, { pos: [front[0], front[1], front[2] + er * 0.05], scale: [1, 1, 0.6] });
@@ -469,13 +502,12 @@ function humanoid(key, opts, extra) {
 const CHAR_BUILDERS = {
   rick: (variant) => humanoid('rick' + variant, {
     legLen: 0.92, legR: 0.095, torsoLen: 0.66, torsoR: 0.2, shoulderW: 0.28, armLen: 0.7, headR: 0.25, headScale: [0.95, 1.18, 1.02],
-    skin: 0xead6be, shirt: 0x9fd4e8, pants: 0x7a5233, shoes: 0x3a2a1e, sleeves: true, ears: true,
+    skin: 0xead6be, shirt: 0x9fd4e8, pants: 0x7a5233, shoes: 0x3a2a1e, sleeves: true, ears: true, lids: 2,
   }, ({ d, P, surf, hc }) => {
     const coat = 0xf4f6f6;
     // flared lab coat, open at the front
     P.torso.add(G.lathe([[0.22, -0.62], [0.34, -0.6], [0.32, -0.2], [0.27, 0.22], [0.27, 0.5], [0.25, 0.62], [0.2, 0.7], [0.12, 0.74]], 48, 0.6, TAU - 1.2), coat, { scale: [1.15, 1, 0.95] });
     P.torso.add(G.roundBox(0.05, 0.07, 0.02, 0.008, 8), 0x3a6ec8, { pos: [-0.17, d.torsoLen - 0.24, 0.24], rot: [-0.1, -0.35, 0] });
-    P.torso.add(G.torus(0.13, 0.04, 12, 32), coat, { pos: [0, d.torsoLen + 0.01, 0], rot: [Math.PI / 2, 0, 0], scale: [1.25, 1, 1] });
     for (const s of ['L', 'R']) {
       P['arm' + s].add(G.sphere(d.armR * 1.42, 22, 16), coat);
       const sx = s === 'L' ? 1 : -1;
@@ -485,22 +517,30 @@ const CHAR_BUILDERS = {
     }
     // spiky blue-grey hair
     const hair = 0xa6d5e6;
-    const spikes = [[0, 0.95, -0.25], [0.45, 0.75, -0.45], [-0.45, 0.75, -0.45], [0.75, 0.35, -0.55], [-0.75, 0.35, -0.55], [0.3, 0.45, -0.85], [-0.3, 0.45, -0.85], [0, 0.65, -0.75], [0.85, 0.05, -0.4], [-0.85, 0.05, -0.4]];
-    P.head.add(G.hemi(d.headR * 1.02, 1.4, 32, 20), hair, { pos: [hc[0], hc[1] + 0.02, hc[2] - 0.03], rot: [-0.5, 0, 0], scale: [0.98, 1.2, 1.02] });
-    for (const sp of spikes) {
+    const spikes = [[0, 0.95, -0.25], [0.45, 0.75, -0.45], [-0.45, 0.75, -0.45], [0.75, 0.35, -0.55], [-0.75, 0.35, -0.55], [0.3, 0.45, -0.85], [-0.3, 0.45, -0.85], [0, 0.65, -0.75], [0.85, 0.05, -0.4], [-0.85, 0.05, -0.4],
+      [0.22, 0.95, 0.05], [-0.22, 0.95, 0.05], [0.6, 0.6, -0.1], [-0.6, 0.6, -0.1], [0, 0.3, -1], [0.55, 0.1, -0.8], [-0.55, 0.1, -0.8], [0.9, -0.2, -0.25], [-0.9, -0.2, -0.25]];
+    P.head.add(G.hemi(d.headR * 1.02, 1.4, 48, 28), hair, { pos: [hc[0], hc[1] + 0.02, hc[2] - 0.03], rot: [-0.5, 0, 0], scale: [0.98, 1.2, 1.02] });
+    spikes.forEach((sp, i) => {
       const base = surf([sp[0] * 0.6, sp[1] * 0.6 + 0.3, sp[2] * 0.6], 0.82);
-      P.head.add(G.cone(0.085, 0.36, 24), hair, { pos: [base[0] + sp[0] * 0.12, base[1] + sp[1] * 0.12, base[2] + sp[2] * 0.12], dir: sp });
-    }
-    P.head.add(G.capsule(0.03, 0.3, 6, 12), 0x8fb9c8, { pos: surf([0, 0.42, 0.86], 0.98), rot: [0, 0, Math.PI / 2] });
-    P.head.add(G.capsule(0.018, 0.11, 6, 10), 0x6a3a3a, { pos: surf([0, -0.45, 0.88], 0.98), rot: [0, 0, Math.PI / 2] });
-    P.head.add(G.sphere(0.04, 16, 12), 0xd8bfa4, { pos: surf([0, -0.05, 1], 1.02), scale: [1, 1.4, 1] });
+      const len = 0.3 + ((i * 37) % 11) * 0.012, r = 0.075 + ((i * 13) % 5) * 0.004;
+      P.head.add(G.cone(r, len, 32), i % 3 === 0 ? tint(hair, 0.12) : hair, { pos: [base[0] + sp[0] * 0.12, base[1] + sp[1] * 0.12, base[2] + sp[2] * 0.12], dir: sp });
+    });
+    // unibrow, mouth with lip, long nose, tired under-eye bags
+    P.head.add(G.capsule(0.032, 0.3, 10, 20), 0x8fb9c8, { pos: surf([0, 0.42, 0.86], 0.99), rot: [0, 0, Math.PI / 2], scale: [1, 1, 0.8] });
+    P.head.add(G.capsule(0.022, 0.13, 10, 16), 0x5a2a2a, { pos: surf([0, -0.45, 0.88], 0.99), rot: [0, 0, Math.PI / 2] });
+    P.head.add(G.capsule(0.013, 0.11, 8, 12), tint(d.skin, -0.25), { pos: surf([0, -0.56, 0.86], 1.0), rot: [0, 0, Math.PI / 2] });
+    P.head.add(G.sphere(0.045, 28, 20), tint(d.skin, -0.05), { pos: surf([0, -0.08, 1], 1.03), scale: [0.9, 1.55, 1.2] });
+    for (const sx of [1, -1]) P.head.add(G.torus(0.04, 0.006, 6, 24, Math.PI * 0.7), tint(d.skin, -0.28), { pos: surf([0.36 * sx, -0.06, 0.93], 1.0), rot: [0.2, 0, Math.PI * 1.15] });
   }),
   morty: (variant) => humanoid('morty' + variant, {
     legLen: 0.56, legR: 0.1, torsoLen: 0.5, torsoR: 0.21, shoulderW: 0.26, armLen: 0.5, headR: 0.31, headScale: [1.05, 0.98, 1],
     skin: 0xf3cfa4, shirt: variant === 'evil' ? 0x2e2f4a : 0xf3dc4b, pants: variant === 'evil' ? 0x1c1c28 : 0x2f63b8, shoes: 0xeeeeee,
-    eyeScale: 1.15, ears: true, brows: 0x5a3216, browTilt: -0.12,
+    eyeScale: 1.15, ears: true, brows: 0x5a3216, browTilt: -0.12, lids: 1, nose: 0.8,
   }, ({ d, P, surf, hc }) => {
-    P.head.add(G.hemi(d.headR * 1.04, 1.45, 36, 20), 0x6a3d1c, { pos: [hc[0], hc[1] + 0.03, hc[2] - 0.03], rot: [-0.45, 0, 0], scale: [1.05, 1.02, 1.06] });
+    const mhair = 0x6a3d1c;
+    P.head.add(G.hemi(d.headR * 1.04, 1.45, 56, 28), mhair, { pos: [hc[0], hc[1] + 0.03, hc[2] - 0.03], rot: [-0.45, 0, 0], scale: [1.05, 1.02, 1.06] });
+    // sideburns so the cut doesn't read as a helmet
+    for (const sx of [1, -1]) P.head.add(G.capsule(d.headR * 0.08, d.headR * 0.2, 8, 12), mhair, { pos: surf([0.97 * sx, 0.15, 0.12], 1.0) });
     P.head.add(G.capsule(0.022, 0.1, 6, 10), 0x7a3a3a, { pos: surf([0, -0.42, 0.9], 0.99), rot: [0, 0, Math.PI / 2] });
     if (variant === 'evil') {
       const ep = surf([-0.36, 0.16, 0.92], 0.98);
@@ -510,7 +550,7 @@ const CHAR_BUILDERS = {
   }),
   summer: (variant) => humanoid('summer' + variant, {
     legLen: 0.78, legR: 0.09, torsoLen: 0.56, torsoR: 0.18, shoulderW: 0.24, armLen: 0.6, armR: 0.065, headR: 0.25,
-    skin: 0xf3cfa4, shirt: 0xf26aa2, pants: 0xf6f6f6, shoes: 0x333344, sleeves: false, ears: true, brows: 0xb8471f, browTilt: 0.1, iris: 0x3a7a4a,
+    skin: 0xf3cfa4, shirt: 0xf26aa2, pants: 0xf6f6f6, shoes: 0x333344, sleeves: false, ears: true, brows: 0xb8471f, browTilt: 0.1, iris: 0x3a7a4a, lids: 1, nose: 0.7,
   }, ({ d, P, surf, hc }) => {
     const hair = 0xd9562a;
     P.head.add(G.hemi(d.headR * 1.05, 1.6, 36, 20), hair, { pos: [hc[0], hc[1] + 0.02, hc[2] - 0.04], rot: [-0.6, 0, 0], scale: [1.04, 1.06, 1.08] });
@@ -536,7 +576,7 @@ const CHAR_BUILDERS = {
       if (phoenix) P.head.glowAdd(G.cone(0.05, 0.36, 18), crest, { pos: p, dir });
       else P.head.add(G.cone(0.05, 0.34, 18), crest, { pos: p, dir });
     }
-    P.torso.add(G.torus(d.torsoR * 1.2, 0.03, 10, 40), 0x3a2a1a, { pos: [0, d.torsoLen * 0.5, 0], rot: [Math.PI / 2, 0, 0.4], scale: [1.1, 0.85, 1] });
+    P.torso.add(G.torus(d.torsoR * 1.12, 0.032, 12, 48), 0x3a2a1a, { pos: [0, d.torsoLen * 0.55, 0.01], rot: [Math.PI / 2, 0.62, 0], scale: [1.12, 0.86, 1] });
     for (const sx of [1, -1]) {
       const wing = [0.38 * sx, -0.1, -0.06];
       const tint = phoenix ? 0xff6a1a : 0x7a4a2a;
@@ -857,7 +897,7 @@ export function buildBoss(type) {
     case 'phoenixperson': return buildCharacter('birdperson', 'phoenix');
     case 'tammy': return humanoid('tammy', {
       legLen: 0.82, legR: 0.09, torsoLen: 0.56, torsoR: 0.18, shoulderW: 0.24, armLen: 0.6, armR: 0.06, headR: 0.24,
-      skin: 0xf6d2b0, shirt: 0xff7ab8, pants: 0x3a5aa0, shoes: 0xffffff, sleeves: false, ears: true, brows: 0xc8a840,
+      skin: 0xf6d2b0, shirt: 0xff7ab8, pants: 0x3a5aa0, shoes: 0xffffff, sleeves: false, ears: true, brows: 0xc8a840, lids: 1, nose: 0.7, iris: 0x4a7ac8,
     }, ({ P, hc, d }) => {
       P.head.add(G.hemi(d.headR * 1.06, 1.7, 36, 20), 0xf7dd6a, { pos: [hc[0], hc[1] + 0.02, hc[2] - 0.05], rot: [-0.6, 0, 0], scale: [1.05, 1.08, 1.1] });
       P.head.add(G.capsule(0.11, 0.36, 8, 16), 0xf7dd6a, { pos: [0, hc[1] - 0.18, -d.headR * 0.85] });
@@ -866,7 +906,7 @@ export function buildBoss(type) {
     });
     case 'devil': return humanoid('devil', {
       legLen: 0.9, legR: 0.1, torsoLen: 0.68, torsoR: 0.23, shoulderW: 0.3, armLen: 0.68, headR: 0.24, headScale: [0.95, 1.12, 1],
-      skin: 0xd8826a, shirt: 0x1d1a24, pants: 0x1d1a24, shoes: 0x0c0c0c, eyeWhite: 0xfff2a0, pupil: 0xb00000, ears: true, brows: 0x2a0a0a, browTilt: -0.35,
+      skin: 0xd8826a, shirt: 0x1d1a24, pants: 0x1d1a24, shoes: 0x0c0c0c, eyeWhite: 0xfff2a0, pupil: 0xb00000, ears: true, brows: 0x2a0a0a, browTilt: -0.35, lids: 2, nose: 1.2,
     }, ({ P, surf, hc, d }) => {
       for (const sx of [1, -1]) P.head.add(G.cone(0.055, 0.28, 20), 0x2a0a0a, { pos: surf([0.45 * sx, 0.85, 0.2], 0.85), dir: [0.45 * sx, 1, 0.15] });
       P.head.add(G.cone(0.07, 0.22, 20), 0x4a3a3a, { pos: surf([0, -0.95, 0.4], 1.02), dir: [0, -1, 0.3] });
