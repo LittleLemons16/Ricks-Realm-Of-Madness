@@ -128,7 +128,7 @@ const SOUNDS = {
   acid: (a, d, t) => { a.noise(d, t, 0.09, { type: 'bandpass', f0: 3200, f1: 1800, q: 3, gain: 0.2 }); a.osc(d, 'sawtooth', 220 + Math.random() * 60, t, 0.07, { f1: 120, gain: 0.07 }); },
   disint: (a, d, t) => { a.osc(d, 'sawtooth', 2600, t, 0.35, { f1: 90, gain: 0.2 }); a.osc(d, 'sine', 180, t, 0.4, { f1: 40, gain: 0.35 }); a.noise(d, t, 0.25, { type: 'highpass', f0: 1500, f1: 6000, gain: 0.12 }); },
   hammer: (a, d, t) => { a.osc(d, 'sine', 90, t, 0.55, { f1: 28, gain: 0.55 }); a.osc(d, 'triangle', 400, t, 0.2, { f1: 60, gain: 0.2 }); a.noise(d, t, 0.45, { type: 'lowpass', f0: 1400, f1: 80, gain: 0.4 }); },
-  launch: (a, d, t) => { a.osc(d, 'sine', 160, t, 0.22, { f1: 520, gain: 0.3 }); a.osc(d, 'square', 90, t, 0.12, { f1: 220, gain: 0.12 }); a.noise(d, t, 0.2, { type: 'bandpass', f0: 600, f1: 1800, q: 2, gain: 0.18 }); },
+  lobber: (a, d, t) => { a.osc(d, 'sine', 160, t, 0.22, { f1: 520, gain: 0.3 }); a.osc(d, 'square', 90, t, 0.12, { f1: 220, gain: 0.12 }); a.noise(d, t, 0.2, { type: 'bandpass', f0: 600, f1: 1800, q: 2, gain: 0.18 }); },
   plasma: (a, d, t) => { a.osc(d, 'square', 900, t, 0.12, { f1: 200, gain: 0.12 }); a.osc(d, 'sine', 1700, t, 0.08, { f1: 500, gain: 0.15 }); },
   laser: (a, d, t, o) => { const p = o.pitch || 1; a.osc(d, 'sawtooth', 1400 * p, t, 0.16, { f1: 160 * p, gain: 0.12 }); },
   portal: (a, d, t) => {

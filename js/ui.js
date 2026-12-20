@@ -5,7 +5,7 @@
 // spatial focus system so every menu is navigable with a controller.
 // =============================================================================
 import * as THREE from 'three';
-import { CHARACTERS, CHARACTER_ORDER, WEAPONS, GADGETS, ARMORS, RARITIES, itemDef, itemName, scrapValue, itemReqLevel, ABILITY_UNLOCKS, xpToNext, MAX_LEVEL } from './combat.js';
+import { CHARACTERS, CHARACTER_ORDER, WEAPONS, GADGETS, ARMORS, RARITIES, itemDef, itemName, scrapValue, itemReqLevel, ABILITY_UNLOCKS, xpToNext, MAX_LEVEL, ITEM_LEVELS } from './combat.js';
 import { STORY, BOUNTIES } from './story_multiplayer.js';
 import { BOSS_TYPES } from './enemies.js';
 import { SETTING_TABS, SETTING_DEFS } from './settings_schema.js';
@@ -158,7 +158,7 @@ export class UI {
     cont.classList.toggle('default-focus', !!sr); play.classList.toggle('default-focus', !sr);
     play.classList.toggle('primary', !sr);
     if (sr) cont.textContent = `⏵ Continue Run — ${sr.dimName || 'Dimension'} · Depth ${sr.spec.depth}`;
-    this.$('title-sub').textContent = save.story.complete ? 'Multiverse saved. Endless madness awaits.' : `Story: ${STORY[Math.min(save.story.chapter, STORY.length - 1)].title}`;
+    this.$('title-sub').textContent = save.story.complete ? `Level ${save.level || 1} · Multiverse saved. Endless madness awaits.` : `Level ${save.level || 1} · Story: ${STORY[Math.min(save.story.chapter, STORY.length - 1)].title}`;
     this.$('title-char').textContent = CHARACTERS[save.selectedChar].name;
     this.$('title-coop').textContent = this.game.coop.connected ? `Co-op: ${this.game.coop.net.peers.size + 1} in room "${this.game.coop.net.room}"` : (this.game.save.data.settings.bots > 0 ? `Solo + ${this.game.save.data.settings.bots} AI teammate${this.game.save.data.settings.bots > 1 ? 's' : ''}` : 'Single player · up to 4 online');
   }
@@ -231,7 +231,10 @@ export class UI {
     const home = this.$('pause-home');
     home.dataset.confirm = ''; home.textContent = inRun ? "🏠 Home (lose run loot)" : '🏠 Home';
     home.title = inRun ? 'Leave the run and go back to the Garage. Use the portal home after the boss to keep loot.' : '';
-    this.$('pause-sub').textContent = inRun ? `${this.game.world.dim.name} · Depth ${this.game.run.depth}` : "Rick's Garage";
+    const g = this.game, lv = g.playerLevel();
+    const nexts = [...Object.values(ABILITY_UNLOCKS), ...Object.values(ITEM_LEVELS)].filter((n) => n > lv);
+    const hint = lv >= MAX_LEVEL ? 'Max level!' : `Level ${lv} · ${g.save.data.xp}/${xpToNext(lv)} XP${nexts.length ? ` · next unlock at level ${Math.min(...nexts)}` : ''}`;
+    this.$('pause-sub').textContent = `${inRun ? `${g.world.dim.name} · Depth ${g.run.depth}` : "Rick's Garage"} — ${hint}`;
   }
   render_upgrades() {
     const g = this.game, save = g.save.data, up = save.upgrades;
