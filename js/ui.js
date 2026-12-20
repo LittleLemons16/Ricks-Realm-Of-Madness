@@ -141,10 +141,15 @@ export class UI {
     this.refreshGlyphs();
   }
   render_title() {
-    const save = this.game.save.data;
+    const save = this.game.save.data, sr = save.suspendedRun;
+    const cont = this.$('title-continue'), play = this.$('title-play');
+    cont.classList.toggle('hidden', !sr);
+    cont.classList.toggle('default-focus', !!sr); play.classList.toggle('default-focus', !sr);
+    play.classList.toggle('primary', !sr);
+    if (sr) cont.textContent = `⏵ Continue Run — ${sr.dimName || 'Dimension'} · Depth ${sr.spec.depth}`;
     this.$('title-sub').textContent = save.story.complete ? 'Multiverse saved. Endless madness awaits.' : `Story: ${STORY[Math.min(save.story.chapter, STORY.length - 1)].title}`;
     this.$('title-char').textContent = CHARACTERS[save.selectedChar].name;
-    this.$('title-coop').textContent = this.game.coop.connected ? `Co-op: ${this.game.coop.net.peers.size + 1} in room "${this.game.coop.net.room}"` : 'Solo (AI bot party ready)';
+    this.$('title-coop').textContent = this.game.coop.connected ? `Co-op: ${this.game.coop.net.peers.size + 1} in room "${this.game.coop.net.room}"` : (this.game.save.data.settings.bots > 0 ? `Solo + ${this.game.save.data.settings.bots} AI teammate${this.game.save.data.settings.bots > 1 ? 's' : ''}` : 'Single player · up to 4 online');
   }
   render_chars(data) {
     const save = this.game.save.data;
@@ -211,7 +216,9 @@ export class UI {
   }
   render_pause() {
     const inRun = this.game.run.active;
-    this.$('pause-abandon').classList.toggle('hidden', !inRun);
+    const home = this.$('pause-home');
+    home.dataset.confirm = ''; home.textContent = inRun ? "🏠 Home (lose run loot)" : '🏠 Home';
+    home.title = inRun ? 'Leave the run and go back to the Garage. Use the portal home after the boss to keep loot.' : '';
     this.$('pause-sub').textContent = inRun ? `${this.game.world.dim.name} · Depth ${this.game.run.depth}` : "Rick's Garage";
   }
   render_upgrades() {
@@ -246,12 +253,12 @@ export class UI {
     const peers = net.peerList();
     this.$('coop-status').innerHTML = connected
       ? `<b class="ok">Connected</b> to room <b>${esc(net.room)}</b> as ${net.isHost ? '<b>HOST</b>' : 'client'} via ${net.mode === 'websocket' ? 'WebSocket relay' : 'BroadcastChannel'}.<ul>${peers.map((p) => `<li>${esc(p.name)} ${p.host ? '👑' : ''} ${p.p2p ? '<span class="ok">P2P</span>' : '<span class="muted">relay</span>'}</li>`).join('') || '<li class="muted">Waiting for players… open another tab/device with the same room.</li>'}</ul>`
-      : '<span class="muted">Offline — AI bot party fills empty slots.</span>';
+      : '<span class="muted">Offline — single player. Up to 4 players can join one room.</span>';
   }
   render_settings() {
     const s = this.game.save.data.settings;
     for (const [k, v] of Object.entries({ master: s.master, music: s.music, sens: s.sens })) { const el = this.$('set-' + k); if (el) { el.value = v; this.$('val-' + k).textContent = Math.round(v * 100) + '%'; } }
-    this.$('set-invert').checked = s.invertY; this.$('set-fps').checked = s.showFps; this.$('set-shadows').checked = s.shadows;
+    this.$('set-invert').checked = s.invertY; this.$('set-fps').checked = s.showFps; this.$('set-shadows').checked = s.shadows; this.$('set-fullscreen').checked = s.fullscreen !== false;
     this.$('set-bots').textContent = s.bots;
     this.$('set-quality').textContent = s.quality === 'low' ? 'Performance' : 'High Detail';
   }
@@ -391,6 +398,11 @@ export class UI {
       this.announceT = 2.6;
     }
     if (this.announceT <= 0) el.classList.remove('show');
+  }
+  savedFlash(text = 'Saved') {
+    const el = this.$('save-flash'); if (!el) return;
+    el.querySelector('span').textContent = text;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
   toast(text, color = '#e8f6ff') {
     const box = this.$('toasts');

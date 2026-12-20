@@ -579,7 +579,19 @@ export class CoopSession {
     }
     this.game.onCoopChanged();
   }
+  /** Rooms hold 4 players max: the latest joiners beyond that leave on their own. */
+  checkRoomFull() {
+    const net = this.net;
+    if (net.peers.size < 4) return false;
+    const order = [{ id: net.id, t: net.joinedAt }, ...[...net.peers.values()].map((p) => ({ id: p.id, t: p.joinedAt }))]
+      .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+    if (order.findIndex((o) => o.id === net.id) < 4) return false;
+    this.disconnect();
+    this.game.toast('That co-op room is full (4 players max). Try another room name.', '#ffb030');
+    return true;
+  }
   update(dt) {
+    if (this.connected && this.checkRoomFull()) return;
     if (!this.active) { this.wasHost = true; return; }
     if (!this.isHost && this.wasHost) { this.wasHost = false; this.game.removeOwnBots(); }
     this.psT -= dt; this.esT -= dt;

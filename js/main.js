@@ -29,7 +29,7 @@ export class SaveManager {
       stash: [pistol, box], loadout: { weapons: [pistol.uid], gadget: box.uid, armor: null },
       story: { chapter: 0, keycards: [], rescued: [], complete: false },
       stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
-      settings: { master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 2, quality: 'high', shadows: true, showFps: false, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
+      settings: { soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
     };
   }
   load() {
@@ -39,7 +39,9 @@ export class SaveManager {
       if (!raw) return d;
       const s = JSON.parse(raw);
       const merge = (base, over) => { for (const k in over) { if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object') merge(base[k], over[k]); else if (over[k] !== undefined) base[k] = over[k]; } return base; };
-      return merge(d, s);
+      const out = merge(d, s);
+      if (!(s.settings && s.settings.soloDefault)) { out.settings.bots = 0; out.settings.soloDefault = true; }
+      return out;
     } catch (e) { return d; }
   }
   save() { clearTimeout(this._t); this._t = null; try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch (e) { /* storage full or disabled */ } }
@@ -98,11 +100,32 @@ class Game {
     this.input.onLockLost = () => { if (this.state === 'play' && !this.ui.stack.length) { this.ui.openScreen('pause'); this.blockBackUntil = performance.now() + 350; } };
     window.addEventListener('resize', () => this.resize());
     const unlockAudio = () => { this.audio.init(); this.music.start(); };
+    // Fullscreen needs a user gesture: enter it on the first tap/click/key and again on any later one
+    // after the player leaves fullscreen (e.g. with Esc). pointerup/touchend count as gestures on mobile.
+    const goFullscreen = (e) => { if (e.type !== 'keydown' || e.key !== 'Escape') this.enterFullscreen(); };
+    for (const ev of ['pointerup', 'touchend', 'keydown']) window.addEventListener(ev, goFullscreen, { passive: true });
     window.addEventListener('pointerdown', unlockAudio); window.addEventListener('keydown', unlockAudio); window.addEventListener('gamepadconnected', unlockAudio);
-    window.addEventListener('beforeunload', () => { this.save.save(); this.coop.disconnect(); });
+    const autoSave = () => { if (this.state !== 'play') return; this.suspendRun(); this.save.save(); };
+    setInterval(() => { if (this.state === 'play' && !this.ui.stack.length) { autoSave(); this.ui.savedFlash('Auto-saved'); } }, 30000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) autoSave(); });
+    window.addEventListener('pagehide', autoSave);
+    window.addEventListener('beforeunload', () => { autoSave(); this.coop.disconnect(); });
     this.resize();
     this.toTitle();
     requestAnimationFrame((t) => this.loop(t));
+  }
+  /** Request browser fullscreen (with webkit fallback) and lock phones to landscape. Safe to call often. */
+  enterFullscreen() {
+    if (!this.save.data.settings.fullscreen) return;
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) return;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return; // e.g. iPhone Safari: use "Add to Home Screen" instead
+    try {
+      const p = req.call(el, { navigationUI: 'hide' });
+      const lock = () => { try { screen.orientation?.lock?.('landscape')?.catch(() => {}); } catch (e) { /* unsupported */ } };
+      if (p && p.then) p.then(lock).catch(() => {}); else lock();
+    } catch (e) { /* not allowed right now; the next tap retries */ }
   }
   applyQuality() {
     const q = this.save.data.settings.quality;
@@ -115,7 +138,12 @@ class Game {
     if (this.previewCam) { this.previewCam.aspect = w / h; this.previewCam.updateProjectionMatrix(); }
   }
   get isAuthority() { return this.coop.isHost; }
-  difficulty() { return this.run.difficulty(Math.max(1, this.party.filter((p) => !p.isBot).length + this.party.filter((p) => p.isBot).length * 0.5)); }
+  difficulty() {
+    const size = this.party.filter((p) => !p.isBot).length + this.party.filter((p) => p.isBot).length * 0.5;
+    const d = this.run.difficulty(Math.max(1, size));
+    if (this.party.length === 1) { d.hp *= 0.85; d.dmg *= 0.85; } // solo: no one can revive you
+    return d;
+  }
   sceneKey() { return this.world.kind === 'dimension' ? 'd' + this.run.seed : 'hub'; }
 
   /* ---------------- atmosphere ---------------- */
@@ -244,6 +272,8 @@ class Game {
   /* ---------------- runs ---------------- */
   startRun(mode, chapter = 0) {
     if (this.coop.active && !this.coop.isHost) { this.toast('Only the host can open the portal — wait for them!', '#ffb030'); return; }
+    if (this.save.data.suspendedRun) this.toast('Your saved run was replaced by this new one.', '#ffb030');
+    this.save.data.suspendedRun = null;
     const spec = this.run.start(mode, chapter);
     this.save.data.stats.runs++; this.save.save();
     this.enterDimension(spec);
@@ -290,6 +320,7 @@ class Game {
     this.enterDimension(spec);
   }
   returnToHub({ banked = false, phoenix = false, fromNet = false } = {}) {
+    this.save.data.suspendedRun = null;
     if (this.run.active) {
       this.save.data.stats.bestDepth = Math.max(this.save.data.stats.bestDepth, this.run.depth);
       if (banked) this.bankRunLoot(); else this.loseRunLoot();
@@ -647,8 +678,9 @@ class Game {
       case 'inventory': ui.openScreen('inventory'); break;
       case 'back': if (performance.now() < this.blockBackUntil) return; if (ui.top() === 'title') return; ui.closeScreen(); break;
       case 'resume': ui.closeAll(); break;
-      case 'abandon': ui.closeAll(); this.returnToHub({ banked: false }); break;
-      case 'toTitle': this.returnToHubSilently(); this.toTitle(); break;
+      case 'home': this.goHome(el); break;
+      case 'saveQuit': this.saveAndQuit(); break;
+      case 'continueRun': this.continueRun(); break;
       case 'hover':
         if (arg.startsWith('char:')) ui.renderCharDetail(arg.slice(5));
         else if (arg.startsWith('item:')) { ui.invState.detail = arg.slice(5); ui.renderItemDetail(ui.invState.detail); }
@@ -677,6 +709,47 @@ class Game {
       case 'tab': break;
     }
   }
+  /** Snapshot the current run (dimension seed, depth, backpack, gear) so it can be continued later. */
+  suspendRun() {
+    const s = this.save.data, p = this.localPlayer;
+    if (!this.run.active || this.world.kind !== 'dimension' || !p || (this.coop.active && !this.coop.isHost)) return false;
+    s.suspendedRun = {
+      spec: this.run.spec(), backpack: this.run.backpack.slice(), stats: { ...this.run.stats },
+      loadout: { weapons: p.weapons.filter((w) => !w.signature), gadget: p.gadget, armor: p.armor },
+      dimName: this.world.dim.name, savedAt: Date.now(),
+    };
+    return true;
+  }
+  continueRun() {
+    const r = this.save.data.suspendedRun;
+    if (!r) return;
+    if (this.coop.active && !this.coop.isHost) { this.toast('Only the host can continue a run.', '#ffb030'); return; }
+    this.save.data.suspendedRun = null;
+    this.audio.init();
+    this.ui.closeAll();
+    this.run.reset(); this.run.applySpec(r.spec);
+    this.run.backpack = r.backpack || []; Object.assign(this.run.stats, r.stats || {});
+    this.ensureParty();
+    this.localPlayer.weapons = [];
+    this.localPlayer.setLoadout({ weapons: r.loadout.weapons, gadget: r.loadout.gadget, armor: r.loadout.armor });
+    this.save.save();
+    this.enterDimension(r.spec);
+  }
+  saveAndQuit() {
+    const kept = this.suspendRun();
+    if (this.run.active) { this.loseRunLoot(); this.run.active = false; } // the run lives on in the save, not in the Garage
+    this.combat.clear(); this.enemies.clear(); this.audio.stopAllLoops();
+    this.save.save();
+    this.toTitle();
+    this.toast(kept ? 'Game saved — choose Continue Run to pick up where you left off.' : 'Game saved.', '#6cff4c');
+  }
+  goHome(el) {
+    if (this.world.kind === 'hub') { this.ui.closeAll(); this.placeParty(this.world.spawn); return; }
+    if (this.coop.active && !this.coop.isHost) { this.toast('Only the host can take the party home.', '#ffb030'); return; }
+    if (el && el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = "Press again — this run's loot will be lost"; return; }
+    this.ui.closeAll();
+    this.returnToHub({ banked: false });
+  }
   returnToHubSilently() {
     if (this.run.active) this.loseRunLoot();
     this.run.active = false;
@@ -688,6 +761,7 @@ class Game {
     if (key === 'master' || key === 'music' || key === 'sens') { s[key] = parseFloat(el.value); document.getElementById('val-' + key).textContent = Math.round(s[key] * 100) + '%'; }
     if (key === 'invert') s.invertY = el.checked;
     if (key === 'fps') s.showFps = el.checked;
+    if (key === 'fullscreen') { s.fullscreen = el.checked; if (s.fullscreen) this.enterFullscreen(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
     if (key === 'shadows') { s.shadows = el.checked; this.renderer.shadowMap.enabled = s.shadows; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
     if (key === 'coopUrl') s.coopUrl = el.value.trim();
     if (key === 'coopRoom') s.coopRoom = el.value.trim() || 'garage';

@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Rick's Realm of Madness — a 3D cel-shaded open-world roguelike portal adventure." />
   <title>Rick's Realm of Madness</title>
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -54,7 +55,7 @@
       <div id="fps"></div>
     </div>
 
-    <div id="toasts"></div>
+    <div id="save-flash">💾 <span>Saved</span></div>
     <div id="announce"></div>
     <div id="rhythm" class="hidden"></div>
 
@@ -102,7 +103,8 @@
       <p class="tagline">A cel-shaded multiverse roguelike. Wubba lubba dub-dub!</p>
       <p id="title-sub" class="muted"></p>
       <nav class="menu-col">
-        <button class="focusable default-focus primary" data-cmd="play">▶ Play — Enter the Garage</button>
+        <button id="title-continue" class="focusable primary hidden" data-cmd="continueRun">⏵ Continue Run</button>
+        <button id="title-play" class="focusable default-focus primary" data-cmd="play">▶ Play — Enter the Garage</button>
         <button class="focusable" data-cmd="chars">Characters · <span id="title-char">Rick</span></button>
         <button class="focusable" data-cmd="coop">Co-op · <span id="title-coop" class="small"></span></button>
         <button class="focusable" data-cmd="quests">Quest Log</button>
@@ -142,14 +144,16 @@
       <h2>Paused</h2>
       <p id="pause-sub" class="muted"></p>
       <nav class="menu-col">
-        <button class="focusable default-focus primary" data-cmd="resume">Resume</button>
+        <button class="focusable default-focus primary" data-cmd="resume">▶ Resume</button>
+        <div class="btn-row">
+          <button id="pause-home" class="focusable" data-cmd="home">🏠 Home</button>
+          <button class="focusable" data-cmd="settings">⚙ Settings</button>
+        </div>
+        <button class="focusable save" data-cmd="saveQuit">💾 Save &amp; Quit</button>
         <button class="focusable" data-cmd="inventory">Inventory &amp; Gear</button>
         <button class="focusable" data-cmd="quests">Quest Log</button>
         <button class="focusable" data-cmd="coop">Co-op</button>
-        <button class="focusable" data-cmd="settings">Settings</button>
         <button class="focusable" data-cmd="controls">Controls</button>
-        <button id="pause-abandon" class="focusable danger" data-cmd="abandon">Abandon Run (lose run loot)</button>
-        <button class="focusable" data-cmd="toTitle">Quit to Title</button>
       </nav>
     </div>
   </section>
@@ -182,7 +186,7 @@
           <div class="row"><span class="lbl">Room</span><input id="coop-room" class="focusable" type="text" data-setting="coopRoom" spellcheck="false" /><button class="focusable" data-cmd="genRoom">🎲</button></div>
           <div class="row"><span class="lbl">Your name</span><input id="coop-name" class="focusable" type="text" data-setting="playerName" maxlength="18" /></div>
           <div class="row"><span class="lbl">WebRTC P2P upgrade</span><input id="coop-rtc" class="focusable" type="checkbox" data-setting="coopRtc" /></div>
-          <div class="row"><span class="lbl">AI bots (fill empty slots)</span><button class="focusable" data-cmd="botsMinus">−</button><b id="coop-bots" class="num">2</b><button class="focusable" data-cmd="botsPlus">+</button></div>
+          <div class="row"><span class="lbl">AI teammates (optional)</span><button class="focusable" data-cmd="botsMinus">−</button><b id="coop-bots" class="num">0</b><button class="focusable" data-cmd="botsPlus">+</button></div>
           <div class="row"><button id="coop-connect" class="focusable primary default-focus" data-cmd="coopConnect">Connect</button></div>
         </div>
         <div>
@@ -204,9 +208,10 @@
       <div class="row"><span class="lbl">Look sensitivity</span><input id="set-sens" class="focusable" type="range" min="0.3" max="2.5" step="0.05" data-setting="sens" /><b id="val-sens" class="num"></b></div>
       <div class="row"><span class="lbl">Invert look Y</span><input id="set-invert" class="focusable" type="checkbox" data-setting="invert" /></div>
       <div class="row"><span class="lbl">Show FPS</span><input id="set-fps" class="focusable" type="checkbox" data-setting="fps" /></div>
+      <div class="row"><span class="lbl">Fullscreen on tap/click</span><input id="set-fullscreen" class="focusable" type="checkbox" data-setting="fullscreen" /></div>
       <div class="row"><span class="lbl">Shadows</span><input id="set-shadows" class="focusable" type="checkbox" data-setting="shadows" /></div>
       <div class="row"><span class="lbl">Render quality</span><button id="set-quality" class="focusable" data-cmd="quality">High</button></div>
-      <div class="row"><span class="lbl">AI bot party size</span><button class="focusable" data-cmd="botsMinus">−</button><b id="set-bots" class="num">2</b><button class="focusable" data-cmd="botsPlus">+</button></div>
+      <div class="row"><span class="lbl">AI teammates (0 = solo)</span><button class="focusable" data-cmd="botsMinus">−</button><b id="set-bots" class="num">0</b><button class="focusable" data-cmd="botsPlus">+</button></div>
       <div class="row"><span class="lbl">Save data</span><button class="focusable danger" data-cmd="resetSave">Erase save</button></div>
       <p class="muted small">Progress (Schmeckles, Mega Seeds, unlocks, upgrades, stash, story) saves automatically to this browser.</p>
     </div>
@@ -261,6 +266,7 @@
     </div>
   </section>
 
+  <div id="toasts"></div>
   <div id="loading"><div class="spinner"></div><div id="loading-text">Loading…</div></div>
   <div id="boot-error" class="hidden"></div>
   <noscript><div class="noscript">This game needs JavaScript and WebGL.</div></noscript>
