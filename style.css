@@ -408,3 +408,19 @@ button.save:hover, button.save.focused { background: #2a6390; }
   #t-top { top: 70px; }
   #dim-label { display: none; }
 }
+
+/* ---- customizable touch buttons */
+#t-actions, #t-top { opacity: var(--topacity, 1); }
+#layout-bar { position: fixed; z-index: 60; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(94vw, 640px); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: center; padding: 8px 12px; background: rgba(8, 16, 22, 0.94); border: 2px solid var(--portal); border-radius: 14px; font-size: 0.8rem; touch-action: auto; }
+#layout-bar.hidden { display: none; }
+#layout-bar .lay-title { flex: 1 1 100%; text-align: center; color: var(--portal); }
+#layout-bar label { display: flex; gap: 6px; align-items: center; }
+#layout-bar input[type=range] { width: 110px; touch-action: auto; }
+#layout-bar button { padding: 6px 14px; border-radius: 10px; border: 2px solid var(--ink); background: #1f3a4a; color: #fff; font-weight: 800; font-family: inherit; }
+#layout-bar button.primary { background: var(--portal-dim); }
+.lay-btns { display: flex; gap: 8px; }
+body.editing-layout .screen, body.editing-layout #hud, body.editing-layout #toasts { display: none !important; }
+body.editing-layout #touch-ui { background: rgba(0, 0, 0, 0.28); background-image: linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 40px 40px; z-index: 50; }
+body.editing-layout #touch-ui .tbtn { opacity: 1; outline: 2px dashed rgba(255, 255, 255, 0.7); outline-offset: 3px; cursor: grab; }
+body.editing-layout #touch-ui .tbtn.selected { outline: 3px solid var(--portal); box-shadow: 0 0 18px var(--portal); }
+body.editing-layout #stick-base, body.editing-layout .t-hint { display: none; }

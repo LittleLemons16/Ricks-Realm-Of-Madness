@@ -54,6 +54,7 @@ export class UI {
     this.updateTouchVisibility();
   }
   updateTouchVisibility() {
+    if (this.game.touchLayout?.editing) { this.$('touch-ui').classList.remove('hidden'); return; }
     const want = this.game.input.touchOverlayWanted() && this.game.state === 'play' && !this.stack.length;
     this.$('touch-ui').classList.toggle('hidden', !want);
     if (!want) this.game.input.resetTouch();

@@ -10,6 +10,7 @@ import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, A
 import { EnemyManager } from './enemies.js';
 import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY } from './story_multiplayer.js';
 import { UI } from './ui.js';
+import { TouchLayout } from './touch_layout.js';
 import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
 
 /* ----------------------------------------------------------------------------
@@ -100,6 +101,7 @@ class Game {
     this._tmp = new THREE.Vector3(); this._dir = new THREE.Vector3();
     this.buildPreviewScene();
 
+    this.touchLayout = new TouchLayout(this); this.touchLayout.apply();
     this.input.onDevice(() => this.ui.refreshGlyphs());
     this.input.onLockLost = () => { if (this.state === 'play' && !this.ui.stack.length) { this.ui.openScreen('pause'); this.blockBackUntil = performance.now() + 350; } };
     window.addEventListener('resize', () => this.resize());
@@ -716,6 +718,7 @@ class Game {
       case 'genRoom': s.settings.coopRoom = 'rick-' + Math.random().toString(36).slice(2, 7); this.save.save(); ui.render('coop'); break;
       case 'botsMinus': s.settings.bots = clamp(s.settings.bots - 1, 0, 3); this.save.save(); this.refreshBotsIfPlaying(); ui.render(ui.top()); break;
       case 'botsPlus': s.settings.bots = clamp(s.settings.bots + 1, 0, 3); this.save.save(); this.refreshBotsIfPlaying(); ui.render(ui.top()); break;
+      case 'editLayout': ui.closeAll(); this.touchLayout.enter(); break;
       case 'quality': s.settings.quality = s.settings.quality === 'low' ? 'high' : 'low'; this.applyQuality(); this.save.save(); ui.render('settings'); break;
       case 'resetSave':
         if (el && el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Press again to ERASE everything'; return; }
@@ -887,11 +890,12 @@ class Game {
     const menuWasOpen = this.ui.stack.length > 0;
     if (menuWasOpen && performance.now() >= this.blockBackUntil) this.ui.menuUpdate();
     if (this.state === 'play') {
-      if (!menuWasOpen) {
+      const editing = this.touchLayout.editing;
+      if (!menuWasOpen && !editing) {
         if (s.pause) { this.ui.openScreen('pause'); this.blockBackUntil = performance.now() + 200; }
         else if (s.inventory) { this.ui.openScreen('inventory'); this.blockBackUntil = performance.now() + 200; }
       } else if (s.inventory && this.ui.top() === 'inventory' && performance.now() >= this.blockBackUntil) this.ui.closeScreen();
-      const paused = this.ui.stack.length > 0 && !this.coop.active;
+      const paused = (this.ui.stack.length > 0 && !this.coop.active) || editing;
       if (!paused) this.simulate(dt, this.ui.stack.length ? null : s);
       if (this.ui.isOpen('chars')) { this.time += paused ? dt : 0; this.animatePreview(dt); this.renderer.render(this.previewScene, this.previewCam); }
       else this.renderer.render(this.scene, this.camera);
