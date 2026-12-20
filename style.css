@@ -491,3 +491,8 @@ body.no-hints #hint-row { display: none; }
 .ab.locked::after { content: "🔒"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.3em; }
 .tbtn.locked { display: none; }
 body.editing-layout .tbtn.locked { display: block; opacity: 0.5; }
+
+/* ---- levels */
+.bar.xp > div { background: linear-gradient(90deg, #3aa8ff, #9ee6ff); }
+.lvbad { color: #ff6a6a; }
+.item.lvlocked { opacity: 0.55; border-style: dashed; }

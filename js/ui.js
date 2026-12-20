@@ -5,7 +5,7 @@
 // spatial focus system so every menu is navigable with a controller.
 // =============================================================================
 import * as THREE from 'three';
-import { CHARACTERS, CHARACTER_ORDER, WEAPONS, GADGETS, ARMORS, RARITIES, itemDef, itemName, scrapValue } from './combat.js';
+import { CHARACTERS, CHARACTER_ORDER, WEAPONS, GADGETS, ARMORS, RARITIES, itemDef, itemName, scrapValue, itemReqLevel, ABILITY_UNLOCKS, xpToNext, MAX_LEVEL } from './combat.js';
 import { STORY } from './story_multiplayer.js';
 import { BOSS_TYPES } from './enemies.js';
 import { SETTING_TABS, SETTING_DEFS } from './settings_schema.js';
@@ -190,7 +190,7 @@ export class UI {
     const slot = (it, cls, cmd, arg, label, selected) => {
       if (!it) return `<button class="inv-slot focusable empty ${selected ? 'sel' : ''}" data-cmd="${cmd}" data-arg="${arg}" data-hover="slot:${arg}"><span class="slot-label">${label}</span><span class="muted">Empty</span></button>`;
       const r = RARITIES[it.rarity];
-      return `<button class="inv-slot focusable ${cls} ${selected ? 'sel' : ''}" data-cmd="${cmd}" data-arg="${arg}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="slot-label">${label}</span><span class="iname">${ICONS[it.id] || ''} ${esc(itemDef(it).name)}</span><span class="rarity">${it.signature ? 'Signature' : r.name}</span></button>`;
+      return `<button class="inv-slot focusable ${cls} ${selected ? 'sel' : ''}" data-cmd="${cmd}" data-arg="${arg}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="slot-label">${label}</span><span class="iname">${ICONS[it.id] || ''} ${esc(itemDef(it).name)}</span><span class="rarity">${it.signature ? 'Signature' : r.name}${this.lvTag(it)}</span></button>`;
     };
     this.$('inv-loadout').innerHTML = `<h3>Equipped</h3>
       <div class="slots">${[0, 1, 2, 3].map((i) => slot(inv.weapons[i], 'weapon', 'invSlot', i, 'Weapon ' + (i + 1), st.slot === i)).join('')}</div>
@@ -200,10 +200,11 @@ export class UI {
     this.$('inv-items').innerHTML = `<h3>${inv.inRun ? 'Backpack (this run)' : 'Garage Stash'} <span class="muted">${items.length} items</span></h3>
       <div class="item-list">${items.length ? items.map((it) => {
         const r = RARITIES[it.rarity];
-        return `<div class="item-row"><button class="item focusable" data-cmd="invEquip" data-arg="${it.uid}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="kind">${it.kind}</span> ${ICONS[it.id] || ''} ${esc(itemName(it))}</button><button class="scrap focusable" data-cmd="invScrap" data-arg="${it.uid}" data-hover="item:${it.uid}" title="Scrap for parts">⚙ ${scrapValue(it)}</button></div>`;
+        return `<div class="item-row"><button class="item focusable ${itemReqLevel(it) > g.playerLevel() ? 'lvlocked' : ''}" data-cmd="invEquip" data-arg="${it.uid}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="kind">${it.kind}</span> ${ICONS[it.id] || ''} ${esc(itemName(it))}</button><button class="scrap focusable" data-cmd="invScrap" data-arg="${it.uid}" data-hover="item:${it.uid}" title="Scrap for parts">⚙ ${scrapValue(it)}</button></div>`;
       }).join('') : '<p class="muted">Nothing here yet. Smash props, open chests and beat bosses for loot!</p>'}</div>`;
     this.renderItemDetail(st.detail);
   }
+  lvTag(it) { const n = itemReqLevel(it); return n > 1 ? ` · <b class="${n > this.game.playerLevel() ? 'lvbad' : 'ok'}">Lv ${n}</b>` : ''; }
   renderItemDetail(uid) {
     const it = uid ? this.game.findItem(uid) : null;
     const el = this.$('inv-detail');
@@ -216,7 +217,7 @@ export class UI {
       stats = `<div class="kv"><span>${d.type === 'beam' ? 'DPS' : 'Damage'}</span><b>${dmg.toFixed(0)}</b></div><div class="kv"><span>Fire interval</span><b>${d.rate}s</b></div><div class="kv"><span>Type</span><b>${d.type}${d.tech ? ' · tech' : ''}${d.melee ? ' · melee' : ''}</b></div><div class="kv"><span>Workbench level</span><b>${lvl}</b></div>`;
     } else if (it.kind === 'gadget') stats = `<div class="kv"><span>Cooldown</span><b>${(d.cd * (1 - 0.06 * it.rarity)).toFixed(1)}s</b></div><div class="kv"><span>Power</span><b>×${r.mult}</b></div>`;
     else stats = `<div class="kv"><span>Defense</span><b>${Math.round(d.dr * r.mult * 100)}%</b></div>${d.shield ? `<div class="kv"><span>Shield</span><b>${Math.round(d.shield * r.mult)}</b></div>` : ''}${d.crit ? `<div class="kv"><span>Crit</span><b>+${Math.round(d.crit * r.mult * 100)}%</b></div>` : ''}${d.hpBonus ? `<div class="kv"><span>Max HP</span><b>+${Math.round(d.hpBonus * r.mult)}</b></div>` : ''}`;
-    el.innerHTML = `<h3 style="color:${r.color}">${esc(itemName(it))}</h3><p class="muted">${esc(d.desc)}</p>${stats}`;
+    el.innerHTML = `<h3 style="color:${r.color}">${esc(itemName(it))}</h3><p class="muted">${esc(d.desc)}</p>${stats}<div class="kv"><span>Required level</span><b class="${itemReqLevel(it) > this.game.playerLevel() ? 'lvbad' : 'ok'}">${itemReqLevel(it)}</b></div>`;
   }
   render_pause() {
     const inRun = this.game.run.active;
@@ -333,7 +334,8 @@ export class UI {
     this.updateAnnounce(dt);
     if (!p || g.state !== 'play') return;
     const st = p.stats;
-    this.set('pf-name', `${p.def.name}${g.coop.connected ? ' — ' + g.save.data.settings.playerName : ''}`);
+    this.set('pf-name', `${p.def.name} · Lv ${g.playerLevel()}${g.coop.connected ? ' — ' + g.save.data.settings.playerName : ''}`);
+    { const lv = g.playerLevel(); this.setStyle('xp-fill', 'width', `${lv >= MAX_LEVEL ? 100 : Math.min(100, (g.save.data.xp / xpToNext(lv)) * 100)}%`); }
     const hpK = Math.max(0, Math.min(1, p.hp / st.maxHp));
     this.setStyle('hp-fill', 'width', `${hpK * 100}%`);
     this.setStyle('hp-trail', 'width', `${hpK * 100}%`);
@@ -364,7 +366,7 @@ export class UI {
       for (const el of [this.$(`ab-${key}`), this.$(`tb-${key}-cd`)?.parentElement]) if (el && el.classList.contains('locked') !== locked) el.classList.toggle('locked', locked);
       const empty = key === 'gadget' && !p.gadget;
       this.set(`ab-${key}-icon`, ic);
-      this.set(`ab-${key}-name`, name);
+      this.set(`ab-${key}-name`, locked ? `Lv ${ABILITY_UNLOCKS[key]}` : name);
       this.setStyle(`ab-${key}`, '--cd', kStr);
       this.set(`ab-${key}-t`, tStr);
       this.set(`tb-${key}-icon`, ic);
