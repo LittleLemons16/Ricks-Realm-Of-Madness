@@ -69,6 +69,12 @@ export const CHARACTER_ORDER = ['rick', 'morty', 'summer', 'birdperson', 'squanc
 export const WEAPONS = {
   plasma_pistol: { name: 'Plasma Pistol', type: 'projectile', dmg: 18, rate: 0.19, speed: 70, color: 0x5dff7a, tech: true, spread: 0.012, sound: 'plasma', range: 60, desc: 'Reliable rapid-fire plasma bolts.' },
   twin_plasma: { name: 'Twin Plasma Rifles', type: 'projectile', dmg: 11, rate: 0.11, speed: 75, color: 0xffb347, tech: true, spread: 0.02, twin: true, sound: 'plasma', range: 60, signatureOnly: true, desc: "Birdperson's signature dual rifles." },
+  scattergun: { name: 'Plasma Scattergun', type: 'projectile', dmg: 7, pellets: 7, rate: 0.72, speed: 58, color: 0xffd23a, tech: true, spread: 0.085, sound: 'plasma', range: 28, life: 0.5, desc: 'Close-range shotgun that sprays seven plasma pellets.' },
+  portal_katana: { name: 'Portal Katana', type: 'melee', dmg: 38, rate: 0.28, range: 4.1, arc: 140, color: 0x6cff4c, melee: true, combo: 4, sound: 'whip', desc: 'Fast four-hit slashes that cut through dimensions.' },
+  acid_sprayer: { name: 'Acid Sprayer', type: 'projectile', dmg: 5, rate: 0.07, speed: 46, color: 0x9aff2a, tech: true, spread: 0.05, poison: { dps: 10, t: 3 }, sound: 'snake', range: 28, life: 0.65, desc: 'Rapid corrosive spray that stacks poison.' },
+  disintegrator: { name: 'Disintegrator Rifle', type: 'projectile', dmg: 62, rate: 0.62, speed: 110, color: 0xff6a3a, tech: true, spread: 0.002, sound: 'plasma', range: 90, life: 1.0, desc: 'Slow, heavy, long-range energy rounds.' },
+  gravity_hammer: { name: 'Gravity Hammer', type: 'melee', dmg: 82, rate: 0.85, range: 4.6, arc: 110, color: 0x7a8aff, melee: true, combo: 2, sound: 'slam', desc: 'Huge two-hit smashes with heavy knockback.' },
+  plumbus_launcher: { name: 'Plumbus Launcher', type: 'bomb', dmg: 100, rate: 1.4, speed: 20, radius: 6.5, fuse: 1.4, color: 0xff8ac8, tech: true, sound: 'throw', range: 24, desc: 'Lobs fast-fuse plumbus grenades. Everyone has one.' },
   neutrino_bomb: { name: 'Neutrino Bomb', type: 'bomb', dmg: 190, rate: 3.4, speed: 17, radius: 11, fuse: 2.6, color: 0x4cffd2, tech: true, sound: 'throw', range: 26, desc: 'Massive AoE timer bomb. Get clear!' },
   particle_beam: { name: 'Particle Beam Wristwatch', type: 'beam', dps: 52, rate: 0.1, range: 32, color: 0xff4fd8, tech: true, sound: 'beam', desc: 'Continuous particle beam that melts enemies.' },
   snake_holster: { name: 'Snake Holster', type: 'projectile', dmg: 20, rate: 0.55, speed: 20, color: 0x6ee06e, homing: 4.5, poison: { dps: 7, t: 3 }, sound: 'snake', life: 3, range: 40, desc: 'Fires homing snakes that poison targets.' },
@@ -79,7 +85,7 @@ export const WEAPONS = {
 };
 const CLAWS = { name: 'Energy Claws', type: 'melee', dmg: 26, rate: 0.2, range: 3.4, arc: 120, color: 0xff6ad8, melee: true, combo: 4, sound: 'claws' };
 const SQUANCH_FISTS = { name: 'Squanch Fists', type: 'melee', dmg: 58, rate: 0.42, range: 4.0, arc: 160, color: 0xffa040, melee: true, combo: 3, sound: 'slam' };
-export const LOOT_WEAPONS = ['plasma_pistol', 'neutrino_bomb', 'particle_beam', 'snake_holster', 'laser_whip', 'freeze_ray', 'shrink_ray'];
+export const LOOT_WEAPONS = ['scattergun', 'portal_katana', 'acid_sprayer', 'disintegrator', 'gravity_hammer', 'plumbus_launcher', 'plasma_pistol', 'neutrino_bomb', 'particle_beam', 'snake_holster', 'laser_whip', 'freeze_ray', 'shrink_ray'];
 
 export const GADGETS = {
   meeseeks_box: { name: 'Meeseeks Box', cd: 20, desc: 'Summons 2–3 Mr. Meeseeks who rush enemies, then vanish in a puff.' },
@@ -105,7 +111,7 @@ export function levelFromXp(xp) { let L = 1; while (L < MAX_LEVEL && xp >= xpToN
 
 /** Player level needed to use an item: stronger kinds appear later, and higher rarity needs a few more levels. */
 export const ITEM_LEVELS = {
-  plasma_pistol: 1, freeze_ray: 3, snake_holster: 5, laser_whip: 6, shrink_ray: 8, particle_beam: 10, neutrino_bomb: 12,
+  plasma_pistol: 1, scattergun: 4, portal_katana: 7, acid_sprayer: 9, disintegrator: 11, gravity_hammer: 13, plumbus_launcher: 15, freeze_ray: 3, snake_holster: 5, laser_whip: 6, shrink_ray: 8, particle_beam: 10, neutrino_bomb: 12,
   meeseeks_box: 4, portal_gun: 7, plumbus: 10, time_crystal: 13,
   cyber_rick: 6, federation: 9, purge_suit: 11, cromulon_mask: 14,
 };
@@ -415,7 +421,7 @@ export class Player {
     const muzzle = this.muzzle();
     const cosmeticBroadcast = this.kind === 'local' || (this.isBot && this.game.coop.active);
     if (w.type === 'projectile') {
-      const shots = w.twin ? [this.combo % 2 ? 0.25 : -0.25] : [0];
+      const shots = w.pellets ? new Array(w.pellets).fill(0) : w.twin ? [this.combo % 2 ? 0.25 : -0.25] : [0];
       this.combo++; this.comboT = 0.5;
       for (const off of shots) {
         const dir = this.aimDir.clone();

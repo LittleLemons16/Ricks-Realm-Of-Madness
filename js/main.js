@@ -8,7 +8,7 @@ import { InputManager } from './input.js';
 import { World, FX, DIMENSIONS, makePortal, SHARED_TIME } from './world.js';
 import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, ARMORS, LOOT_WEAPONS, makeItem, rollLoot, itemName, scrapValue, RARITIES, vArr, itemReqLevel, ABILITY_UNLOCKS, MAX_LEVEL, xpToNext, levelFromXp } from './combat.js';
 import { EnemyManager } from './enemies.js';
-import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY } from './story_multiplayer.js';
+import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY, BOUNTIES } from './story_multiplayer.js';
 import { UI } from './ui.js';
 import { TouchLayout } from './touch_layout.js';
 import { settingDefaults } from './settings_schema.js';
@@ -28,7 +28,7 @@ export class SaveManager {
       unlocked: { rick: true, morty: true }, selectedChar: 'rick',
       upgrades: { hp: 0, damage: 0, cooldown: 0, luck: 0, weapons: {} },
       stash: [pistol], loadout: { weapons: [pistol.uid], gadget: null, armor: null },
-      level: 1, xp: 0, story: { chapter: 0, keycards: [], rescued: [], complete: false },
+      level: 1, xp: 0, bounties: {}, story: { chapter: 0, keycards: [], rescued: [], complete: false },
       stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
       settings: { ...settingDefaults(), soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
     };
@@ -330,11 +330,12 @@ class Game {
       }
       const d = DIMENSIONS[spec.dimId];
       if (spec.mode === 'story') { const ch = STORY[spec.chapter]; this.ui.announce(ch.title, d.name); this.toast(ch.intro, '#9ee6ff'); }
+      else if (spec.mode === 'bounty') { const bt = BOUNTIES[spec.chapter]; this.ui.announce(`Bounty: ${bt.title}`, d.name); this.toast(bt.intro, '#ffd040'); }
       else this.ui.announce(d.name, `Endless Run · Depth ${spec.depth}`);
     }));
   }
   goDeeper() {
-    if (this.run.mode === 'story') { this.returnToHub({ banked: true }); return; }
+    if (this.run.mode !== 'endless') { this.returnToHub({ banked: true }); return; }
     if (this.coop.active && !this.coop.isHost) { this.toast('The host controls the portal.', '#ffb030'); return; }
     this.save.data.stats.bestDepth = Math.max(this.save.data.stats.bestDepth, this.run.depth);
     const spec = this.run.advance();
@@ -436,14 +437,21 @@ class Game {
     const w = this.world, a = w.bossArena;
     const at = boss?.parts?.[0]?.pos?.clone() || a.pos.clone();
     at.y = w.heightAt(at.x, at.z);
-    this.ui.announce('DIMENSION BOSS DEFEATED!', this.run.mode === 'story' ? 'Grab the keycard' : 'Portal Gun charged — go deeper or bank your loot');
+    this.ui.announce('DIMENSION BOSS DEFEATED!', this.run.mode === 'story' ? 'Grab the keycard' : this.run.mode === 'bounty' ? 'Bounty complete — take the exit portal to collect' : 'Portal Gun charged — go deeper or bank your loot');
     this.audio.play('victory');
     this.shake(0.8, at);
     // shared loot: every peer rolls its own boss drop
     const rng = makeRng((this.run.seed ^ 0xb055) >>> 0);
     const loot = rollLoot(rng, { luck: this.localPlayer.stats.luck, depth: this.run.depth, boss: true });
     this.grantLoot(loot, at);
-    this.addXp(220 + (this.run.mode === 'story' ? this.run.chapter * 40 : this.run.depth * 25));
+    this.addXp(220 + (this.run.mode === 'story' ? this.run.chapter * 40 : this.run.mode === 'bounty' ? this.run.bounty.minLevel * 35 : this.run.depth * 25));
+    if (this.run.mode === 'bounty') {
+      const bt = this.run.bounty, sv = this.save.data;
+      sv.bounties = sv.bounties || {}; sv.bounties[bt.id] = (sv.bounties[bt.id] || 0) + 1;
+      this.grantLoot({ items: [], schmeckles: bt.schmeckles, parts: 4, health: 1, megaseed: bt.seeds }, at);
+      this.toast(`Bounty reward: ${bt.schmeckles} Schmeckles${bt.seeds ? ` and ${bt.seeds} Mega Seed${bt.seeds > 1 ? 's' : ''}` : ''}`, '#ffd040');
+      this.save.save();
+    }
     if (this.run.mode === 'story') {
       const ch = STORY[this.run.chapter];
       if (ch.keycard) w.spawnPickup('keycard', at.clone().add(new THREE.Vector3(0, 1, 0)), 1);
@@ -451,7 +459,7 @@ class Game {
     }
     w.openExitPortal(a.pos.clone().add(new THREE.Vector3(0, 0, -6)));
     const exit = w.interactables.find((i) => i.id === 'exitportal');
-    if (exit && this.run.mode === 'story') exit.label = 'Enter Portal — Return to Garage';
+    if (exit && this.run.mode !== 'endless') exit.label = 'Enter Portal — Return to Garage';
     if (this.coop.active && this.coop.isHost && !remote) this.coop.send('bossdown', {});
   }
 
@@ -746,6 +754,7 @@ class Game {
       case 'invScrap': this.invScrap(arg); break;
       case 'buyUpgrade': this.buyUpgrade(arg); break;
       case 'startStory': ui.closeAll(); this.armMission('story', +arg); break;
+      case 'startBounty': { const bt = BOUNTIES[+arg]; if (bt && this.playerLevel() >= bt.minLevel) { ui.closeAll(); this.armMission('bounty', +arg); } else this.toast(`Needs level ${bt?.minLevel}`, '#ff6a6a'); break; }
       case 'startEndless': ui.closeAll(); this.armMission('endless', 0); break;
       case 'coopMode': s.settings.coopMode = arg; this.save.save(); ui.render('coop'); break;
       case 'coopConnect': this.connectCoop(); break;
@@ -874,7 +883,7 @@ class Game {
     this.pendingMission = { mode, chapter };
     this.world.setHubPortalOpen(true);
     this.audio.play('portal', { pos: this.world.hubPortal.pos });
-    this.ui.announce('Portal opened!', mode === 'story' ? STORY[chapter].title : 'Endless Portal Run');
+    this.ui.announce('Portal opened!', mode === 'story' ? STORY[chapter].title : mode === 'bounty' ? `Bounty: ${BOUNTIES[chapter].title}` : 'Endless Portal Run');
   }
   onMenuStateChanged() {
     const playing = this.state === 'play' && !this.ui.stack.length;

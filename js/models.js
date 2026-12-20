@@ -676,6 +676,43 @@ const WEAPON_BUILDERS = {
     for (let i = 0; i < 3; i++) p.glowAdd(G.torus(0.06 + i * 0.025, 0.012, 8, 28), 0xc47bff, { pos: [0, 0.05, 0.3 + i * 0.06] });
     p.add(G.cone(0.03, 0.12, 16), 0xc9a24a, { pos: [0, 0.05, 0.36], rot: [Math.PI / 2, 0, 0] });
   },
+  scattergun: (p) => {
+    p.add(G.roundBox(0.14, 0.16, 0.5, 0.05), 0x7a4a2a, { pos: [0, 0.03, 0.14] });
+    p.add(G.cyl(0.06, 0.07, 0.34, 20), 0x3a3f4a, { pos: [0, 0.07, 0.42], rot: [Math.PI / 2, 0, 0] });
+    p.add(G.capsule(0.04, 0.1, 6, 12), 0x2a2a33, { pos: [0, -0.08, 0.0], rot: [0.3, 0, 0] });
+    p.glowAdd(G.torus(0.07, 0.014, 8, 24), 0xffd23a, { pos: [0, 0.07, 0.3] });
+  },
+  portal_katana: (p) => {
+    p.add(G.cyl(0.025, 0.025, 0.22, 14), 0x2a2a33, { pos: [0, 0, 0.05], rot: [Math.PI / 2, 0, 0] });
+    p.add(G.roundBox(0.14, 0.03, 0.04, 0.012), 0xd4af37, { pos: [0, 0, 0.17] });
+    p.add(G.roundBox(0.02, 0.05, 0.78, 0.008), 0xeaf2f6, { pos: [0, 0, 0.58] });
+    p.glowAdd(G.roundBox(0.012, 0.012, 0.74, 0.005), 0x6cff4c, { pos: [0, 0.028, 0.58] });
+  },
+  acid_sprayer: (p) => {
+    p.add(G.roundBox(0.13, 0.15, 0.32, 0.05), 0x4a6a2a, { pos: [0, 0.03, 0.1] });
+    p.add(G.cyl(0.07, 0.07, 0.2, 20), 0x9aff2a, { pos: [0, 0.14, 0.1], rot: [Math.PI / 2, 0, 0] });
+    p.add(G.cyl(0.03, 0.04, 0.2, 16), 0x2a2a33, { pos: [0, 0.03, 0.34], rot: [Math.PI / 2, 0, 0] });
+    p.glowAdd(G.sphere(0.03, 12, 10), 0x9aff2a, { pos: [0, 0.03, 0.45] });
+  },
+  disintegrator: (p) => {
+    p.add(G.roundBox(0.12, 0.16, 0.5, 0.04), 0x3a3f4a, { pos: [0, 0.03, 0.15] });
+    p.add(G.cyl(0.03, 0.04, 0.6, 18), 0x6a7480, { pos: [0, 0.06, 0.62], rot: [Math.PI / 2, 0, 0] });
+    p.add(G.roundBox(0.06, 0.08, 0.2, 0.02), 0x2a2a33, { pos: [0, 0.14, 0.2] });
+    p.glowAdd(G.torus(0.05, 0.012, 8, 22), 0xff6a3a, { pos: [0, 0.06, 0.45] });
+    p.glowAdd(G.sphere(0.03, 12, 10), 0xff6a3a, { pos: [0, 0.06, 0.93] });
+  },
+  gravity_hammer: (p) => {
+    p.add(G.cyl(0.03, 0.03, 0.7, 14), 0x5a4a3a, { pos: [0, 0, 0.3], rot: [Math.PI / 2, 0, 0] });
+    p.add(G.roundBox(0.2, 0.2, 0.34, 0.05), 0x6a7480, { pos: [0, 0, 0.72] });
+    p.glowAdd(G.sphere(0.07, 16, 12), 0x7a8aff, { pos: [0.11, 0, 0.72] });
+    p.glowAdd(G.sphere(0.07, 16, 12), 0x7a8aff, { pos: [-0.11, 0, 0.72] });
+  },
+  plumbus_launcher: (p) => {
+    p.add(G.capsule(0.09, 0.32, 8, 18), 0xff8ac8, { pos: [0, 0.05, 0.16], rot: [Math.PI / 2, 0, 0] });
+    p.add(G.cyl(0.11, 0.09, 0.14, 20), 0xc0508a, { pos: [0, 0.05, 0.42], rot: [Math.PI / 2, 0, 0] });
+    p.add(G.capsule(0.04, 0.1, 6, 12), 0x2a2a33, { pos: [0, -0.1, 0.0], rot: [0.3, 0, 0] });
+    p.glowAdd(G.sphere(0.04, 12, 10), 0xffe0f0, { pos: [0, 0.05, 0.5] });
+  },
   portal_gun: (p) => {
     p.add(G.capsule(0.06, 0.24, 8, 18), 0xe8e8e8, { pos: [0, 0.03, 0.12], rot: [Math.PI / 2, 0, 0] });
     p.glowAdd(G.capsule(0.045, 0.12, 6, 14), 0x6cff4c, { pos: [0, 0.1, 0.08], rot: [Math.PI / 2, 0, 0] });
