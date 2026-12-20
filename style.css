@@ -497,3 +497,9 @@ body.editing-layout .tbtn.locked { display: block; opacity: 0.5; }
 .lvbad { color: #ff6a6a; }
 .item.lvlocked { opacity: 0.55; border-style: dashed; }
 .m-sec { margin: 14px 0 4px; font-size: 1.05em; color: var(--gold); }
+
+/* ---- confirm pop-up */
+.screen.confirm-screen { z-index: 40; background: rgba(0, 0, 0, 0.6); align-items: center; justify-content: center; }
+.confirm-panel { width: min(420px, 92vw); text-align: center; }
+.confirm-panel p { margin: 8px 0 14px; line-height: 1.4; }
+.confirm-panel .btn-row button { padding: 10px 14px; font-size: 1.02rem; }

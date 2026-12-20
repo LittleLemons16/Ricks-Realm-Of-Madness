@@ -69,10 +69,10 @@ export const CHARACTER_ORDER = ['rick', 'morty', 'summer', 'birdperson', 'squanc
 export const WEAPONS = {
   plasma_pistol: { name: 'Plasma Pistol', type: 'projectile', dmg: 18, rate: 0.19, speed: 70, color: 0x5dff7a, tech: true, spread: 0.012, sound: 'plasma', range: 60, desc: 'Reliable rapid-fire plasma bolts.' },
   twin_plasma: { name: 'Twin Plasma Rifles', type: 'projectile', dmg: 11, rate: 0.11, speed: 75, color: 0xffb347, tech: true, spread: 0.02, twin: true, sound: 'plasma', range: 60, signatureOnly: true, desc: "Birdperson's signature dual rifles." },
-  scattergun: { name: 'Plasma Scattergun', type: 'projectile', dmg: 7, pellets: 7, rate: 0.72, speed: 58, color: 0xffd23a, tech: true, spread: 0.085, sound: 'scatter', range: 28, life: 0.5, desc: 'Close-range shotgun that sprays seven plasma pellets.' },
+  scattergun: { name: 'Plasma Scattergun', type: 'projectile', dmg: 7, pellets: 7, rate: 0.72, speed: 58, color: 0xffd23a, tech: true, spread: 0.085, sound: 'scatter', proj: 'pellet', range: 28, life: 0.5, desc: 'Close-range shotgun that sprays seven plasma pellets.' },
   portal_katana: { name: 'Portal Katana', type: 'melee', dmg: 38, rate: 0.28, range: 4.1, arc: 140, color: 0x6cff4c, melee: true, combo: 4, sound: 'katana', desc: 'Fast four-hit slashes that cut through dimensions.' },
-  acid_sprayer: { name: 'Acid Sprayer', type: 'projectile', dmg: 5, rate: 0.07, speed: 46, color: 0x9aff2a, tech: true, spread: 0.05, poison: { dps: 10, t: 3 }, sound: 'acid', range: 28, life: 0.65, desc: 'Rapid corrosive spray that stacks poison.' },
-  disintegrator: { name: 'Disintegrator Rifle', type: 'projectile', dmg: 62, rate: 0.62, speed: 110, color: 0xff6a3a, tech: true, spread: 0.002, sound: 'disint', range: 90, life: 1.0, desc: 'Slow, heavy, long-range energy rounds.' },
+  acid_sprayer: { name: 'Acid Sprayer', type: 'projectile', dmg: 5, rate: 0.07, speed: 46, color: 0x9aff2a, tech: true, spread: 0.05, poison: { dps: 10, t: 3 }, sound: 'acid', proj: 'glob', range: 28, life: 0.65, desc: 'Rapid corrosive spray that stacks poison.' },
+  disintegrator: { name: 'Disintegrator Rifle', type: 'projectile', dmg: 62, rate: 0.62, speed: 110, color: 0xff6a3a, tech: true, spread: 0.002, sound: 'disint', proj: 'streak', range: 90, life: 1.0, desc: 'Slow, heavy, long-range energy rounds.' },
   gravity_hammer: { name: 'Gravity Hammer', type: 'melee', dmg: 82, rate: 0.85, range: 4.6, arc: 110, color: 0x7a8aff, melee: true, combo: 2, sound: 'hammer', desc: 'Huge two-hit smashes with heavy knockback.' },
   plumbus_launcher: { name: 'Plumbus Launcher', type: 'bomb', dmg: 100, rate: 1.4, speed: 20, radius: 6.5, fuse: 1.4, color: 0xff8ac8, tech: true, sound: 'launch', range: 24, desc: 'Lobs fast-fuse plumbus grenades. Everyone has one.' },
   neutrino_bomb: { name: 'Neutrino Bomb', type: 'bomb', dmg: 190, rate: 3.4, speed: 17, radius: 11, fuse: 2.6, color: 0x4cffd2, tech: true, sound: 'throw', range: 26, desc: 'Massive AoE timer bomb. Get clear!' },
@@ -80,8 +80,8 @@ export const WEAPONS = {
   snake_holster: { name: 'Snake Holster', type: 'projectile', dmg: 20, rate: 0.55, speed: 20, color: 0x6ee06e, homing: 4.5, poison: { dps: 7, t: 3 }, sound: 'snake', life: 3, range: 40, desc: 'Fires homing snakes that poison targets.' },
   laser_whip: { name: 'Laser Whip', type: 'melee', dmg: 34, rate: 0.48, range: 5.4, arc: 150, color: 0xff3355, melee: true, combo: 3, sound: 'whip', desc: 'Wide sweeping energy lashes. Every 3rd hit knocks back.' },
   cane_whip: { name: 'Cane Whip', type: 'melee', dmg: 28, rate: 0.36, range: 4.4, arc: 130, color: 0xd4af37, melee: true, combo: 3, sound: 'whip', signatureOnly: true, desc: "Mr. Poopybutthole's cane-whip combo." },
-  freeze_ray: { name: 'Freeze Ray', type: 'projectile', dmg: 9, rate: 0.16, speed: 55, color: 0x8fe9ff, tech: true, freeze: 0.22, sound: 'freeze', range: 50, desc: 'Builds freeze until enemies are frozen solid.' },
-  shrink_ray: { name: 'Shrink Ray', type: 'projectile', dmg: 13, rate: 0.45, speed: 50, color: 0xc47bff, tech: true, shrink: 7, sound: 'shrink', range: 50, desc: 'Shrinks enemies: they deal half and take +50% damage.' },
+  freeze_ray: { name: 'Freeze Ray', type: 'projectile', dmg: 9, rate: 0.16, speed: 55, color: 0x8fe9ff, tech: true, freeze: 0.22, sound: 'freeze', proj: 'shard', range: 50, desc: 'Builds freeze until enemies are frozen solid.' },
+  shrink_ray: { name: 'Shrink Ray', type: 'projectile', dmg: 13, rate: 0.45, speed: 50, color: 0xc47bff, tech: true, shrink: 7, sound: 'shrink', proj: 'ring', range: 50, desc: 'Shrinks enemies: they deal half and take +50% damage.' },
 };
 const CLAWS = { name: 'Energy Claws', type: 'melee', dmg: 26, rate: 0.2, range: 3.4, arc: 120, color: 0xff6ad8, melee: true, combo: 4, sound: 'claws' };
 const SQUANCH_FISTS = { name: 'Squanch Fists', type: 'melee', dmg: 58, rate: 0.42, range: 4.0, arc: 160, color: 0xffa040, melee: true, combo: 3, sound: 'slam' };
@@ -153,7 +153,13 @@ const PROJ_GEO = {
   orb: G.sphere(0.32, 20, 14),
   fire: (() => { const g = G.sphere(0.28, 20, 14); g.scale(1, 1, 2.2); return g; })(),
   small: G.sphere(0.16, 14, 10),
+  pellet: G.sphere(0.11, 10, 8),
+  glob: (() => { const g = G.sphere(0.15, 12, 9); g.scale(1, 1, 1.6); return g; })(),
+  streak: (() => { const g = G.capsule(0.05, 1.7, 4, 8); g.rotateX(Math.PI / 2); return g; })(),
+  shard: (() => { const g = new THREE.OctahedronGeometry(0.2, 0); g.scale(0.7, 0.7, 2.4); return g; })(),
+  ring: (() => { const g = new THREE.TorusGeometry(0.26, 0.06, 8, 20); return g; })(),
 };
+const TRAIL_KINDS = new Set(['bolt', 'shard', 'ring', 'streak', 'glob']);
 function projectileMesh(kind, color) {
   switch (kind) {
     case 'snake': return buildStatic('proj_snake', (p) => {
@@ -356,12 +362,18 @@ export class Player {
 
     // facing
     const moving = this.vel.x * this.vel.x + this.vel.z * this.vel.z > 0.5;
-    if (act.attack || act.aiming) this.aimHold = 0.6;
+    if (act.attack || act.aiming) this.aimHold = 1.1;
     let targetYaw = this.yaw;
     if (this.carT > 0 && moving) targetYaw = Math.atan2(this.vel.x, this.vel.z);
     else if (this.aimHold > 0) targetYaw = Math.atan2(this.aimDir.x, this.aimDir.z);
     else if (moving) targetYaw = Math.atan2(this.vel.x, this.vel.z);
-    this.yaw = dampAngle(this.yaw, targetYaw, this.carT > 0 ? 8 : 16, dt);
+    let turnRate = this.carT > 0 ? 8 : 16;
+    // standing still while the camera looks well off to the side: turn the body toward the crosshair too (slowly)
+    if (this.kind !== 'remote' && !moving && this.aimHold <= 0 && this.carT <= 0 && !this.downed) {
+      const off = angleDiff(Math.atan2(this.aimDir.x, this.aimDir.z), this.yaw);
+      if (Math.abs(off) > 0.75) { targetYaw = Math.atan2(this.aimDir.x, this.aimDir.z); turnRate = 5; }
+    }
+    this.yaw = dampAngle(this.yaw, targetYaw, turnRate, dt);
 
     // abilities
     if (act.dodge && this.cd.dodge <= 0 && this.carT <= 0) this.doDodge(mv);
@@ -431,7 +443,7 @@ export class Player {
         const { amount, crit } = this.rollCrit(base);
         combat.spawnProjectile({
           pos: o, vel: dir.multiplyScalar(w.speed), team: 'party', dmg: amount, crit, owner: this, color: w.color,
-          kind: this.weapon?.id === 'snake_holster' ? 'snake' : 'bolt', homing: w.homing, poison: w.poison, freeze: w.freeze, shrink: w.shrink, life: w.life || 1.4,
+          kind: this.weapon?.id === 'snake_holster' ? 'snake' : (w.proj || 'bolt'), homing: w.homing, poison: w.poison, freeze: w.freeze, shrink: w.shrink, life: w.life || 1.4,
           broadcast: cosmeticBroadcast, weaponId: this.weapon?.id,
         });
       }
@@ -451,6 +463,7 @@ export class Player {
       combat.meleeArc(this, this.pos, aimYaw, w.range * (this.squanchT > 0 ? 1.2 : 1), w.arc, amount, { crit, knock: finisher ? 12 : 3, color: w.color, y: this.height * 0.5 });
       if (cosmeticBroadcast && this.game.coop.active) this.game.coop.send('fx', { k: 'melee', p: vArr(this.pos), y: aimYaw, r: w.range, a: w.arc, c: w.color, h: this.height * 0.5 });
     }
+    if (w.type === 'projectile' || w.type === 'bomb') this.game.fx.burst(muzzle.clone(), w.color, w.pellets ? 6 : 3, 4, 0.9);
     this.game.audio.play(w.sound, { pos: this.pos, local: this.kind === 'local' });
     if (this.rageT > 0 || (this.armor?.id === 'purge_suit')) this.rage = Math.min(100, this.rage + (w.melee ? 3 : 1));
   }
@@ -858,7 +871,18 @@ export class Player {
     b.torso.rotation.y = Math.sin(ph) * 0.12 * sw;
     b.torso.rotation.x = damp(b.torso.rotation.x, sw * 0.08, 6, dt);
     blinkRig(this.rig, this.game.time, this.netId ? String(this.netId).length * 3 : 1);
-    b.head.rotation.x = damp(b.head.rotation.x, this.aimHold > 0 ? -aimPitch * 0.5 : 0, 8, dt);
+    // the head always follows the crosshair (clamped so the neck never twists unnaturally); the torso helps a little
+    let headYaw = 0, headPitch = 0, torsoTwist = 0;
+    if (this.kind !== 'remote' && !downedK && this.carT <= 0 && !this.gliding) {
+      const aYaw = Math.atan2(this.aimDir.x, this.aimDir.z);
+      const rel = clamp(angleDiff(aYaw, this.yaw), -1.9, 1.9);
+      headYaw = clamp(rel * 0.7, -1.0, 1.0);
+      torsoTwist = clamp(rel * 0.25, -0.4, 0.4);
+      headPitch = clamp(-aimPitch * 0.8, -0.7, 0.55);
+    }
+    b.head.rotation.x = damp(b.head.rotation.x, headPitch, 9, dt);
+    b.head.rotation.y = damp(b.head.rotation.y, headYaw, 9, dt);
+    b.torso.rotation.y += torsoTwist;
     // panic sweat / hit flash / rage glow
     const flash = this.flashT > 0 ? 0.6 : 0;
     const rage = this.rageT > 0 ? 0.25 + Math.sin(this.game.time * 12) * 0.1 : 0;
@@ -1132,6 +1156,7 @@ export class CombatSystem {
       }
       if (consumed) continue;
       p.mesh.position.copy(p.pos);
+      if (TRAIL_KINDS.has(p.kind) && !p.cosmetic && (p.trailT = (p.trailT || 0) - dt) <= 0) { p.trailT = 0.035; this.game.fx.burst(p.pos, p.color, 1, 1.2, p.kind === 'streak' ? 1.3 : 0.8); }
       if (p.spin) p.mesh.rotation.y += p.spin * dt;
       else if (p.vel.lengthSq() > 0.01) p.mesh.lookAt(_v1.copy(p.pos).add(p.vel));
     }
