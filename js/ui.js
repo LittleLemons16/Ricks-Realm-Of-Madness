@@ -251,7 +251,7 @@ export class UI {
   render_settings() {
     const s = this.game.save.data.settings;
     for (const [k, v] of Object.entries({ master: s.master, music: s.music, sens: s.sens })) { const el = this.$('set-' + k); if (el) { el.value = v; this.$('val-' + k).textContent = Math.round(v * 100) + '%'; } }
-    this.$('set-invert').checked = s.invertY; this.$('set-fps').checked = s.showFps; this.$('set-shadows').checked = s.shadows;
+    this.$('set-invert').checked = s.invertY; this.$('set-fps').checked = s.showFps; this.$('set-shadows').checked = s.shadows; this.$('set-fullscreen').checked = s.fullscreen !== false;
     this.$('set-bots').textContent = s.bots;
     this.$('set-quality').textContent = s.quality === 'low' ? 'Performance' : 'High Detail';
   }

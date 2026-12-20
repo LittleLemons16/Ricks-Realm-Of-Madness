@@ -1,0 +1,10 @@
+{
+  "name": "Rick's Realm of Madness",
+  "short_name": "Realm of Madness",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07121a",
+  "theme_color": "#07121a"
+}

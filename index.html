@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Rick's Realm of Madness — a 3D cel-shaded open-world roguelike portal adventure." />
   <title>Rick's Realm of Madness</title>
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -204,6 +205,7 @@
       <div class="row"><span class="lbl">Look sensitivity</span><input id="set-sens" class="focusable" type="range" min="0.3" max="2.5" step="0.05" data-setting="sens" /><b id="val-sens" class="num"></b></div>
       <div class="row"><span class="lbl">Invert look Y</span><input id="set-invert" class="focusable" type="checkbox" data-setting="invert" /></div>
       <div class="row"><span class="lbl">Show FPS</span><input id="set-fps" class="focusable" type="checkbox" data-setting="fps" /></div>
+      <div class="row"><span class="lbl">Fullscreen on tap/click</span><input id="set-fullscreen" class="focusable" type="checkbox" data-setting="fullscreen" /></div>
       <div class="row"><span class="lbl">Shadows</span><input id="set-shadows" class="focusable" type="checkbox" data-setting="shadows" /></div>
       <div class="row"><span class="lbl">Render quality</span><button id="set-quality" class="focusable" data-cmd="quality">High</button></div>
       <div class="row"><span class="lbl">AI bot party size</span><button class="focusable" data-cmd="botsMinus">−</button><b id="set-bots" class="num">2</b><button class="focusable" data-cmd="botsPlus">+</button></div>

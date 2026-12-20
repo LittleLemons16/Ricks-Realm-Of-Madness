@@ -29,7 +29,7 @@ export class SaveManager {
       stash: [pistol, box], loadout: { weapons: [pistol.uid], gadget: box.uid, armor: null },
       story: { chapter: 0, keycards: [], rescued: [], complete: false },
       stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
-      settings: { master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 2, quality: 'high', shadows: true, showFps: false, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
+      settings: { master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 2, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
     };
   }
   load() {
@@ -98,11 +98,28 @@ class Game {
     this.input.onLockLost = () => { if (this.state === 'play' && !this.ui.stack.length) { this.ui.openScreen('pause'); this.blockBackUntil = performance.now() + 350; } };
     window.addEventListener('resize', () => this.resize());
     const unlockAudio = () => { this.audio.init(); this.music.start(); };
+    // Fullscreen needs a user gesture: enter it on the first tap/click/key and again on any later one
+    // after the player leaves fullscreen (e.g. with Esc). pointerup/touchend count as gestures on mobile.
+    const goFullscreen = (e) => { if (e.type !== 'keydown' || e.key !== 'Escape') this.enterFullscreen(); };
+    for (const ev of ['pointerup', 'touchend', 'keydown']) window.addEventListener(ev, goFullscreen, { passive: true });
     window.addEventListener('pointerdown', unlockAudio); window.addEventListener('keydown', unlockAudio); window.addEventListener('gamepadconnected', unlockAudio);
     window.addEventListener('beforeunload', () => { this.save.save(); this.coop.disconnect(); });
     this.resize();
     this.toTitle();
     requestAnimationFrame((t) => this.loop(t));
+  }
+  /** Request browser fullscreen (with webkit fallback) and lock phones to landscape. Safe to call often. */
+  enterFullscreen() {
+    if (!this.save.data.settings.fullscreen) return;
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) return;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return; // e.g. iPhone Safari: use "Add to Home Screen" instead
+    try {
+      const p = req.call(el, { navigationUI: 'hide' });
+      const lock = () => { try { screen.orientation?.lock?.('landscape')?.catch(() => {}); } catch (e) { /* unsupported */ } };
+      if (p && p.then) p.then(lock).catch(() => {}); else lock();
+    } catch (e) { /* not allowed right now; the next tap retries */ }
   }
   applyQuality() {
     const q = this.save.data.settings.quality;
@@ -688,6 +705,7 @@ class Game {
     if (key === 'master' || key === 'music' || key === 'sens') { s[key] = parseFloat(el.value); document.getElementById('val-' + key).textContent = Math.round(s[key] * 100) + '%'; }
     if (key === 'invert') s.invertY = el.checked;
     if (key === 'fps') s.showFps = el.checked;
+    if (key === 'fullscreen') { s.fullscreen = el.checked; if (s.fullscreen) this.enterFullscreen(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
     if (key === 'shadows') { s.shadows = el.checked; this.renderer.shadowMap.enabled = s.shadows; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
     if (key === 'coopUrl') s.coopUrl = el.value.trim();
     if (key === 'coopRoom') s.coopRoom = el.value.trim() || 'garage';
