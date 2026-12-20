@@ -1,0 +1,1369 @@
+// =============================================================================
+// combat.js — 3rd-person player controller, character abilities, weapons,
+// gadgets, armor stats, projectiles, melee, allies (Meeseeks, turrets, decoys),
+// portal-gun portals, time-crystal zones and the AI bot party brain.
+// =============================================================================
+import * as THREE from 'three';
+import {
+  buildCharacter, buildWeapon, buildArmor, buildGadgetModel, buildMeeseeks, buildCar, buildTurret, buildStatic,
+  G, toonMaterial, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU,
+} from './models.js';
+import { makePortal } from './world.js';
+
+/* ----------------------------------------------------------------------------
+ * Loot data
+ * ------------------------------------------------------------------------- */
+export const RARITIES = [
+  { id: 'common', name: 'Common', color: '#c8d0d8', mult: 1.0, weight: 60 },
+  { id: 'rare', name: 'Rare', color: '#4fa8ff', mult: 1.22, weight: 28 },
+  { id: 'epic', name: 'Epic', color: '#c47bff', mult: 1.5, weight: 10 },
+  { id: 'legendary', name: 'Legendary', color: '#ffb030', mult: 1.85, weight: 2.5 },
+];
+
+export const CHARACTERS = {
+  rick: {
+    name: 'Rick Sanchez', title: 'Genius. Alcoholic. Grandpa.', hp: 80, speed: 7.2, tech: 1.35, melee: 0.9, luck: 1.0, jump: 9.5, glide: 2.6,
+    dodge: 'portal', dodgeName: 'Portal Dash', dodgeCd: 1.5,
+    special: { id: 'turret', name: 'Laser Turret', cd: 16 }, alt: { id: 'flask', name: "Rick's Flask", cd: 20 },
+    passive: 'Tech weapons deal +35% damage.', unlock: null, color: '#9fd4e8',
+    desc: 'High tech damage, low health. Portal-dashes through danger and deploys automated laser turrets.',
+  },
+  morty: {
+    name: 'Morty Smith', title: 'Aw geez, Rick!', hp: 100, speed: 8.3, tech: 1.0, melee: 1.0, luck: 1.15, jump: 9.5, glide: 2.6,
+    dodge: 'roll_long', dodgeName: 'Panic Dive', dodgeCd: 0.7,
+    special: { id: 'car', name: 'Morty Car Morph', cd: 18 }, alt: { id: 'decoy', name: 'Decoy Morty', cd: 14 },
+    passive: 'Panic Mode: below 40% HP gain +30% speed and +25% damage.', unlock: null, color: '#f3dc4b',
+    desc: 'High speed and dodge. Morphs into a car for high-speed ramming or drops an explosive decoy.',
+  },
+  summer: {
+    name: 'Summer Smith', title: 'Totally over it.', hp: 95, speed: 7.9, tech: 1.05, melee: 1.25, luck: 1.0, jump: 10, glide: 2.4,
+    dodge: 'roll', dodgeName: 'Flip Roll', dodgeCd: 0.95,
+    special: { id: 'claws', name: 'Energy Claws', cd: 18 }, alt: { id: 'grapple', name: 'Grappling Hook', cd: 6 },
+    passive: 'Melee attacks deal +25% damage.', unlock: { seeds: 2 }, color: '#f26aa2',
+    desc: 'Agile melee/ranged hybrid with Wolverine-style energy claws and a grappling hook.',
+  },
+  birdperson: {
+    name: 'Birdperson', title: 'It is a pleasure to fight beside you.', hp: 110, speed: 7.4, tech: 1.15, melee: 1.0, luck: 1.0, jump: 10.5, glide: 1.0, doubleJump: true,
+    dodge: 'wingdash', dodgeName: 'Wing Dash', dodgeCd: 1.1,
+    special: { id: 'gust', name: 'Wing Gust', cd: 8 }, alt: { id: 'launch', name: 'Wing Launch', cd: 7 },
+    passive: 'Double jump and superior wing-glide.', signature: 'twin_plasma', unlock: { seeds: 4, rescue: true }, color: '#b3402f',
+    desc: 'High aerial mobility: wing-glide, gust knockback and twin plasma rifles.',
+  },
+  squanchy: {
+    name: 'Squanchy', title: "Let's squanch!", hp: 140, speed: 7.0, tech: 0.85, melee: 1.4, luck: 1.0, jump: 9.5, glide: 2.8,
+    dodge: 'roll', dodgeName: 'Squanch Roll', dodgeCd: 1.15,
+    special: { id: 'squanch', name: 'Squanch Juice', cd: 30 }, alt: { id: 'slam', name: 'Squanch Slam', cd: 9 },
+    passive: 'Melee attacks deal +40% damage.', signature: 'laser_whip', unlock: { seeds: 4, rescue: true }, color: '#e8892e',
+    desc: 'Melee brawler. Drinks Squanch juice to become a massive brute for 10 seconds.',
+  },
+  poopybutthole: {
+    name: 'Mr. Poopybutthole', title: 'Ooo-wee!', hp: 100, speed: 7.4, tech: 1.0, melee: 1.15, luck: 2.2, jump: 9.5, glide: 2.6,
+    dodge: 'roll', dodgeName: 'Tumble', dodgeCd: 1.0,
+    special: { id: 'taunt', name: 'Distraction Taunt', cd: 14 }, alt: { id: 'canespin', name: 'Cane Spin', cd: 6 },
+    passive: 'Extreme luck: far better loot and bigger pickups.', signature: 'cane_whip', unlock: { seeds: 4, rescue: true }, color: '#f2cf3a',
+    desc: 'Extreme luck stat, cane-whip melee combos and distraction taunts.',
+  },
+};
+export const CHARACTER_ORDER = ['rick', 'morty', 'summer', 'birdperson', 'squanchy', 'poopybutthole'];
+
+export const WEAPONS = {
+  plasma_pistol: { name: 'Plasma Pistol', type: 'projectile', dmg: 14, rate: 0.19, speed: 70, color: 0x5dff7a, tech: true, spread: 0.012, sound: 'plasma', range: 60, desc: 'Reliable rapid-fire plasma bolts.' },
+  twin_plasma: { name: 'Twin Plasma Rifles', type: 'projectile', dmg: 11, rate: 0.11, speed: 75, color: 0xffb347, tech: true, spread: 0.02, twin: true, sound: 'plasma', range: 60, signatureOnly: true, desc: "Birdperson's signature dual rifles." },
+  neutrino_bomb: { name: 'Neutrino Bomb', type: 'bomb', dmg: 190, rate: 3.4, speed: 17, radius: 11, fuse: 2.6, color: 0x4cffd2, tech: true, sound: 'throw', range: 26, desc: 'Massive AoE timer bomb. Get clear!' },
+  particle_beam: { name: 'Particle Beam Wristwatch', type: 'beam', dps: 52, rate: 0.1, range: 32, color: 0xff4fd8, tech: true, sound: 'beam', desc: 'Continuous particle beam that melts enemies.' },
+  snake_holster: { name: 'Snake Holster', type: 'projectile', dmg: 20, rate: 0.55, speed: 20, color: 0x6ee06e, homing: 4.5, poison: { dps: 7, t: 3 }, sound: 'snake', life: 3, range: 40, desc: 'Fires homing snakes that poison targets.' },
+  laser_whip: { name: 'Laser Whip', type: 'melee', dmg: 34, rate: 0.48, range: 5.4, arc: 150, color: 0xff3355, melee: true, combo: 3, sound: 'whip', desc: 'Wide sweeping energy lashes. Every 3rd hit knocks back.' },
+  cane_whip: { name: 'Cane Whip', type: 'melee', dmg: 28, rate: 0.36, range: 4.4, arc: 130, color: 0xd4af37, melee: true, combo: 3, sound: 'whip', signatureOnly: true, desc: "Mr. Poopybutthole's cane-whip combo." },
+  freeze_ray: { name: 'Freeze Ray', type: 'projectile', dmg: 9, rate: 0.16, speed: 55, color: 0x8fe9ff, tech: true, freeze: 0.22, sound: 'freeze', range: 50, desc: 'Builds freeze until enemies are frozen solid.' },
+  shrink_ray: { name: 'Shrink Ray', type: 'projectile', dmg: 13, rate: 0.45, speed: 50, color: 0xc47bff, tech: true, shrink: 7, sound: 'shrink', range: 50, desc: 'Shrinks enemies: they deal half and take +50% damage.' },
+};
+const CLAWS = { name: 'Energy Claws', type: 'melee', dmg: 26, rate: 0.2, range: 3.4, arc: 120, color: 0xff6ad8, melee: true, combo: 4, sound: 'claws' };
+const SQUANCH_FISTS = { name: 'Squanch Fists', type: 'melee', dmg: 58, rate: 0.42, range: 4.0, arc: 160, color: 0xffa040, melee: true, combo: 3, sound: 'slam' };
+export const LOOT_WEAPONS = ['plasma_pistol', 'neutrino_bomb', 'particle_beam', 'snake_holster', 'laser_whip', 'freeze_ray', 'shrink_ray'];
+
+export const GADGETS = {
+  meeseeks_box: { name: 'Meeseeks Box', cd: 20, desc: 'Summons 2–3 Mr. Meeseeks who rush enemies, then vanish in a puff.' },
+  portal_gun: { name: 'Portal Gun', cd: 9, desc: 'Opens entry/exit portals and warps you through for flanking or escaping.' },
+  time_crystal: { name: 'Time Crystal', cd: 22, desc: 'Slows all nearby enemies and their projectiles.' },
+  plumbus: { name: 'Plumbus', cd: 12, desc: 'Everyone has one. Triggers a random buff, heal or shockwave.' },
+};
+export const ARMORS = {
+  purge_suit: { name: 'Purge Suit', dr: 0.15, meleeBonus: 0.4, desc: '+40% melee, +15% defense. Damage builds Rage Mode (+60% damage, lifesteal).' },
+  cyber_rick: { name: 'Cybernetic Rick Augmentation', dr: 0.08, shield: 45, desc: 'Regenerating auto-shield and an auto-firing shoulder laser.' },
+  federation: { name: 'Galactic Federation Armor', dr: 0.3, hpBonus: 30, desc: 'Heavy plating: +30% defense and +30 max health.' },
+  cromulon_mask: { name: 'Cromulon Mask', dr: 0.05, crit: 0.22, aura: 0.25, luck: 0.3, desc: '+22% crit, +luck. Nearby enemies are intimidated (-25% damage).' },
+};
+
+let _uid = Math.floor(Math.random() * 1e6);
+export function makeItem(kind, id, rarity = 0, extra = {}) { return { uid: 'i' + (++_uid).toString(36) + Math.floor(Math.random() * 1296).toString(36), kind, id, rarity, ...extra }; }
+export function itemDef(item) { return item.kind === 'weapon' ? WEAPONS[item.id] : item.kind === 'gadget' ? GADGETS[item.id] : ARMORS[item.id]; }
+export function itemName(item) { return `${RARITIES[item.rarity].name} ${itemDef(item).name}`; }
+export function itemPower(item) { return RARITIES[item.rarity].mult; }
+export function scrapValue(item) { return 2 + item.rarity * 3; }
+
+export function rollRarity(rng, luck = 1, depth = 1, min = 0) {
+  const w = RARITIES.map((r, i) => [i, r.weight * (i === 0 ? 1 : Math.pow(luck, 0.75 * i) * (1 + depth * 0.06 * i))]);
+  return Math.max(min, rng.weighted(w));
+}
+/** Randomised loot table used by chests, boss drops and enemy drops. */
+export function rollLoot(rng, { luck = 1, depth = 1, boss = false, bonus = 0, items = null } = {}) {
+  const out = { items: [], schmeckles: 0, parts: 0, health: 0, megaseed: 0 };
+  const nItems = items ?? (boss ? 2 : (rng() < 0.75 + bonus * 0.2 ? 1 : 0) + (rng() < 0.15 * luck ? 1 : 0));
+  for (let i = 0; i < nItems; i++) {
+    const kind = rng.weighted([['weapon', 5], ['gadget', 2.2], ['armor', 2.2]]);
+    const id = kind === 'weapon' ? rng.pick(LOOT_WEAPONS) : kind === 'gadget' ? rng.pick(Object.keys(GADGETS)) : rng.pick(Object.keys(ARMORS));
+    out.items.push(makeItem(kind, id, rollRarity(rng, luck, depth, boss ? 2 : bonus)));
+  }
+  out.schmeckles = Math.round((boss ? 120 : 18) * (1 + depth * 0.15) * (0.7 + rng() * 0.6) * (0.8 + luck * 0.2));
+  out.parts = boss ? 6 + rng.int(0, 4) : rng.int(0, 2);
+  out.health = rng() < 0.5 ? 1 : 0;
+  out.megaseed = boss ? 1 : (rng() < 0.03 * luck ? 1 : 0);
+  return out;
+}
+
+/* ----------------------------------------------------------------------------
+ * Shared projectile visuals
+ * ------------------------------------------------------------------------- */
+const _matCache = new Map();
+function glowMat(color) {
+  let m = _matCache.get(color);
+  if (!m) { m = new THREE.MeshBasicMaterial({ color }); _matCache.set(color, m); }
+  return m;
+}
+const PROJ_GEO = {
+  bolt: (() => { const g = G.capsule(0.09, 0.55, 6, 10); g.rotateX(Math.PI / 2); return g; })(),
+  orb: G.sphere(0.32, 20, 14),
+  fire: (() => { const g = G.sphere(0.28, 20, 14); g.scale(1, 1, 2.2); return g; })(),
+  small: G.sphere(0.16, 14, 10),
+};
+function projectileMesh(kind, color) {
+  switch (kind) {
+    case 'snake': return buildStatic('proj_snake', (p) => {
+      p.add(G.tube([[0, 0, -0.6], [0.12, 0, -0.35], [-0.12, 0, -0.05], [0, 0, 0.15]], 0.07, 24, 10), 0x58b84a);
+      p.add(G.sphere(0.11, 16, 12), 0x58b84a, { pos: [0, 0.02, 0.22], scale: [1, 0.75, 1.35] });
+      p.glowAdd(G.sphere(0.025, 8, 6), 0xffe040, { pos: [0.05, 0.07, 0.3] });
+      p.glowAdd(G.sphere(0.025, 8, 6), 0xffe040, { pos: [-0.05, 0.07, 0.3] });
+    });
+    case 'bomb': {
+      const g = buildWeapon('neutrino_bomb'); g.scale.setScalar(1.6); return g;
+    }
+    case 'gear': return buildStatic('proj_gear', (p) => p.add(G.gear(0.38, 0.12, 8), 0xb8a070));
+    default: return new THREE.Mesh(PROJ_GEO[kind] || PROJ_GEO.bolt, glowMat(color));
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * Player (local, AI bot, or remote co-op puppet)
+ * ------------------------------------------------------------------------- */
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+export class Player {
+  constructor(game, o) {
+    this.game = game;
+    this.kind = o.kind || 'local';
+    this.isBot = this.kind === 'bot';
+    this.netId = o.netId || ('p' + Math.random().toString(36).slice(2, 8));
+    this.owner = o.owner || null;
+    this.name = o.name || 'Player';
+    this.team = 'party';
+    this.isPlayer = true;
+    this.charId = CHARACTERS[o.charId] ? o.charId : 'rick';
+    this.def = CHARACTERS[this.charId];
+    this.root = new THREE.Group();
+    this.rig = buildCharacter(this.charId);
+    this.root.add(this.rig.root);
+    game.scene.add(this.root);
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
+    this.yaw = 0; this.aimDir = new THREE.Vector3(0, 0, 1); this.aimPoint = new THREE.Vector3();
+    this.radius = 0.45; this.height = this.rig.dims.height;
+    this.onGround = true; this.jumps = 0; this.gliding = false;
+    this.weapons = []; this.wIndex = 0; this.gadget = null; this.armor = null;
+    this.cd = { fire: 0, gadget: 0, dodge: 0, special: 0, alt: 0 };
+    this.cdMax = { gadget: 1, dodge: this.def.dodgeCd, special: this.def.special.cd, alt: this.def.alt.cd };
+    this.buffs = {};
+    this.downed = false; this.downT = 0; this.reviveProgress = 0; this.dead = false;
+    this.invuln = 0; this.flashT = 0; this.combo = 0; this.comboT = 0; this.attackAnim = 0; this.walkPhase = 0; this.aimHold = 0;
+    this.dashT = 0; this.carT = 0; this.squanchT = 0; this.clawsT = 0; this.grapple = null; this.slamPending = false;
+    this.rage = 0; this.rageT = 0; this.shield = 0; this.lastHurt = -99; this.shoulderCd = 0;
+    this.ramHits = new Map();
+    this.level = o.level || 1;
+    this.net = { pos: new THREE.Vector3(), yaw: 0, vel: new THREE.Vector3(), flags: 0, t: 0 };
+    this._c = new THREE.Vector3();
+    this._beam = null;
+    this.stats = this.computeStats();
+    this.hp = this.stats.maxHp;
+    this.setLoadout(o.loadout || {});
+  }
+
+  get canAct() { return !this.dead && !this.downed; }
+  get targetable() { return this.canAct && this.root.visible; }
+  get alive() { return !this.dead; }
+  get weapon() { return this.weapons[this.wIndex] || null; }
+  center() { return this._c.set(this.pos.x, this.pos.y + this.height * 0.55, this.pos.z); }
+
+  /* ---------------- stats & loadout ---------------- */
+  computeStats() {
+    const c = this.def;
+    const up = (this.kind === 'local' ? this.game.save.data.upgrades : null) || { hp: 0, damage: 0, cooldown: 0, luck: 0 };
+    const depthBonus = this.isBot ? 1 + (this.game.run?.depth || 1) * 0.06 : 1;
+    const a = this.armor ? ARMORS[this.armor.id] : null;
+    const am = this.armor ? RARITIES[this.armor.rarity].mult : 1;
+    return {
+      maxHp: Math.round(c.hp * (1 + 0.1 * up.hp) * (this.isBot ? depthBonus : 1) + (a?.hpBonus || 0) * am),
+      speed: c.speed,
+      dmg: (1 + 0.08 * up.damage) * depthBonus,
+      tech: c.tech, melee: c.melee * (1 + (a?.meleeBonus || 0) * am),
+      cdr: Math.max(0.5, 1 - 0.05 * up.cooldown),
+      luck: c.luck + 0.15 * up.luck + (a?.luck || 0) * am,
+      crit: 0.05 + (a?.crit || 0) * am,
+      dr: Math.min(0.6, (a?.dr || 0) * am),
+      shieldMax: (a?.shield || 0) * am,
+      aura: (a?.aura || 0) * am,
+      jump: c.jump, glide: c.glide,
+    };
+  }
+  setLoadout({ weapons, gadget, armor }) {
+    if (weapons) this.weapons = weapons.filter(Boolean).slice(0, 4);
+    if (this.def.signature && !this.weapons.some((w) => w.id === this.def.signature)) {
+      this.weapons.unshift(makeItem('weapon', this.def.signature, 1, { signature: true }));
+      this.weapons = this.weapons.slice(0, 4);
+    }
+    if (!this.weapons.length) this.weapons.push(makeItem('weapon', 'plasma_pistol', 0));
+    if (gadget !== undefined) this.gadget = gadget;
+    if (armor !== undefined) this.armor = armor;
+    this.wIndex = clamp(this.wIndex, 0, this.weapons.length - 1);
+    const prevMax = this.stats.maxHp;
+    this.stats = this.computeStats();
+    if (this.stats.maxHp !== prevMax) this.hp = clamp(this.hp + (this.stats.maxHp - prevMax), 1, this.stats.maxHp);
+    this.shield = Math.min(this.shield, this.stats.shieldMax);
+    if (this.gadget) this.cdMax.gadget = GADGETS[this.gadget.id].cd * this.stats.cdr * (1 - 0.06 * this.gadget.rarity);
+    this.refreshAttachments();
+  }
+  refreshAttachments() {
+    const b = this.rig.bones;
+    for (const k of ['weaponMesh', 'gadgetMesh']) if (this[k]) { this[k].parent?.remove(this[k]); this[k] = null; }
+    if (this.armorParts) for (const m of Object.values(this.armorParts)) m.parent?.remove(m);
+    this.armorParts = null;
+    const w = this.weapon;
+    if (w) {
+      this.weaponMesh = buildWeapon(w.id);
+      if (w.id === 'particle_beam') { this.weaponMesh.rotation.set(0, 0, 0); this.weaponMesh.position.set(0, 0.12, 0); }
+      else { this.weaponMesh.rotation.x = Math.PI / 2; this.weaponMesh.position.set(0, -0.04, 0.02); }
+      b.handR.add(this.weaponMesh);
+    }
+    if (this.gadget) {
+      this.gadgetMesh = buildGadgetModel(this.gadget.id);
+      this.gadgetMesh.scale.setScalar(0.55);
+      this.gadgetMesh.position.set(0.12, 0, 0.05);
+      b.hips.add(this.gadgetMesh);
+      this.gadgetMesh.position.set(this.rig.dims.torsoR * 1.1 + 0.05, 0.05, 0.05);
+    }
+    if (this.armor) {
+      this.armorParts = buildArmor(this.armor.id, this.rig.dims);
+      for (const [bone, m] of Object.entries(this.armorParts)) (b[bone] || b.torso).add(m);
+    }
+  }
+
+  /* ---------------- per-frame ---------------- */
+  update(dt, act) {
+    for (const k in this.cd) if (this.cd[k] > 0) this.cd[k] -= dt;
+    for (const k in this.buffs) { this.buffs[k].t -= dt; if (this.buffs[k].t <= 0) delete this.buffs[k]; }
+    this.invuln -= dt; this.flashT -= dt; this.attackAnim -= dt; this.comboT -= dt; this.aimHold -= dt;
+    if (this.comboT <= 0) this.combo = 0;
+    if (this.kind === 'remote') { this.updateRemote(dt); this.animate(dt); return; }
+    if (this.dead) { this.root.visible = false; return; }
+    this.root.visible = true;
+    if (this.downed) {
+      this.downT -= dt;
+      this.vel.set(0, Math.min(0, this.vel.y - 26 * dt), 0);
+      this.pos.y = Math.max(this.game.world.heightAt(this.pos.x, this.pos.z), this.pos.y + this.vel.y * dt);
+      if (this.downT <= 0) this.game.onPlayerBledOut(this);
+      this.stopBeam();
+      this.animate(dt); this.syncRoot();
+      return;
+    }
+    const world = this.game.world;
+    const st = this.stats;
+    const panic = this.charId === 'morty' && this.hp < this.stats.maxHp * 0.4;
+    let spdMul = (this.buffs.speed ? 1.4 : 1) * (panic ? 1.3 : 1) * (this.carT > 0 ? 2.3 : 1) * (this.squanchT > 0 ? 1.12 : 1);
+    if (this._beam) spdMul *= 0.7;
+
+    // weapon switching
+    if (act.swap) this.switchWeapon(act.swap);
+    if (act.slot != null && act.slot < this.weapons.length && act.slot !== this.wIndex) { this.wIndex = act.slot; this.refreshAttachments(); this.stopBeam(); }
+
+    // aim
+    if (act.aimPoint) this.aimPoint.copy(act.aimPoint);
+    const muzzle = this.muzzle();
+    this.aimDir.copy(this.aimPoint).sub(muzzle);
+    if (this.aimDir.lengthSq() < 0.01) this.aimDir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    this.aimDir.normalize();
+
+    // horizontal movement
+    const mv = act.move || { x: 0, z: 0 };
+    if (this.grapple) this.updateGrapple(dt);
+    else if (this.dashT > 0) { this.dashT -= dt; }
+    else {
+      const accel = this.onGround ? 16 : (this.gliding ? 7 : 5);
+      this.vel.x = damp(this.vel.x, mv.x * st.speed * spdMul, accel, dt);
+      this.vel.z = damp(this.vel.z, mv.z * st.speed * spdMul, accel, dt);
+    }
+
+    // jump / glide
+    if (act.jump && this.carT <= 0) {
+      if (this.onGround) { this.vel.y = st.jump * (this.squanchT > 0 ? 1.1 : 1); this.onGround = false; this.jumps = 1; this.game.audio.play('jump', { pos: this.pos }); }
+      else if (this.def.doubleJump && this.jumps < 2) { this.vel.y = st.jump * 0.92; this.jumps = 2; this.game.audio.play('launch', { pos: this.pos }); this.game.fx.burst(this.pos.clone(), 0xffffff, 10, 4, 0.8); }
+    }
+    this.gliding = !this.onGround && act.jumpHeld && this.vel.y < 0 && this.carT <= 0;
+    const gravity = this.slamPending && !this.onGround ? 60 : 26;
+    if (!this.grapple) this.vel.y -= gravity * dt;
+    if (this.gliding) { const fall = this.buffs.soar ? 0.6 : st.glide; this.vel.y = Math.max(this.vel.y, -fall); }
+
+    this.pos.addScaledVector(this.vel, dt);
+    const ground = world.heightAt(this.pos.x, this.pos.z);
+    if (this.pos.y <= ground) {
+      if (!this.onGround && this.vel.y < -12) { this.game.fx.smoke(this.pos.clone(), 4, 0xd8d0c0, 0.5); this.game.audio.play('land', { pos: this.pos }); }
+      this.pos.y = ground; if (this.vel.y < 0) this.vel.y = 0; this.onGround = true; this.jumps = 0;
+      if (this.slamPending) this.landSlam();
+    } else this.onGround = this.pos.y - ground < 0.05 && this.vel.y <= 0;
+    world.resolveCollision(this.pos, this.radius * (this.squanchT > 0 ? 1.6 : this.carT > 0 ? 1.8 : 1));
+
+    // facing
+    const moving = this.vel.x * this.vel.x + this.vel.z * this.vel.z > 0.5;
+    if (act.attack || act.aiming) this.aimHold = 0.6;
+    let targetYaw = this.yaw;
+    if (this.carT > 0 && moving) targetYaw = Math.atan2(this.vel.x, this.vel.z);
+    else if (this.aimHold > 0) targetYaw = Math.atan2(this.aimDir.x, this.aimDir.z);
+    else if (moving) targetYaw = Math.atan2(this.vel.x, this.vel.z);
+    this.yaw = dampAngle(this.yaw, targetYaw, this.carT > 0 ? 8 : 16, dt);
+
+    // abilities
+    if (act.dodge && this.cd.dodge <= 0 && this.carT <= 0) this.doDodge(mv);
+    if (act.special && this.cd.special <= 0) this.doSpecial();
+    if (act.alt && this.cd.alt <= 0) this.doAlt();
+    if (act.gadget && this.gadget && this.cd.gadget <= 0) this.useGadget();
+    if (act.attack && this.carT <= 0) this.fire(dt); else this.stopBeam();
+    if (act.interactHeld) this.tryRevive(dt);
+
+    this.updateArmor(dt);
+    this.updateTransforms(dt);
+    this.animate(dt);
+    this.syncRoot();
+  }
+  syncRoot() { this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; }
+
+  switchWeapon(dir) {
+    if (this.weapons.length < 2) return;
+    this.wIndex = (this.wIndex + dir + this.weapons.length) % this.weapons.length;
+    this.stopBeam(); this.refreshAttachments();
+    this.game.audio.play('swap', { pos: this.pos });
+    if (this.kind === 'local') this.game.ui.weaponChanged();
+  }
+  muzzle() {
+    const s = this.squanchT > 0 ? 1.8 : 1;
+    const right = _v3.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    return new THREE.Vector3(this.pos.x, this.pos.y + this.height * 0.68 * s, this.pos.z).addScaledVector(right, 0.32 * s).addScaledVector(_v1.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), 0.55);
+  }
+
+  /* ---------------- attacking ---------------- */
+  damageFor(w, item) {
+    const st = this.stats;
+    let d = (w.dmg ?? w.dps) * (item ? RARITIES[item.rarity].mult : 1) * st.dmg;
+    if (item && this.kind === 'local' && !item.signature) d *= 1 + 0.1 * (this.game.save.data.upgrades.weapons?.[item.id] || 0);
+    if (item?.signature && this.kind === 'local') d *= 1 + 0.06 * this.game.save.data.upgrades.damage;
+    if (w.melee) d *= st.melee; if (w.tech) d *= st.tech;
+    if (this.buffs.flask) d *= 1.3;
+    if (this.buffs.plumbus_dmg) d *= 1.5;
+    if (this.rageT > 0) d *= 1.6;
+    if (this.charId === 'morty' && this.hp < st.maxHp * 0.4) d *= 1.25;
+    return d;
+  }
+  rollCrit(d) { const crit = Math.random() < this.stats.crit; return { amount: crit ? d * 2 : d, crit }; }
+  fire(dt) {
+    let w = this.weapon ? WEAPONS[this.weapon.id] : WEAPONS.plasma_pistol;
+    let item = this.weapon;
+    if (this.clawsT > 0) { w = CLAWS; item = null; }
+    if (this.squanchT > 0) { w = SQUANCH_FISTS; item = null; }
+    if (w.type === 'beam') { this.fireBeam(dt, w, item); return; }
+    this.stopBeam();
+    if (this.cd.fire > 0) return;
+    this.cd.fire = w.rate * (this.buffs.haste ? 0.7 : 1);
+    this.attackAnim = w.melee ? 0.28 : 0.12;
+    const combat = this.game.combat;
+    const base = this.damageFor(w, item);
+    const muzzle = this.muzzle();
+    const cosmeticBroadcast = this.kind === 'local' || (this.isBot && this.game.coop.active);
+    if (w.type === 'projectile') {
+      const shots = w.twin ? [this.combo % 2 ? 0.25 : -0.25] : [0];
+      this.combo++; this.comboT = 0.5;
+      for (const off of shots) {
+        const dir = this.aimDir.clone();
+        dir.x += (Math.random() - 0.5) * w.spread * 2; dir.y += (Math.random() - 0.5) * w.spread * 2; dir.z += (Math.random() - 0.5) * w.spread * 2;
+        dir.normalize();
+        const o = muzzle.clone(); if (off) o.add(_v1.set(-Math.cos(this.yaw) * off, 0, Math.sin(this.yaw) * off));
+        const { amount, crit } = this.rollCrit(base);
+        combat.spawnProjectile({
+          pos: o, vel: dir.multiplyScalar(w.speed), team: 'party', dmg: amount, crit, owner: this, color: w.color,
+          kind: this.weapon?.id === 'snake_holster' ? 'snake' : 'bolt', homing: w.homing, poison: w.poison, freeze: w.freeze, shrink: w.shrink, life: w.life || 1.4,
+          broadcast: cosmeticBroadcast, weaponId: this.weapon?.id,
+        });
+      }
+    } else if (w.type === 'bomb') {
+      const dir = this.aimDir.clone();
+      const dist = Math.min(w.range, this.aimPoint.distanceTo(this.pos));
+      const flat = Math.max(4, dist);
+      const v = new THREE.Vector3(dir.x, 0, dir.z).normalize().multiplyScalar(flat * 0.9);
+      v.y = 7.5;
+      combat.spawnProjectile({ pos: muzzle, vel: v, team: 'party', dmg: base, owner: this, kind: 'bomb', gravity: 15, fuse: w.fuse, explode: { radius: w.radius * (item ? Math.sqrt(RARITIES[item.rarity].mult) : 1), dmg: base }, life: w.fuse + 2, color: w.color, broadcast: cosmeticBroadcast, weaponId: 'neutrino_bomb' });
+    } else if (w.type === 'melee') {
+      this.combo = (this.combo % (w.combo || 3)) + 1; this.comboT = 0.9;
+      const finisher = this.combo === (w.combo || 3);
+      const { amount, crit } = this.rollCrit(base * (finisher ? 1.6 : 1));
+      if (this.clawsT > 0) { this.vel.x += Math.sin(this.yaw) * 6; this.vel.z += Math.cos(this.yaw) * 6; }
+      const aimYaw = Math.atan2(this.aimDir.x, this.aimDir.z);
+      combat.meleeArc(this, this.pos, aimYaw, w.range * (this.squanchT > 0 ? 1.2 : 1), w.arc, amount, { crit, knock: finisher ? 12 : 3, color: w.color, y: this.height * 0.5 });
+      if (cosmeticBroadcast && this.game.coop.active) this.game.coop.send('fx', { k: 'melee', p: vArr(this.pos), y: aimYaw, r: w.range, a: w.arc, c: w.color, h: this.height * 0.5 });
+    }
+    this.game.audio.play(w.sound, { pos: this.pos, local: this.kind === 'local' });
+    if (this.rageT > 0 || (this.armor?.id === 'purge_suit')) this.rage = Math.min(100, this.rage + (w.melee ? 3 : 1));
+  }
+  fireBeam(dt, w, item) {
+    const combat = this.game.combat;
+    const muzzle = this.muzzle();
+    const hit = combat.hitscan(muzzle, this.aimDir, w.range, 'party');
+    const end = hit ? hit.point : muzzle.clone().addScaledVector(this.aimDir, w.range);
+    if (!this._beam) { this._beam = combat.createBeam(w.color); this.game.audio.startLoop('beam' + this.netId, 'beam', this.pos); }
+    combat.updateBeam(this._beam, muzzle, end);
+    this.game.audio.updateLoop('beam' + this.netId, this.pos);
+    this.aimHold = 0.6; this.attackAnim = 0.12;
+    if (this.cd.fire <= 0) {
+      this.cd.fire = w.rate;
+      const { amount, crit } = this.rollCrit(this.damageFor(w, item) * w.rate);
+      if (hit?.actor) combat.applyDamage(hit.actor, amount, { source: this, crit, color: w.color });
+      else if (hit?.prop) this.game.world.damageProp(hit.prop, amount * 1.2, end);
+      this.game.fx.sparks(end, w.color, 2, 5);
+      if (this.game.coop.active && (this.kind === 'local' || this.isBot)) this.game.coop.send('fx', { k: 'beam', a: vArr(muzzle), b: vArr(end), c: w.color });
+    }
+  }
+  stopBeam() {
+    if (this._beam) { this.game.combat.removeBeam(this._beam); this._beam = null; this.game.audio.stopLoop('beam' + this.netId); }
+  }
+
+  /* ---------------- dodge / abilities ---------------- */
+  moveOrFacing(mv) {
+    const d = new THREE.Vector3(mv.x, 0, mv.z);
+    if (d.lengthSq() < 0.01) d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    return d.normalize();
+  }
+  doDodge(mv) {
+    const dir = this.moveOrFacing(mv);
+    this.cd.dodge = this.def.dodgeCd * this.stats.cdr;
+    const type = this.def.dodge;
+    if (type === 'portal') {
+      const from = this.pos.clone();
+      const step = dir.clone().multiplyScalar(0.5);
+      for (let i = 0; i < 14; i++) { this.pos.add(step); this.game.world.resolveCollision(this.pos, this.radius); }
+      this.pos.y = Math.max(this.pos.y, this.game.world.heightAt(this.pos.x, this.pos.z));
+      this.game.combat.flashPortal(from, this.yaw); this.game.combat.flashPortal(this.pos.clone(), this.yaw);
+      this.invuln = 0.3;
+      this.game.audio.play('portal', { pos: this.pos, local: this.kind === 'local' });
+    } else {
+      const power = type === 'roll_long' ? 21 : type === 'wingdash' ? 20 : 17;
+      this.vel.x = dir.x * power; this.vel.z = dir.z * power;
+      if (type === 'wingdash') this.vel.y = Math.max(this.vel.y, 4);
+      this.dashT = type === 'roll_long' ? 0.36 : 0.28;
+      this.invuln = type === 'roll_long' ? 0.45 : 0.35;
+      this.rollT = this.dashT;
+      this.game.audio.play('dodge', { pos: this.pos, local: this.kind === 'local' });
+      this.game.fx.smoke(this.pos.clone(), 3, 0xd8d0c0, 0.4);
+    }
+  }
+  forward(dist = 1) { return new THREE.Vector3(Math.sin(this.yaw) * dist, 0, Math.cos(this.yaw) * dist); }
+  doSpecial() {
+    const id = this.def.special.id;
+    this.cd.special = this.def.special.cd * this.stats.cdr;
+    const c = this.game.combat, fx = this.game.fx, audio = this.game.audio;
+    switch (id) {
+      case 'turret': {
+        const p = this.pos.clone().add(this.forward(1.6)); this.game.world.resolveCollision(p, 0.5);
+        p.y = this.game.world.heightAt(p.x, p.z);
+        c.spawnTurret(this, p); audio.play('turret', { pos: p }); this.say('Turret online!');
+        break;
+      }
+      case 'car':
+        this.carT = 6; audio.play('car', { pos: this.pos }); fx.smoke(this.pos.clone(), 10, 0xffffff, 0.8);
+        this.say("I'm a car, Rick!");
+        break;
+      case 'claws':
+        this.clawsT = 10; audio.play('claws', { pos: this.pos }); this.say('Snikt!'); break;
+      case 'gust': {
+        const yaw = Math.atan2(this.aimDir.x, this.aimDir.z);
+        const dmg = 26 * this.stats.dmg * this.stats.tech;
+        for (const t of c.targetsOf('party')) {
+          _v1.copy(t.pos).sub(this.pos); const d = _v1.length() || 0.001;
+          if (d > 11) continue;
+          if (Math.abs(angleDiff(yaw, Math.atan2(_v1.x, _v1.z))) > 0.65) continue;
+          c.applyDamage(t, dmg, { source: this, knock: { x: (_v1.x / d) * 18, y: 8, z: (_v1.z / d) * 18 } });
+        }
+        for (let i = 0; i < 26; i++) { const a = yaw + (Math.random() - 0.5) * 1.2; fx.emit('glow', { pos: this.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), vel: new THREE.Vector3(Math.sin(a), Math.random() * 0.3, Math.cos(a)).multiplyScalar(16 + Math.random() * 6), life: 0.5, size: 1.6, drag: 2, color: 0xe8f8ff }); }
+        for (const p of this.game.world.propsInRadius(this.pos, 8)) this.game.world.damageProp(p, 30);
+        audio.play('gust', { pos: this.pos }); this.attackAnim = 0.4;
+        break;
+      }
+      case 'squanch':
+        this.squanchT = 10; audio.play('squanch', { pos: this.pos }); fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffa040, 30, 8);
+        this.say('SQUAAANCH!'); this.game.shake(0.4, this.pos);
+        break;
+      case 'taunt': {
+        let n = 0;
+        for (const e of c.targetsOf('party')) if (e.pos.distanceTo(this.pos) < 20 && e.applyStatus) { e.applyStatus('distracted', e.isBoss ? 2 : 5); e.applyStatus('vuln', 5); n++; }
+        audio.play('taunt', { pos: this.pos }); this.say('Ooo-wee!'); fx.ring(this.pos.clone(), 20, 0xf2cf3a, 0.7);
+        break;
+      }
+    }
+    if (this.game.coop.active && (this.kind === 'local' || this.isBot)) this.game.coop.send('fx', { k: 'ability', id, p: vArr(this.pos), n: this.netId });
+  }
+  doAlt() {
+    const id = this.def.alt.id;
+    this.cd.alt = this.def.alt.cd * this.stats.cdr;
+    const c = this.game.combat, fx = this.game.fx, audio = this.game.audio;
+    switch (id) {
+      case 'flask':
+        this.heal(this.stats.maxHp * 0.2); this.buffs.flask = { t: 6, max: 6 }; audio.play('flask', { pos: this.pos }); this.say('*buuurp*'); break;
+      case 'decoy': {
+        const p = this.pos.clone().add(this.forward(2)); this.game.world.resolveCollision(p, 0.5);
+        c.spawnDecoy(this, p); audio.play('decoy', { pos: p }); break;
+      }
+      case 'grapple': {
+        const muzzle = this.muzzle();
+        const hit = c.hitscan(muzzle, this.aimDir, 30, 'party', true);
+        const target = hit ? hit.point.clone() : muzzle.clone().addScaledVector(this.aimDir, 22);
+        this.grapple = { target, actor: hit?.actor || null, t: 0.9, line: c.createRope() };
+        audio.play('grapple', { pos: this.pos });
+        break;
+      }
+      case 'launch':
+        this.vel.y = 16; this.onGround = false; this.buffs.soar = { t: 4, max: 4 }; this.jumps = 2;
+        fx.burst(this.pos.clone(), 0xffffff, 18, 6); audio.play('launch', { pos: this.pos }); break;
+      case 'slam':
+        this.slamPending = true;
+        if (this.onGround) { this.vel.y = 11; this.onGround = false; }
+        else this.vel.y = -20;
+        audio.play('jump', { pos: this.pos });
+        break;
+      case 'canespin': {
+        const dmg = 36 * this.stats.dmg * this.stats.melee;
+        c.meleeArc(this, this.pos, this.yaw, 3.8, 360, dmg, { knock: 10, color: 0xd4af37, y: 0.6 });
+        this.spinT = 0.45; audio.play('whip', { pos: this.pos }); break;
+      }
+    }
+  }
+  landSlam() {
+    this.slamPending = false;
+    const dmg = 52 * this.stats.dmg * this.stats.melee * (this.squanchT > 0 ? 1.5 : 1);
+    this.game.combat.explosion(this.pos.clone(), 5.5, dmg, 'party', { color: 0xffa040, owner: this, knockUp: 12, sound: 'slam', noFriendly: true });
+  }
+  updateGrapple(dt) {
+    const g = this.grapple;
+    g.t -= dt;
+    if (g.actor && g.actor.canAct !== false) g.target.copy(g.actor.pos).add(_v2.set(0, 1, 0));
+    _v1.copy(g.target).sub(this.pos); _v1.y -= 1;
+    const d = _v1.length();
+    this.game.combat.updateRope(g.line, this.rig.bones.handL.getWorldPosition(_v2), g.target);
+    if (d < 2.2 || g.t <= 0) {
+      if (g.actor && d < 3) this.game.combat.applyDamage(g.actor, 22 * this.stats.dmg, { source: this, stun: 0.9 });
+      this.game.combat.removeRope(g.line);
+      this.grapple = null; this.vel.multiplyScalar(0.35); return;
+    }
+    this.vel.copy(_v1).multiplyScalar(32 / d);
+  }
+  useGadget() {
+    const g = this.gadget, c = this.game.combat, audio = this.game.audio;
+    this.cd.gadget = this.cdMax.gadget;
+    const power = RARITIES[g.rarity].mult;
+    switch (g.id) {
+      case 'meeseeks_box': {
+        const n = 2 + (g.rarity >= 2 || Math.random() < 0.5 ? 1 : 0);
+        c.spawnMeeseeks(this, n, power);
+        audio.play('meeseeks', { pos: this.pos });
+        break;
+      }
+      case 'portal_gun': {
+        const target = this.aimPoint.clone();
+        _v1.copy(target).sub(this.pos); _v1.y = 0;
+        const len = Math.min(20, Math.max(6, _v1.length()));
+        _v1.normalize().multiplyScalar(len);
+        const exit = this.pos.clone().add(_v1);
+        this.game.world.resolveCollision(exit, 1);
+        exit.y = this.game.world.heightAt(exit.x, exit.z);
+        c.openPortalPair(this, this.pos.clone(), exit, 7 + g.rarity * 1.5);
+        this.pos.copy(exit).addScaledVector(_v1.normalize(), 1.4); this.invuln = 0.4;
+        audio.play('portal', { pos: this.pos, local: this.kind === 'local' });
+        break;
+      }
+      case 'time_crystal':
+        c.addTimeZone(this, 14 + g.rarity * 2, 6 + g.rarity);
+        audio.play('timecrystal', { pos: this.pos });
+        break;
+      case 'plumbus': this.plumbus(power); break;
+    }
+    if (this.game.coop.active && (this.kind === 'local' || this.isBot)) this.game.coop.send('fx', { k: 'gadget', id: g.id, p: vArr(this.pos) });
+  }
+  plumbus(power) {
+    const roll = Math.floor(Math.random() * 5);
+    const audio = this.game.audio, fx = this.game.fx;
+    audio.play('plumbus', { pos: this.pos });
+    const at = this.pos.clone().add(new THREE.Vector3(0, 1.2, 0));
+    if (roll === 0) { this.heal(this.stats.maxHp * 0.45 * power); this.say('Plumbus: Fleeb Heal!'); fx.burst(at, 0xff5a7a, 24, 5); }
+    else if (roll === 1) { this.buffs.plumbus_dmg = { t: 8 * power, max: 8 * power }; this.say('Plumbus: Schleem Rage! (+50% dmg)'); fx.burst(at, 0xff4040, 24, 5); }
+    else if (roll === 2) { this.buffs.speed = { t: 8 * power, max: 8 * power }; this.buffs.haste = { t: 8 * power, max: 8 * power }; this.say('Plumbus: Dinglebop Dash!'); fx.burst(at, 0x40e0ff, 24, 5); }
+    else if (roll === 3) { this.game.combat.explosion(this.pos.clone(), 9, 60 * power * this.stats.dmg, 'party', { color: 0xf0a0b8, owner: this, knockUp: 10, sound: 'explosion', noFriendly: true }); this.say('Plumbus: Grumbo Shockwave!'); }
+    else { this.shield = Math.max(this.shield, 60 * power); this.buffs.plumbus_shield = { t: 8, max: 8 }; this.say('Plumbus: Blamf Shield!'); fx.burst(at, 0x9ee6ff, 24, 5); }
+  }
+
+  /* ---------------- armor effects ---------------- */
+  updateArmor(dt) {
+    const a = this.armor?.id;
+    if (a === 'cyber_rick') {
+      if (this.game.time - this.lastHurt > 3) this.shield = Math.min(this.stats.shieldMax, this.shield + 10 * dt);
+      this.shoulderCd -= dt;
+      if (this.shoulderCd <= 0) {
+        const t = this.game.combat.nearestTarget(this.pos, 'party', 22);
+        if (t) {
+          this.shoulderCd = 1.1;
+          const from = this.rig.bones.shoulderR.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.2, 0));
+          const dir = t.center().clone().sub(from).normalize();
+          this.game.combat.spawnProjectile({ pos: from, vel: dir.multiplyScalar(80), team: 'party', dmg: 12 * this.stats.dmg * RARITIES[this.armor.rarity].mult, owner: this, color: 0xff3040, kind: 'bolt', life: 0.8 });
+          this.game.audio.play('laser', { pos: from, vol: 0.4 });
+          if (this.armorParts?.shoulderR) this.armorParts.shoulderR.rotation.y = angleDiff(this.yaw, Math.atan2(dir.x, dir.z));
+        } else this.shoulderCd = 0.3;
+      }
+    } else if (!this.buffs.plumbus_shield && this.shield > 0) this.shield = Math.max(0, this.shield - 4 * dt);
+    if (a === 'purge_suit') {
+      if (this.rageT > 0) { this.rageT -= dt; if (this.rageT <= 0) this.rage = 0; }
+      else if (this.rage >= 100) { this.rageT = 8; this.say('RAGE MODE!'); this.game.audio.play('squanch', { pos: this.pos }); }
+    }
+  }
+  updateTransforms(dt) {
+    if (this.carT > 0) {
+      this.carT -= dt;
+      if (!this.carMesh) { this.carMesh = buildCar(); this.root.add(this.carMesh); }
+      this.carMesh.visible = true; this.rig.root.visible = false;
+      const speed = Math.hypot(this.vel.x, this.vel.z);
+      if (speed > 5) {
+        for (const t of this.game.combat.targetsOf('party')) {
+          if (t.pos.distanceTo(this.pos) > 2.2 + t.radius) continue;
+          const last = this.ramHits.get(t) || -9;
+          if (this.game.time - last < 0.5) continue;
+          this.ramHits.set(t, this.game.time);
+          const d = _v1.copy(this.vel).setY(0).normalize();
+          this.game.combat.applyDamage(t, 45 * this.stats.dmg, { source: this, knock: { x: d.x * 16, y: 6, z: d.z * 16 } });
+          this.game.audio.play('hit', { pos: t.pos });
+        }
+        for (const p of this.game.world.propsInRadius(this.pos, 1.6)) this.game.world.damageProp(p, 200);
+      }
+      if (this.carT <= 0) { this.carMesh.visible = false; this.rig.root.visible = true; this.game.fx.smoke(this.pos.clone(), 10, 0xffffff, 0.8); }
+    }
+    if (this.clawsT > 0) {
+      this.clawsT -= dt;
+      if (!this.clawMeshes) {
+        this.clawMeshes = ['handL', 'handR'].map((h) => {
+          const m = buildStatic('claws', (p) => { for (let i = -1; i <= 1; i++) p.glowAdd(G.cone(0.025, 0.55, 12), 0xff6ad8, { pos: [i * 0.05, -0.3, 0.06], rot: [Math.PI, 0, 0] }); });
+          this.rig.bones[h].add(m); return m;
+        });
+      }
+      for (const m of this.clawMeshes) m.visible = true;
+    } else if (this.clawMeshes) for (const m of this.clawMeshes) m.visible = false;
+    const targetScale = this.squanchT > 0 ? 1.8 : 1;
+    if (this.squanchT > 0) { this.squanchT -= dt; if (this.squanchT <= 0) { this.game.fx.smoke(this.pos.clone(), 12, 0xffd0a0, 1); this.say('...squanch.'); } }
+    const s = damp(this.rig.root.scale.x, targetScale, 8, dt);
+    this.rig.root.scale.setScalar(s);
+    if (this.squanchT > 0) this.rig.material.color.setRGB(1, 0.75, 0.6); else this.rig.material.color.setRGB(1, 1, 1);
+  }
+
+  /* ---------------- damage, heal, revive ---------------- */
+  heal(amount) {
+    if (!this.canAct) return;
+    this.hp = Math.min(this.stats.maxHp, this.hp + amount);
+    if (this.kind === 'local') this.game.damageNumber(this.center(), Math.round(amount), { color: '#6cff4c', prefix: '+' });
+  }
+  takeDamage(amount, opts = {}) {
+    if (!this.canAct) return 0;
+    if (this.kind === 'remote') {
+      if (this.game.isAuthority) this.game.coop.send('pdmg', { id: this.netId, a: Math.round(amount) });
+      this.flashT = 0.12;
+      return amount;
+    }
+    if (this.invuln > 0) return 0;
+    let a = amount * (1 - this.stats.dr);
+    if (this.squanchT > 0) a *= 0.6;
+    if (this.carT > 0) a *= 0.5;
+    if (this.stats.aura > 0 && opts.source && opts.source.pos && opts.source.pos.distanceTo(this.pos) < 10) a *= 1 - this.stats.aura;
+    if (this.game.difficultyMult) a *= this.game.difficultyMult.incoming;
+    if (this.shield > 0) { const s = Math.min(this.shield, a); this.shield -= s; a -= s; if (s > 0) this.game.fx.sparks(this.center().clone(), 0x40e0ff, 4, 4); }
+    this.hp -= a;
+    this.lastHurt = this.game.time;
+    this.flashT = 0.15;
+    if (this.armor?.id === 'purge_suit' && this.rageT <= 0) this.rage = Math.min(100, this.rage + a * 1.2);
+    if (this.kind === 'local') { this.game.audio.play('hurt'); this.game.shake(Math.min(0.5, a / 40)); this.game.ui.hurtFlash(a / this.stats.maxHp); }
+    if (this.hp <= 0) { this.hp = 0; this.game.onPlayerDowned(this); }
+    return a;
+  }
+  setDowned(bleedTime) {
+    this.downed = true; this.downT = bleedTime; this.reviveProgress = 0;
+    this.carT = 0; this.squanchT = 0; this.clawsT = 0; this.grapple && this.game.combat.removeRope(this.grapple.line); this.grapple = null;
+    if (this.carMesh) this.carMesh.visible = false; this.rig.root.visible = true;
+    this.stopBeam();
+    this.game.audio.play('downed', { pos: this.pos });
+  }
+  revive(frac = 0.4) {
+    this.downed = false; this.dead = false; this.hp = Math.max(1, this.stats.maxHp * frac); this.invuln = 2; this.reviveProgress = 0;
+    this.game.fx.burst(this.center().clone(), 0x6cff4c, 30, 6);
+    this.game.audio.play('revive', { pos: this.pos });
+    this.say(this.isBot ? 'Thanks!' : 'Back in action!');
+  }
+  tryRevive(dt) {
+    for (const p of this.game.party) {
+      if (p === this || !p.downed || p.dead) continue;
+      if (p.pos.distanceTo(this.pos) > 2.6) continue;
+      p.reviveProgress += dt / 2.5;
+      p.reviver = this; p.reviveTouch = this.game.time;
+      if (p.reviveProgress >= 1) {
+        if (p.kind === 'remote') { this.game.coop.send('revive', { id: p.netId }); p.reviveProgress = 0; p.downed = false; }
+        else p.revive();
+      }
+      return true;
+    }
+    return false;
+  }
+  say(text) { this.game.say(text, this, this.def.color); }
+
+  /* ---------------- networking ---------------- */
+  getNetState() {
+    const f = (this.downed ? 1 : 0) | (this.carT > 0 ? 2 : 0) | (this.squanchT > 0 ? 4 : 0) | (this.clawsT > 0 ? 8 : 0) | (this.gliding ? 16 : 0) | (this.attackAnim > 0 ? 32 : 0) | (this.dead ? 64 : 0) | (this.aimHold > 0 ? 128 : 0);
+    return {
+      id: this.netId, c: this.charId, n: this.name, b: this.isBot ? 1 : 0,
+      p: vArr(this.pos), y: +this.yaw.toFixed(3), v: [+this.vel.x.toFixed(2), +this.vel.y.toFixed(2), +this.vel.z.toFixed(2)],
+      h: Math.round(this.hp), m: this.stats.maxHp, f, w: this.weapon?.id || null, a: this.armor?.id || null, ar: this.armor?.rarity || 0,
+    };
+  }
+  applyNetState(s) {
+    this.net.pos.fromArray(s.p); this.net.yaw = s.y; this.net.vel.fromArray(s.v); this.net.flags = s.f; this.net.t = this.game.time;
+    this.hp = s.h; this.stats.maxHp = s.m;
+    const downed = !!(s.f & 1);
+    if (downed && !this.downed) { this.downed = true; this.reviveProgress = 0; }
+    if (!downed) this.downed = false;
+    this.dead = !!(s.f & 64);
+    this.carT = s.f & 2 ? 1 : 0; this.squanchT = s.f & 4 ? 1 : 0; this.clawsT = s.f & 8 ? 1 : 0; this.gliding = !!(s.f & 16);
+    if (s.f & 32) this.attackAnim = 0.15;
+    if (s.f & 128) this.aimHold = 0.3;
+    const wid = s.w;
+    if (wid && this.weapon?.id !== wid) { this.weapons = [makeItem('weapon', wid, 0)]; this.wIndex = 0; this.refreshAttachments(); }
+    if ((s.a || null) !== (this.armor?.id || null)) { this.armor = s.a ? makeItem('armor', s.a, s.ar) : null; this.refreshAttachments(); }
+    if (!this._netInit) { this.pos.copy(this.net.pos); this.yaw = s.y; this._netInit = true; }
+  }
+  updateRemote(dt) {
+    const predicted = _v1.copy(this.net.pos).addScaledVector(this.net.vel, Math.min(0.2, this.game.time - this.net.t));
+    if (this.pos.distanceTo(predicted) > 8) this.pos.copy(predicted);
+    else this.pos.lerp(predicted, 1 - Math.exp(-12 * dt));
+    this.vel.copy(this.net.vel);
+    this.yaw = dampAngle(this.yaw, this.net.yaw, 14, dt);
+    this.root.visible = !this.dead;
+    if (this.carT > 0) { if (!this.carMesh) { this.carMesh = buildCar(); this.root.add(this.carMesh); } this.carMesh.visible = true; this.rig.root.visible = false; }
+    else { if (this.carMesh) this.carMesh.visible = false; this.rig.root.visible = true; }
+    this.rig.root.scale.setScalar(damp(this.rig.root.scale.x, this.squanchT > 0 ? 1.8 : 1, 8, dt));
+    if (this.downed && this.game.time - (this.reviveTouch || 0) > 0.3) this.reviveProgress = Math.max(0, this.reviveProgress - dt);
+    this.syncRoot();
+  }
+
+  /* ---------------- procedural animation ---------------- */
+  animate(dt) {
+    const b = this.rig.bones;
+    const speed = Math.hypot(this.vel.x, this.vel.z);
+    const sw = Math.min(1, speed / 7);
+    this.walkPhase += dt * (3 + speed * 1.25);
+    const ph = this.walkPhase;
+    const air = !this.onGround && this.kind !== 'remote' ? 1 : (this.kind === 'remote' && Math.abs(this.vel.y) > 1.5 ? 1 : 0);
+    const downedK = this.downed ? 1 : 0;
+    this.rig.root.rotation.x = damp(this.rig.root.rotation.x, downedK ? -1.45 : 0, 8, dt);
+    this.rig.root.position.y = damp(this.rig.root.position.y, downedK ? 0.25 : 0, 8, dt);
+    if (this.rollT > 0) { this.rollT -= dt; this.rig.root.rotation.x = (1 - this.rollT / 0.36) * TAU; }
+    if (this.spinT > 0) { this.spinT -= dt; this.rig.root.rotation.y = (1 - this.spinT / 0.45) * TAU * 2; } else this.rig.root.rotation.y = 0;
+    let legL = Math.sin(ph) * 0.85 * sw, legR = -legL;
+    let armL = -Math.sin(ph) * 0.7 * sw, armR = -armL, armLz = 0.08, armRz = -0.08;
+    if (air) { legL = -0.6; legR = 0.3; armL = -0.4; armR = -0.4; armLz = 0.6; armRz = -0.6; }
+    if (this.gliding) { legL = 0.2; legR = 0.25; armL = 0; armR = 0; armLz = 1.45; armRz = -1.45; }
+    if (downedK) { legL = 0.1; legR = -0.1; armL = -2.8; armR = -2.4; }
+    const aimPitch = Math.asin(clamp(this.aimDir.y, -0.9, 0.9));
+    const w = this.weapon ? WEAPONS[this.weapon.id] : null;
+    const meleeLike = this.clawsT > 0 || this.squanchT > 0 || (w && w.melee);
+    if (!downedK && !this.gliding) {
+      if (this.attackAnim > 0 && meleeLike) {
+        const k = 1 - this.attackAnim / 0.28;
+        armR = -1.2 - Math.sin(k * Math.PI) * 0.8; armRz = -1.4 + k * 2.4;
+        if (this.combo % 2 === 0 || this.clawsT > 0 || this.squanchT > 0) { armL = -1.2 - Math.sin(k * Math.PI) * 0.6; armLz = 1.2 - k * 2.0; }
+      } else if (this.aimHold > 0 && !meleeLike) {
+        armR = -Math.PI / 2 + aimPitch * -1 - (this.attackAnim > 0 ? 0.15 : 0);
+        armRz = 0.1;
+        if (w && w.twin) { armL = armR; armLz = -0.1; }
+      }
+    }
+    b.legL.rotation.x = damp(b.legL.rotation.x, legL, 18, dt);
+    b.legR.rotation.x = damp(b.legR.rotation.x, legR, 18, dt);
+    b.armL.rotation.x = damp(b.armL.rotation.x, armL, 18, dt);
+    b.armR.rotation.x = damp(b.armR.rotation.x, armR, 22, dt);
+    b.armL.rotation.z = damp(b.armL.rotation.z, armLz, 14, dt);
+    b.armR.rotation.z = damp(b.armR.rotation.z, armRz, 14, dt);
+    b.torso.position.y = Math.abs(Math.sin(ph)) * 0.05 * sw + Math.sin(this.game.time * 2.2) * 0.008;
+    b.torso.rotation.y = Math.sin(ph) * 0.12 * sw;
+    b.head.rotation.x = damp(b.head.rotation.x, this.aimHold > 0 ? -aimPitch * 0.5 : 0, 8, dt);
+    // panic sweat / hit flash / rage glow
+    const flash = this.flashT > 0 ? 0.6 : 0;
+    const rage = this.rageT > 0 ? 0.25 + Math.sin(this.game.time * 12) * 0.1 : 0;
+    this.rig.material.emissive.setRGB(flash + rage, flash * 0.6, flash * 0.6);
+  }
+
+  dispose() {
+    this.stopBeam();
+    if (this.grapple) this.game.combat.removeRope(this.grapple.line);
+    this.game.scene.remove(this.root);
+  }
+}
+export function vArr(v) { return [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)]; }
+
+/* ----------------------------------------------------------------------------
+ * Allies: Meeseeks, laser turret, decoy
+ * ------------------------------------------------------------------------- */
+class Ally {
+  constructor(game, owner, kind) {
+    this.game = game; this.owner = owner; this.kind = kind; this.team = 'party';
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.yaw = 0;
+    this.radius = 0.45; this.height = 1.8; this.dead = false; this._c = new THREE.Vector3();
+    this.priority = 0;
+  }
+  get canAct() { return !this.dead; }
+  get targetable() { return !this.dead; }
+  center() { return this._c.set(this.pos.x, this.pos.y + this.height * 0.55, this.pos.z); }
+  takeDamage(a) { if (this.dead) return 0; this.hp -= a; this.flash = 0.12; if (this.hp <= 0) this.expire(); return a; }
+}
+class MeeseeksAlly extends Ally {
+  constructor(game, owner, pos, power) {
+    super(game, owner, 'meeseeks');
+    this.rig = buildMeeseeks(false); game.scene.add(this.rig.root);
+    this.pos.copy(pos); this.hp = 45 * power; this.life = 12; this.power = power; this.punchCd = 0; this.phase = Math.random() * 6;
+    this.height = 2.0; this.target = null; this.retarget = 0;
+    game.fx.smoke(pos.clone(), 8, 0xbfe8ff, 0.7);
+  }
+  update(dt) {
+    this.life -= dt; this.punchCd -= dt; this.retarget -= dt; this.flash -= dt;
+    if (this.life <= 0) { this.expire(); return; }
+    if (this.retarget <= 0 || !this.target || !this.target.canAct) { this.target = this.game.combat.nearestTarget(this.pos, 'party', 35); this.retarget = 0.5; }
+    let mx = 0, mz = 0;
+    if (this.target) {
+      _v1.copy(this.target.pos).sub(this.pos); _v1.y = 0;
+      const d = _v1.length() || 0.001;
+      if (d > 1.4 + this.target.radius) { mx = _v1.x / d; mz = _v1.z / d; }
+      else if (this.punchCd <= 0) {
+        this.punchCd = 0.55; this.punch = 0.2;
+        this.game.combat.applyDamage(this.target, 15 * this.power * this.owner.stats.dmg, { source: this, knock: { x: _v1.x / d * 3, y: 1, z: _v1.z / d * 3 } });
+        this.game.audio.play('hit', { pos: this.pos, vol: 0.5 });
+      }
+      this.yaw = Math.atan2(_v1.x, _v1.z);
+    } else {
+      _v1.copy(this.owner.pos).sub(this.pos); _v1.y = 0; const d = _v1.length();
+      if (d > 4) { mx = _v1.x / d; mz = _v1.z / d; this.yaw = Math.atan2(mx, mz); }
+    }
+    this.vel.x = damp(this.vel.x, mx * 8.5, 10, dt); this.vel.z = damp(this.vel.z, mz * 8.5, 10, dt);
+    this.pos.addScaledVector(this.vel, dt);
+    this.game.world.resolveCollision(this.pos, this.radius);
+    this.pos.y = this.game.world.heightAt(this.pos.x, this.pos.z);
+    const b = this.rig.bones; const sp = Math.hypot(this.vel.x, this.vel.z); this.phase += dt * (4 + sp * 1.4);
+    b.legL.rotation.x = Math.sin(this.phase) * 0.8 * Math.min(1, sp / 6); b.legR.rotation.x = -b.legL.rotation.x;
+    b.armL.rotation.x = this.punch > 0 ? -1.6 : -b.legL.rotation.x; b.armR.rotation.x = this.punch > 0 ? -1.6 : b.legL.rotation.x;
+    b.armL.rotation.z = 0.3 + (sp < 1 ? Math.sin(this.game.time * 6) * 0.4 + 2.2 : 0); b.armR.rotation.z = -0.3 - (sp < 1 ? Math.sin(this.game.time * 6) * 0.4 + 2.2 : 0);
+    this.punch -= dt;
+    this.rig.material.emissive.setRGB(this.flash > 0 ? 0.5 : 0, this.flash > 0 ? 0.3 : 0, this.flash > 0 ? 0.3 : 0);
+    this.rig.root.position.copy(this.pos); this.rig.root.rotation.y = this.yaw;
+  }
+  expire() {
+    if (this.dead) return;
+    this.dead = true;
+    this.game.fx.smoke(this.center().clone(), 16, 0xd8f0ff, 1.1);
+    this.game.audio.play('poof', { pos: this.pos });
+    this.game.say(Math.random() < 0.5 ? 'All done!' : 'Existence is pain!', { pos: this.pos.clone(), height: 2.2 }, '#6fc8f2');
+    this.game.scene.remove(this.rig.root);
+  }
+}
+class TurretAlly extends Ally {
+  constructor(game, owner, pos) {
+    super(game, owner, 'turret');
+    this.rig = buildTurret(); game.scene.add(this.rig.root);
+    this.pos.copy(pos); this.hp = 90; this.life = 15; this.fireCd = 0.5; this.height = 1.2; this.radius = 0.5;
+    this.rig.root.position.copy(pos);
+    game.fx.burst(pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0x5dff7a, 16, 5);
+  }
+  update(dt) {
+    this.life -= dt; this.fireCd -= dt;
+    if (this.life <= 0) { this.expire(); return; }
+    const t = this.game.combat.nearestTarget(this.pos, 'party', 26);
+    if (t) {
+      const from = this.pos.clone().add(new THREE.Vector3(0, 0.95, 0));
+      const dir = t.center().clone().sub(from).normalize();
+      this.rig.bones.head.rotation.y = dampAngle(this.rig.bones.head.rotation.y, Math.atan2(dir.x, dir.z), 12, dt);
+      if (this.fireCd <= 0) {
+        this.fireCd = 0.32;
+        from.addScaledVector(dir, 0.5);
+        this.game.combat.spawnProjectile({ pos: from, vel: dir.multiplyScalar(80), team: 'party', dmg: 9 * this.owner.stats.dmg * this.owner.stats.tech, owner: this, color: 0x5dff7a, kind: 'bolt', life: 0.7 });
+        this.game.audio.play('laser', { pos: this.pos, vol: 0.35 });
+      }
+    } else this.rig.bones.head.rotation.y += dt;
+  }
+  expire() { if (this.dead) return; this.dead = true; this.game.fx.shatter(this.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), [0xd8dde3, 0x5a6470, 0x5dff7a], 14, 5); this.game.audio.play('shatter', { pos: this.pos }); this.game.scene.remove(this.rig.root); }
+}
+class DecoyAlly extends Ally {
+  constructor(game, owner, pos) {
+    super(game, owner, 'decoy');
+    this.rig = buildCharacter('morty'); game.scene.add(this.rig.root);
+    this.rig.material.emissive.setRGB(0.05, 0.35, 0.1);
+    this.pos.copy(pos); this.pos.y = game.world.heightAt(pos.x, pos.z);
+    this.hp = 160; this.life = 7; this.priority = 18; this.height = 1.5;
+    this.rig.root.position.copy(this.pos);
+    game.fx.smoke(this.pos.clone(), 10, 0xb8ffb8, 0.7);
+  }
+  update(dt) {
+    this.life -= dt;
+    const b = this.rig.bones; b.armL.rotation.z = 2.4 + Math.sin(this.game.time * 10) * 0.5; b.armR.rotation.z = -2.4 - Math.sin(this.game.time * 10) * 0.5;
+    this.rig.root.rotation.y += dt * 2;
+    if (this.life <= 0) this.expire();
+  }
+  expire() {
+    if (this.dead) return; this.dead = true;
+    this.game.combat.explosion(this.pos.clone(), 5.5, 65 * this.owner.stats.dmg, 'party', { color: 0xf3dc4b, owner: this.owner, knockUp: 8, noFriendly: true });
+    this.game.scene.remove(this.rig.root);
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * Combat system
+ * ------------------------------------------------------------------------- */
+export class CombatSystem {
+  constructor(game) {
+    this.game = game;
+    this.projectiles = []; this.allies = []; this.zones = []; this.portalPairs = []; this.arcs = []; this.flashes = [];
+    this.beams = new Set(); this.ropes = new Set();
+  }
+  clear() {
+    for (const p of this.projectiles) this.game.scene.remove(p.mesh);
+    for (const a of this.allies) if (!a.dead) { a.dead = true; this.game.scene.remove(a.rig.root); }
+    for (const z of this.zones) this.game.scene.remove(z.mesh);
+    for (const pp of this.portalPairs) { this.game.scene.remove(pp.ma); this.game.scene.remove(pp.mb); }
+    for (const a of this.arcs) this.game.scene.remove(a.mesh);
+    for (const f of this.flashes) this.game.scene.remove(f.m);
+    for (const b of this.beams) this.game.scene.remove(b);
+    for (const r of this.ropes) this.game.scene.remove(r);
+    this.projectiles = []; this.allies = []; this.zones = []; this.portalPairs = []; this.arcs = []; this.flashes = [];
+    this.beams.clear(); this.ropes.clear();
+  }
+
+  /** Opposing actors for a team. */
+  targetsOf(team) {
+    if (team === 'party') return this.game.enemies.actors();
+    const out = [];
+    for (const p of this.game.party) if (p.targetable && p.root.visible !== false) out.push(p);
+    for (const a of this.allies) if (!a.dead) out.push(a);
+    return out;
+  }
+  nearestTarget(pos, team, maxDist = 30) {
+    let best = null, bd = maxDist * maxDist;
+    for (const t of this.targetsOf(team)) {
+      if (t.targetable === false) continue;
+      const d = t.pos.distanceToSquared(pos);
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
+  }
+  timeScaleAt(pos) {
+    let s = 1;
+    for (const z of this.zones) if (z.pos.distanceToSquared(pos) < z.radius * z.radius) s = Math.min(s, 0.3);
+    return s;
+  }
+
+  /* ---------------- damage routing ---------------- */
+  applyDamage(target, amount, opts = {}) {
+    if (!target || amount <= 0) return 0;
+    if (target.isPuppet) {
+      const k = opts.knock;
+      this.game.coop.send('edmg', { id: target.id, a: Math.round(amount), fz: opts.freeze || 0, sh: opts.shrink || 0, po: opts.poison || null, st: opts.stun || 0, kn: k ? [+k.x.toFixed(1), +k.y.toFixed(1), +k.z.toFixed(1)] : null });
+      target.flashT = 0.1;
+      this.game.damageNumber(target.center(), Math.round(amount), { crit: opts.crit, color: opts.color });
+      return amount;
+    }
+    return target.takeDamage(amount, opts);
+  }
+
+  /* ---------------- projectiles ---------------- */
+  spawnProjectile(o) {
+    const mesh = projectileMesh(o.kind || 'bolt', o.color || 0xffffff);
+    if (o.scale) mesh.scale.setScalar(o.scale);
+    mesh.position.copy(o.pos);
+    this.game.scene.add(mesh);
+    const p = {
+      pos: o.pos.clone(), vel: o.vel.clone(), team: o.team, dmg: o.dmg || 0, crit: o.crit, owner: o.owner, color: o.color, kind: o.kind || 'bolt',
+      radius: o.radius ?? (o.kind === 'orb' ? 0.4 : o.kind === 'gear' ? 0.4 : 0.22), life: o.life ?? 2, gravity: o.gravity || 0, homing: o.homing || 0,
+      poison: o.poison, freeze: o.freeze, shrink: o.shrink, explode: o.explode, fuse: o.fuse, cosmetic: !!o.cosmetic, mesh, stuck: false, beepT: 0,
+      hitSet: null, pierce: o.pierce || 0, homingT: 0, homingTarget: null, spin: o.kind === 'gear' ? 14 : 0, slowable: o.team === 'enemy',
+    };
+    this.projectiles.push(p);
+    if (o.broadcast && this.game.coop.active) this.game.coop.send('shot', { k: p.kind, p: vArr(p.pos), v: vArr(p.vel), c: p.color, t: p.team, g: p.gravity, f: p.fuse || 0, r: p.explode?.radius || 0, l: p.life, s: o.scale || 1 });
+    return p;
+  }
+  /** Visual-only projectile replicated from a remote peer. */
+  cosmeticShot(d) {
+    this.spawnProjectile({ pos: new THREE.Vector3(...d.p), vel: new THREE.Vector3(...d.v), team: d.t, kind: d.k, color: d.c, gravity: d.g, fuse: d.f || undefined, explode: d.r ? { radius: d.r, dmg: 0 } : null, life: d.l, cosmetic: true, scale: d.s });
+  }
+  removeProjectile(i) { const p = this.projectiles[i]; this.game.scene.remove(p.mesh); this.projectiles.splice(i, 1); }
+  impact(p, at) {
+    if (p.explode) { this.explosion(at, p.explode.radius, p.cosmetic ? 0 : p.explode.dmg, p.team, { color: p.color, owner: p.owner, cosmetic: p.cosmetic, big: p.kind === 'bomb' }); return; }
+    this.game.fx.sparks(at, p.color || 0xffffff, 5, 6);
+  }
+  update(dt) {
+    const world = this.game.world;
+    const segDir = _v2;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt;
+      const sdt = p.slowable ? dt * this.timeScaleAt(p.pos) : dt;
+      if (p.kind === 'bomb') {
+        p.fuse -= dt; p.beepT -= dt;
+        if (p.beepT <= 0) { p.beepT = Math.max(0.08, p.fuse * 0.22); this.game.audio.play('beep', { pos: p.pos, pitch: 1 + (2.6 - p.fuse) * 0.3 }); this.game.fx.burst(p.pos.clone(), p.color, 4, 3, 0.8); }
+        if (p.fuse <= 0) { this.impact(p, p.pos.clone()); this.removeProjectile(i); continue; }
+      } else if (p.life <= 0) { if (p.explode) this.impact(p, p.pos.clone()); this.removeProjectile(i); continue; }
+      if (p.stuck) { p.mesh.rotation.y += dt * 2; continue; }
+      // homing
+      if (p.homing) {
+        p.homingT -= dt;
+        if (p.homingT <= 0) { p.homingT = 0.2; p.homingTarget = this.nearestTarget(p.pos, p.team, 26); }
+        if (p.homingTarget && p.homingTarget.targetable !== false) {
+          const want = _v1.copy(p.homingTarget.center()).sub(p.pos).normalize().multiplyScalar(p.vel.length());
+          p.vel.lerp(want, Math.min(1, p.homing * sdt));
+        }
+      }
+      p.vel.y -= p.gravity * sdt;
+      const prev = _v3.copy(p.pos);
+      p.pos.addScaledVector(p.vel, sdt);
+      segDir.copy(p.pos).sub(prev);
+      const segLen = segDir.length();
+      // terrain
+      const ground = world.heightAt(p.pos.x, p.pos.z);
+      if (p.pos.y < ground + (p.kind === 'bomb' ? 0.3 : 0)) {
+        if (p.kind === 'bomb') { p.pos.y = ground + 0.3; p.stuck = true; p.mesh.position.copy(p.pos); continue; }
+        this.impact(p, p.pos.clone()); this.removeProjectile(i); continue;
+      }
+      // solids (props / buildings)
+      let consumed = false;
+      if (segLen > 1e-5) {
+        segDir.divideScalar(segLen);
+        const hit = world.raycastSolids(prev, segDir, segLen + p.radius);
+        if (hit) {
+          const at = prev.clone().addScaledVector(segDir, hit.t);
+          if (p.kind === 'bomb') { p.vel.multiplyScalar(-0.25); p.pos.copy(at).addScaledVector(segDir, -0.3); }
+          else {
+            if (!p.cosmetic && p.team === 'party' && hit.collider?.prop) world.damageProp(hit.collider.prop, p.dmg, at);
+            this.impact(p, at); this.removeProjectile(i); consumed = true;
+          }
+        }
+      }
+      if (consumed) continue;
+      // actors
+      if (p.kind !== 'bomb') {
+        const targets = this.targetsOf(p.team);
+        for (const t of targets) {
+          if (t.targetable === false) continue;
+          if (p.hitSet && p.hitSet.has(t)) continue;
+          if (!segmentHitsActor(prev, p.pos, p.radius, t)) continue;
+          if (!p.cosmetic) {
+            this.applyDamage(t, p.dmg, { source: p.owner, crit: p.crit, poison: p.poison, freeze: p.freeze, shrink: p.shrink, color: p.color, knock: p.kind === 'orb' ? { x: p.vel.x * 0.1, y: 2, z: p.vel.z * 0.1 } : null });
+          }
+          if (p.pierce > 0) { p.pierce--; (p.hitSet ||= new Set()).add(t); continue; }
+          this.impact(p, p.pos.clone()); this.removeProjectile(i); consumed = true; break;
+        }
+      }
+      if (consumed) continue;
+      p.mesh.position.copy(p.pos);
+      if (p.spin) p.mesh.rotation.y += p.spin * dt;
+      else if (p.vel.lengthSq() > 0.01) p.mesh.lookAt(_v1.copy(p.pos).add(p.vel));
+    }
+    // allies
+    for (let i = this.allies.length - 1; i >= 0; i--) { const a = this.allies[i]; if (!a.dead) a.update(dt); if (a.dead) this.allies.splice(i, 1); }
+    // time zones
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i];
+      z.t -= dt;
+      if (z.owner && !z.owner.dead) z.pos.copy(z.owner.pos);
+      z.mesh.position.copy(z.pos); z.mesh.position.y += 1;
+      const k = Math.min(1, z.t, (z.max - z.t) * 4);
+      z.mesh.scale.setScalar(z.radius * Math.max(0.01, k));
+      z.mesh.rotation.y += dt * 0.4;
+      z.crystal.position.copy(z.pos).add(new THREE.Vector3(0, 3.2 + Math.sin(this.game.time * 3) * 0.2, 0)); z.crystal.rotation.y += dt * 2;
+      if (z.t <= 0) { this.game.scene.remove(z.mesh); this.game.scene.remove(z.crystal); this.zones.splice(i, 1); }
+    }
+    // portal pairs
+    for (let i = this.portalPairs.length - 1; i >= 0; i--) {
+      const pp = this.portalPairs[i];
+      pp.t -= dt;
+      const open = Math.min(1, (pp.max - pp.t) * 3, pp.t * 2);
+      pp.ma.userData.mat.uniforms.open.value = open; pp.mb.userData.mat.uniforms.open.value = open;
+      const travellers = [...this.game.party.filter((p) => p.kind !== 'remote' && p.canAct), ...this.allies.filter((a) => a.kind === 'meeseeks' && !a.dead)];
+      for (const t of travellers) {
+        const last = pp.cool.get(t) || -9;
+        if (this.game.time - last < 1.2) continue;
+        for (const [from, to, dir] of [[pp.a, pp.b, pp.dir], [pp.b, pp.a, -1]]) {
+          if (Math.hypot(t.pos.x - from.x, t.pos.z - from.z) < 1.3) {
+            const fwd = _v1.copy(pp.b).sub(pp.a).setY(0).normalize().multiplyScalar(dir === -1 ? -1.6 : 1.6);
+            t.pos.copy(to).add(fwd); t.pos.y = this.game.world.heightAt(t.pos.x, t.pos.z);
+            pp.cool.set(t, this.game.time);
+            this.game.audio.play('portal', { pos: t.pos });
+            this.game.fx.burst(t.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0x6cff4c, 14, 5);
+            break;
+          }
+        }
+      }
+      if (pp.t <= 0) { this.game.scene.remove(pp.ma); this.game.scene.remove(pp.mb); this.portalPairs.splice(i, 1); }
+    }
+    // melee arcs / flashes
+    for (let i = this.arcs.length - 1; i >= 0; i--) {
+      const a = this.arcs[i]; a.t -= dt;
+      a.mesh.material.opacity = Math.max(0, a.t / a.max) * 0.85;
+      a.mesh.scale.setScalar(1 + (1 - a.t / a.max) * 0.15);
+      if (a.t <= 0) { this.game.scene.remove(a.mesh); a.mesh.material.dispose(); this.arcs.splice(i, 1); }
+    }
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i]; f.t -= dt;
+      f.m.userData.mat.uniforms.open.value = Math.max(0, Math.sin((f.t / f.max) * Math.PI));
+      if (f.t <= 0) { this.game.scene.remove(f.m); this.flashes.splice(i, 1); }
+    }
+  }
+
+  /* ---------------- area attacks ---------------- */
+  explosion(pos, radius, dmg, team, opts = {}) {
+    this.game.fx.explosion(pos.clone().add(new THREE.Vector3(0, 0.5, 0)), radius, opts.color || 0xffa040);
+    this.game.audio.play(opts.sound || (opts.big ? 'neutrino' : 'explosion'), { pos });
+    this.game.shake(Math.min(1.2, radius * 0.09) * (opts.big ? 1.6 : 1), pos);
+    if (opts.cosmetic || dmg <= 0) return;
+    for (const t of this.targetsOf(team)) {
+      if (t.targetable === false) continue;
+      _v1.copy(t.pos).sub(pos); const d = _v1.length();
+      if (d > radius + t.radius) continue;
+      const fall = 1 - 0.5 * Math.min(1, d / radius);
+      const n = d > 0.01 ? _v1.setY(0).normalize() : _v1.set(0, 0, 0);
+      this.applyDamage(t, dmg * fall, { source: opts.owner, knock: { x: n.x * 10, y: opts.knockUp ?? 8, z: n.z * 10 }, color: opts.color });
+    }
+    if (team === 'party' && !opts.cosmetic) for (const p of this.game.world.propsInRadius(pos, radius)) this.game.world.damageProp(p, dmg * 1.5);
+  }
+  meleeArc(owner, origin, yaw, range, arcDeg, dmg, opts = {}) {
+    const half = (arcDeg * Math.PI) / 360;
+    for (const t of this.targetsOf(owner.team)) {
+      if (t.targetable === false) continue;
+      _v1.copy(t.pos).sub(origin); _v1.y = 0;
+      const d = _v1.length();
+      if (d > range + t.radius) continue;
+      if (arcDeg < 360 && d > 0.6 && Math.abs(angleDiff(yaw, Math.atan2(_v1.x, _v1.z))) > half) continue;
+      const n = d > 0.01 ? _v1.divideScalar(d) : _v1.set(Math.sin(yaw), 0, Math.cos(yaw));
+      this.applyDamage(t, dmg, { source: owner, crit: opts.crit, color: opts.color, knock: { x: n.x * (opts.knock || 3), y: (opts.knock || 3) * 0.4, z: n.z * (opts.knock || 3) } });
+      this.game.fx.sparks(t.center().clone(), opts.color || 0xffffff, 5, 6);
+    }
+    if (owner.team === 'party' && !opts.cosmetic) {
+      for (const p of this.game.world.propsInRadius(origin, range)) {
+        _v1.copy(p.pos).sub(origin);
+        if (arcDeg >= 360 || Math.abs(angleDiff(yaw, Math.atan2(_v1.x, _v1.z))) < half + 0.3) this.game.world.damageProp(p, dmg);
+      }
+    }
+    this.arcVisual(origin, yaw, range, arcDeg, opts.color || 0xffffff, opts.y ?? 1);
+  }
+  arcVisual(origin, yaw, range, arcDeg, color, y = 1) {
+    const arc = Math.min(TAU, (arcDeg * Math.PI) / 180);
+    const geo = new THREE.RingGeometry(range * 0.35, range, 40, 1, -Math.PI / 2 - arc / 2, arc);
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    mesh.position.set(origin.x, origin.y + y, origin.z); mesh.rotation.y = yaw;
+    this.game.scene.add(mesh);
+    this.arcs.push({ mesh, t: 0.16, max: 0.16 });
+  }
+  /** Ray against opposing actors, solids and terrain. */
+  hitscan(origin, dir, range, team, includeTerrainPoint = false) {
+    let best = null;
+    for (const t of this.targetsOf(team)) {
+      if (t.targetable === false) continue;
+      const c = t.center();
+      _v1.copy(c).sub(origin);
+      const along = _v1.dot(dir);
+      if (along < 0 || along > range) continue;
+      const perp2 = _v1.lengthSq() - along * along;
+      const r = t.radius + 0.25 + (t.isBoss ? t.radius * 0.2 : 0);
+      const halfH = t.height * 0.55;
+      if (perp2 > Math.max(r, Math.min(halfH, r * 2.2)) ** 2) continue;
+      if (!best || along < best.dist) best = { actor: t, dist: along, point: origin.clone().addScaledVector(dir, along) };
+    }
+    const solid = this.game.world.raycastSolids(origin, dir, best ? best.dist : range);
+    if (solid && (!best || solid.t < best.dist)) best = { prop: solid.collider?.prop, dist: solid.t, point: origin.clone().addScaledVector(dir, solid.t) };
+    const tt = this.game.world.raycastTerrain(origin, dir, best ? best.dist : range);
+    if (tt != null && (!best || tt < best.dist)) best = { dist: tt, point: origin.clone().addScaledVector(dir, tt) };
+    return best;
+  }
+
+  /* ---------------- summons & gadgets ---------------- */
+  spawnMeeseeks(owner, n, power = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = owner.yaw + (i - (n - 1) / 2) * 0.9;
+      const p = owner.pos.clone().add(new THREE.Vector3(Math.sin(a) * 1.8, 0, Math.cos(a) * 1.8));
+      this.game.world.resolveCollision(p, 0.5); p.y = this.game.world.heightAt(p.x, p.z);
+      this.allies.push(new MeeseeksAlly(this.game, owner, p, power));
+    }
+    this.game.say("I'm Mr. Meeseeks! Look at me!", { pos: owner.pos.clone().add(owner.forward(1.8)), height: 2.4 }, '#6fc8f2');
+  }
+  spawnTurret(owner, pos) { this.allies.push(new TurretAlly(this.game, owner, pos)); }
+  spawnDecoy(owner, pos) { this.allies.push(new DecoyAlly(this.game, owner, pos)); }
+  addTimeZone(owner, radius, dur) {
+    const mesh = new THREE.Mesh(G.sphere(1, 48, 32), new THREE.MeshBasicMaterial({ color: 0xb18cff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+    const crystal = buildGadgetModel('time_crystal'); crystal.scale.setScalar(2);
+    this.game.scene.add(mesh); this.game.scene.add(crystal);
+    this.zones.push({ owner, pos: owner.pos.clone(), radius, t: dur, max: dur, mesh, crystal });
+    this.game.fx.ring(owner.pos.clone(), radius, 0xb18cff, 0.6);
+  }
+  openPortalPair(owner, a, b, dur = 8) {
+    const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+    const mk = (p) => { const m = makePortal(1.3); m.position.copy(p); m.rotation.y = yaw; m.userData.mat.uniforms.open.value = 0; this.game.scene.add(m); return m; };
+    this.portalPairs.push({ owner, a: a.clone(), b: b.clone(), t: dur, max: dur, ma: mk(a), mb: mk(b), cool: new Map([[owner, this.game.time]]), dir: 1 });
+  }
+  flashPortal(pos, yaw) {
+    const m = makePortal(1.1); m.position.copy(pos); m.rotation.y = yaw; this.game.scene.add(m);
+    this.flashes.push({ m, t: 0.45, max: 0.45 });
+  }
+  createBeam(color) {
+    const g = new THREE.Group();
+    const core = new THREE.Mesh(G.cyl(0.05, 0.05, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const glow = new THREE.Mesh(G.cyl(0.14, 0.14, 1, 16, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+    core.geometry.translate(0, 0.5, 0); glow.geometry.translate(0, 0.5, 0);
+    core.geometry.rotateX(Math.PI / 2); glow.geometry.rotateX(Math.PI / 2);
+    g.add(core, glow);
+    this.game.scene.add(g); this.beams.add(g);
+    return g;
+  }
+  updateBeam(beam, a, b) {
+    beam.position.copy(a);
+    const len = a.distanceTo(b);
+    beam.lookAt(b);
+    beam.scale.set(1 + Math.sin(this.game.time * 40) * 0.15, 1 + Math.sin(this.game.time * 40) * 0.15, len);
+  }
+  removeBeam(beam) { this.game.scene.remove(beam); this.beams.delete(beam); }
+  createRope() {
+    const m = new THREE.Mesh(G.cyl(0.03, 0.03, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff6ad8 }));
+    m.geometry.translate(0, 0.5, 0); m.geometry.rotateX(Math.PI / 2);
+    this.game.scene.add(m); this.ropes.add(m); return m;
+  }
+  updateRope(m, a, b) { m.position.copy(a); m.lookAt(b); m.scale.set(1, 1, a.distanceTo(b)); }
+  removeRope(m) { this.game.scene.remove(m); this.ropes.delete(m); }
+}
+
+function segmentHitsActor(a, b, r, t) {
+  const cx = t.pos.x, cz = t.pos.z;
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const l2 = dx * dx + dz * dz;
+  let s = l2 > 1e-8 ? ((cx - a.x) * dx + (cz - a.z) * dz) / l2 : 0;
+  s = clamp(s, 0, 1);
+  const qx = a.x + dx * s, qz = a.z + dz * s, qy = a.y + (b.y - a.y) * s;
+  const rr = r + t.radius;
+  if ((qx - cx) ** 2 + (qz - cz) ** 2 > rr * rr) return false;
+  const base = t.pos.y + (t.hoverBase || 0);
+  return qy > base - 0.3 && qy < base + t.height + 0.3;
+}
+
+/* ----------------------------------------------------------------------------
+ * AI bot party brain — produces the same action struct a human controller does
+ * ------------------------------------------------------------------------- */
+export class BotBrain {
+  constructor(game, player) {
+    this.game = game; this.p = player;
+    this.target = null; this.retarget = 0; this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeT = 0;
+    this.stuckT = 0; this.lastPos = new THREE.Vector3(); this.abilityT = 2 + Math.random() * 3;
+    this.offset = new THREE.Vector3((Math.random() - 0.5) * 8, 0, (Math.random() - 0.5) * 8);
+  }
+  think(dt) {
+    const g = this.game, p = this.p;
+    const act = { move: { x: 0, z: 0 }, aimPoint: null, attack: false, jump: false, jumpHeld: false, dodge: false, special: false, alt: false, gadget: false, interactHeld: false, swap: 0, slot: null, aiming: false };
+    if (!p.canAct) return act;
+    this.retarget -= dt; this.strafeT -= dt; this.abilityT -= dt;
+    const leader = g.localPlayer && g.localPlayer !== p && !g.localPlayer.dead ? g.localPlayer : null;
+    let goal = null;
+    // 1) revive downed teammates
+    const downed = g.party.find((m) => m !== p && m.downed && !m.dead && m.pos.distanceTo(p.pos) < 45);
+    if (downed) {
+      goal = downed.pos;
+      if (downed.pos.distanceTo(p.pos) < 2.2) act.interactHeld = true;
+    }
+    // 2) choose target
+    if (this.retarget <= 0 || (this.target && !this.target.canAct)) {
+      this.retarget = 0.6;
+      const boss = g.enemies.boss && g.enemies.boss.active ? g.enemies.boss.mainActor() : null;
+      this.target = boss && boss.pos.distanceTo(p.pos) < 45 ? boss : g.combat.nearestTarget(p.pos, 'party', 32);
+    }
+    const t = this.target && this.target.targetable !== false ? this.target : null;
+    const w = p.weapon ? WEAPONS[p.weapon.id] : WEAPONS.plasma_pistol;
+    const range = w.melee ? w.range * 0.75 : w.type === 'beam' ? 22 : 15;
+    if (t) {
+      const c = t.center();
+      act.aimPoint = c.clone().addScaledVector(t.vel || _v1.set(0, 0, 0), w.speed ? c.distanceTo(p.pos) / w.speed : 0);
+      act.aiming = true;
+      const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z);
+      if (!downed) {
+        _v1.set(c.x - p.pos.x, 0, c.z - p.pos.z).normalize();
+        const side = _v2.set(-_v1.z, 0, _v1.x).multiplyScalar(this.strafe);
+        if (this.strafeT <= 0) { this.strafeT = 1.2 + Math.random() * 1.5; if (Math.random() < 0.4) this.strafe *= -1; }
+        let fwd = d > range ? 1 : d < range * 0.55 ? -0.7 : 0;
+        if (w.melee) fwd = d > range * 0.7 ? 1 : 0;
+        act.move.x = _v1.x * fwd + side.x * 0.6; act.move.z = _v1.z * fwd + side.z * 0.6;
+      }
+      act.attack = d < range * 1.6 + (w.melee ? 0 : 8);
+      if (w.type === 'bomb' && d < 8) act.attack = false;
+      if (this.abilityT <= 0) {
+        this.abilityT = 3 + Math.random() * 4;
+        const near = g.combat.targetsOf('party').filter((e) => e.pos.distanceTo(p.pos) < 12).length;
+        if (near >= 2 || t.isBoss) { if (p.cd.special <= 0) act.special = true; else if (p.cd.alt <= 0 && p.def.alt.id !== 'grapple') act.alt = true; else if (p.gadget && p.cd.gadget <= 0) act.gadget = true; }
+        if (p.hp < p.stats.maxHp * 0.35 && p.def.alt.id === 'flask' && p.cd.alt <= 0) act.alt = true;
+      }
+    } else {
+      act.aimPoint = p.pos.clone().add(p.forward(10)).add(_v1.set(0, 1.2, 0));
+    }
+    // 3) follow the leader / goal
+    if (!goal && leader) {
+      const want = _v3.copy(leader.pos).add(this.offset);
+      if (want.distanceTo(p.pos) > (t ? 20 : 6)) goal = want;
+    }
+    if (goal) {
+      _v1.set(goal.x - p.pos.x, 0, goal.z - p.pos.z);
+      const d = _v1.length();
+      if (d > 1.5) { act.move.x = _v1.x / d; act.move.z = _v1.z / d; }
+      if (d > 40 && p.cd.dodge <= 0) act.dodge = true;
+    }
+    // 4) avoid telegraphed attacks + hop shockwaves
+    for (const tg of g.enemies.telegraphs) {
+      if (tg.contains && tg.contains(p.pos)) {
+        _v1.copy(p.pos).sub(tg.center || tg.pos).setY(0);
+        if (_v1.lengthSq() < 0.01) _v1.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+        _v1.normalize(); act.move.x = _v1.x; act.move.z = _v1.z;
+        if (tg.t < 0.35 && p.cd.dodge <= 0) act.dodge = true;
+      }
+    }
+    for (const sw of g.enemies.shockwaves) {
+      const d = Math.hypot(p.pos.x - sw.pos.x, p.pos.z - sw.pos.z);
+      if (d > sw.r - 0.4 && d - sw.r < 2.4 && p.onGround) act.jump = true;
+    }
+    // 5) unstick
+    if (p.pos.distanceTo(this.lastPos) < dt * 1.5 && (act.move.x || act.move.z)) { this.stuckT += dt; if (this.stuckT > 0.6) { act.jump = true; this.strafe *= -1; this.stuckT = 0; } }
+    else this.stuckT = 0;
+    this.lastPos.copy(p.pos);
+    const ml = Math.hypot(act.move.x, act.move.z); if (ml > 1) { act.move.x /= ml; act.move.z /= ml; }
+    return act;
+  }
+}
