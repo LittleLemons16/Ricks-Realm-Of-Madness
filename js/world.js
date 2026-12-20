@@ -155,7 +155,7 @@ export function makePortal(radius = 2, colorA = 0x6cff4c, colorB = 0x0f6a1a) {
 function makeSky(top, bottom, stars) {
   const group = new THREE.Group();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { top: { value: new THREE.Color(top).lerp(new THREE.Color(bottom), 0.55) }, bottom: { value: new THREE.Color(bottom) }, time: SHARED_TIME },
+    uniforms: { top: { value: new THREE.Color(top).lerp(new THREE.Color(bottom), stars ? 0.2 : 0.85) }, bottom: { value: new THREE.Color(bottom) }, time: SHARED_TIME },
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform float time; varying vec3 vP;
       void main(){ float h = clamp(vP.y * 0.5 + 0.5, 0.0, 1.0);
@@ -415,7 +415,7 @@ export class World {
 
   /* ---------------- lifecycle ---------------- */
   clear() {
-    this.root.traverse((o) => { if (o.userData.disposable && o.geometry) o.geometry.dispose(); });
+    this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     this.scene.remove(this.root);
     this.root = new THREE.Group();
     this.scene.add(this.root);
@@ -652,7 +652,7 @@ export class World {
     // distant planets
     d.planets.forEach((c, i) => {
       const a = rng() * TAU, r = 380 + i * 40;
-      const pl = new THREE.Mesh(G.sphere(30 + rng() * 40, 48, 32), toonMaterial({ color: c, fog: false }));
+      const pl = new THREE.Mesh(G.sphere(30 + rng() * 40, 48, 32), toonMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, fog: false }));
       pl.position.set(Math.cos(a) * r, 120 + rng() * 120, Math.sin(a) * r);
       this.root.add(pl);
       if (i === 0) { const ring = new THREE.Mesh(G.torus(70, 3, 8, 96), toonMaterial({ color: 0xffffff, fog: false })); ring.position.copy(pl.position); ring.rotation.set(1.2, 0.3, 0); this.root.add(ring); }

@@ -1001,19 +1001,30 @@ class Game {
     }
     // camera rig
     const sc = p.squanchT > 0 ? 1.5 : p.carT > 0 ? 1.3 : 1;
-    const dist = (this.world.kind === 'hub' ? 5.2 : 6.6) * sc * (this.save.data.settings.camDist ?? 1);
+    // looking up: the camera backs off and drops a little so the player's feet stay in view even when you look at the sky
+    const upT = clamp((0.1 - this.camPitch) / 0.7, 0, 1);
+    const dist = (this.world.kind === 'hub' ? 5.2 : 6.6) * sc * (this.save.data.settings.camDist ?? 1) * (1 + 0.3 * upT);
     const f = this._dir.set(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
     const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
     const target = new THREE.Vector3(p.pos.x, p.pos.y + 1.6 * sc, p.pos.z).addScaledVector(right, 0.85);
     // looking up never drops the camera below the character: the rig stays level-ish behind the shoulder and the view tilts up instead
-    const rigPitch = Math.max(this.camPitch, 0.1);
+    const rigPitch = Math.max(this.camPitch, 0.1) - 0.07 * upT;
     const camPos = target.clone().addScaledVector(f, -dist * Math.cos(rigPitch)).add(new THREE.Vector3(0, dist * Math.sin(rigPitch), 0));
     this.world.constrainCamera(camPos, p.pos);
     if (this.shakeAmt > 0.001) { camPos.x += (Math.random() - 0.5) * this.shakeAmt * 0.6; camPos.y += (Math.random() - 0.5) * this.shakeAmt * 0.6; this.shakeAmt *= Math.exp(-7 * dt); }
     this.camera.position.copy(camPos);
     const look = target.clone().addScaledVector(f, 3);
     look.y -= Math.sin(Math.max(this.camPitch, 0.1)) * 1.2;
-    if (this.camPitch < 0.1) look.y += Math.tan(0.1 - this.camPitch) * 8;
+    if (upT > 0) {
+      // tilt up as far as the field of view allows while the feet remain at the bottom edge of the screen
+      const horiz = Math.hypot(camPos.x - p.pos.x, camPos.z - p.pos.z) || 1;
+      const feetDrop = Math.atan2(camPos.y - p.pos.y, horiz);
+      const eMax = Math.max(0, (this.camera.fov * Math.PI / 360) - feetDrop - 0.05);
+      const e = upT * eMax;
+      const hd = this._dir2 || (this._dir2 = new THREE.Vector3());
+      hd.set(f.x * Math.cos(e), Math.sin(e), f.z * Math.cos(e)).multiplyScalar(20).add(camPos);
+      look.lerp(hd, Math.min(1, upT * 1.5));
+    }
     this.camera.lookAt(look);
     const aimDir = look.clone().sub(camPos).normalize();
     // local actions (camera-relative movement)
