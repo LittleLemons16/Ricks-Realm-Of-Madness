@@ -103,6 +103,9 @@ class Game {
     this.input.onDevice(() => this.ui.refreshGlyphs());
     this.input.onLockLost = () => { if (this.state === 'play' && !this.ui.stack.length) { this.ui.openScreen('pause'); this.blockBackUntil = performance.now() + 350; } };
     window.addEventListener('resize', () => this.resize());
+    window.addEventListener('orientationchange', () => { this.resize(); setTimeout(() => this.resize(), 250); setTimeout(() => this.resize(), 800); });
+    window.visualViewport?.addEventListener('resize', () => this.resize());
+    document.addEventListener('fullscreenchange', () => setTimeout(() => this.resize(), 100));
     const unlockAudio = () => { this.audio.init(); this.music.start(); };
     // Fullscreen needs a user gesture: enter it on the first tap/click/key and again on any later one
     // after the player leaves fullscreen (e.g. with Esc). pointerup/touchend count as gestures on mobile.
@@ -136,7 +139,14 @@ class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'low' ? 1 : 2));
   }
   resize() {
-    const w = innerWidth, h = innerHeight;
+    // Use the *visible* viewport: on phones innerHeight/100vh can include browser bars that hide part of the screen.
+    const vv = window.visualViewport;
+    const w = Math.round(vv?.width || innerWidth), h = Math.round(vv?.height || innerHeight);
+    const root = document.documentElement.style;
+    root.setProperty('--app-w', w + 'px'); root.setProperty('--app-h', h + 'px');
+    // scale the HUD with the screen so it fits small phones and big monitors alike
+    const ui = Math.max(0.7, Math.min(1.25, Math.min(w / 900, h / 440)));
+    root.setProperty('--ui-scale', ui.toFixed(3));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     if (this.previewCam) { this.previewCam.aspect = w / h; this.previewCam.updateProjectionMatrix(); }
