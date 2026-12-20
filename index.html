@@ -210,20 +210,11 @@
   </section>
 
   <section id="screen-settings" class="screen">
-    <div class="panel menu-panel wide">
-      <header><h2>Settings</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
-      <div class="row"><span class="lbl">Master volume</span><input id="set-master" class="focusable default-focus" type="range" min="0" max="1" step="0.05" data-setting="master" /><b id="val-master" class="num"></b></div>
-      <div class="row"><span class="lbl">Music volume</span><input id="set-music" class="focusable" type="range" min="0" max="1" step="0.05" data-setting="music" /><b id="val-music" class="num"></b></div>
-      <div class="row"><span class="lbl">Look sensitivity</span><input id="set-sens" class="focusable" type="range" min="0.3" max="2.5" step="0.05" data-setting="sens" /><b id="val-sens" class="num"></b></div>
-      <div class="row"><span class="lbl">Invert look Y</span><input id="set-invert" class="focusable" type="checkbox" data-setting="invert" /></div>
-      <div class="row"><span class="lbl">Show FPS</span><input id="set-fps" class="focusable" type="checkbox" data-setting="fps" /></div>
-      <div class="row"><span class="lbl">Fullscreen on tap/click</span><input id="set-fullscreen" class="focusable" type="checkbox" data-setting="fullscreen" /></div>
-      <div class="row"><span class="lbl">Shadows</span><input id="set-shadows" class="focusable" type="checkbox" data-setting="shadows" /></div>
-      <div class="row"><span class="lbl">Render quality</span><button id="set-quality" class="focusable" data-cmd="quality">High</button></div>
-      <div class="row"><span class="lbl">AI teammates (0 = solo)</span><button class="focusable" data-cmd="botsMinus">−</button><b id="set-bots" class="num">0</b><button class="focusable" data-cmd="botsPlus">+</button></div>
-      <div class="row"><span class="lbl">On-screen buttons</span><button class="focusable" data-cmd="editLayout">🎛 Customize buttons</button></div>
-      <div class="row"><span class="lbl">Save data</span><button class="focusable danger" data-cmd="resetSave">Erase save</button></div>
-      <p class="muted small">Progress (Schmeckles, Mega Seeds, unlocks, upgrades, stash, story) saves automatically to this browser.</p>
+    <div class="panel menu-panel wide settings-panel">
+      <header><h2>⚙ Settings</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <nav id="settings-tabs" class="set-tabs"></nav>
+      <div id="settings-body" class="set-body"></div>
+      <input id="import-file" type="file" accept=".json,application/json" class="hidden" />
     </div>
   </section>
 
