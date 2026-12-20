@@ -18,6 +18,7 @@ import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, m
  * localStorage save manager
  * ------------------------------------------------------------------------- */
 const SAVE_KEY = 'rrom_save_v1';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export class SaveManager {
   constructor() { this.data = this.load(); this._t = null; }
   defaults() {
@@ -727,6 +728,8 @@ class Game {
   }
 
   /* ---------------- UI commands ---------------- */
+  /** Yes/No pop-up for anything that spends or destroys something. */
+  confirm(opts, onYes) { this._confirmFn = onYes; this.audio.play('uiMove'); this.ui.openScreen('confirm', opts); }
   uiCommand(cmd, arg, el) {
     const ui = this.ui, s = this.save.data;
     switch (cmd) {
@@ -747,12 +750,14 @@ class Game {
         else if (arg.startsWith('item:')) { ui.invState.detail = arg.slice(5); ui.renderItemDetail(ui.invState.detail); }
         break;
       case 'charPick': ui.renderCharDetail(arg); if (s.unlocked[arg]) this.selectCharacter(arg); break;
-      case 'charConfirm': this.selectCharacter(arg || ui.charFocus); break;
+      case 'charConfirm': { const id = arg || ui.charFocus, ch = CHARACTERS[id]; if (!s.unlocked[id] && ch?.unlock?.seeds) { this.confirm({ title: `Unlock ${ch.name}?`, body: `Costs 🌱 <b>${ch.unlock.seeds}</b> Mega Seeds (you have ${s.megaSeeds}).`, yes: 'Yes, unlock', no: 'No' }, () => this.selectCharacter(id)); } else this.selectCharacter(id); break; }
       case 'invSlot': { const i = +arg; if (ui.invState.slot === i && this.localPlayer.weapons[i]) this.invUnequip(i); else { ui.invState.slot = i; ui.render('inventory'); } break; }
       case 'invEquip': this.invEquip(arg); break;
       case 'invUnequip': this.invUnequip(arg); break;
-      case 'invScrap': this.invScrap(arg); break;
-      case 'buyUpgrade': this.buyUpgrade(arg); break;
+      case 'invScrap': { const it = this.findItem(arg); if (!it) break; this.confirm({ title: 'Scrap this item?', body: `Scrap <b>${esc(itemName(it))}</b> for <b>${scrapValue(it)} parts</b>? This can't be undone.`, yes: 'Yes, scrap it', no: 'No, keep it', danger: true }, () => this.invScrap(arg)); break; }
+      case 'confirmYes': { const fn = this._confirmFn; this._confirmFn = null; ui.closeScreen(); if (fn) fn(); break; }
+      case 'confirmNo': this._confirmFn = null; ui.closeScreen(); break;
+      case 'buyUpgrade': { const u = this.upgradeList().find((x) => x.key === arg); if (!u) break; this.confirm({ title: 'Buy this upgrade?', body: `<b>${esc(u.name)}</b> → Lv ${u.level + 1}<br>Cost: 🪙 <b>${u.cost}</b>${u.parts ? ` and ⚙ <b>${u.parts}</b>` : ''}`, yes: 'Yes, buy it', no: 'No' }, () => this.buyUpgrade(arg)); break; }
       case 'startStory': ui.closeAll(); this.armMission('story', +arg); break;
       case 'startBounty': { const bt = BOUNTIES[+arg]; if (bt && this.playerLevel() >= bt.minLevel) { ui.closeAll(); this.armMission('bounty', +arg); } else this.toast(`Needs level ${bt?.minLevel}`, '#ff6a6a'); break; }
       case 'startEndless': ui.closeAll(); this.armMission('endless', 0); break;

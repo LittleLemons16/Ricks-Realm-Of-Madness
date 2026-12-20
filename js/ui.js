@@ -68,7 +68,7 @@ export class UI {
   openScreen(id, data) {
     if (this.top() === id) { this.render(id, data); return; }
     const prev = this.top();
-    if (prev) this.screenEl(prev).classList.remove('open');
+    if (prev && id !== 'confirm') this.screenEl(prev).classList.remove('open'); // confirm pop-ups sit on top of the screen below
     this.stack.push(id);
     const el = this.screenEl(id);
     el.classList.add('open');
@@ -143,6 +143,13 @@ export class UI {
     const fn = this['render_' + id];
     if (fn) fn.call(this, data);
     this.refreshGlyphs();
+  }
+  render_confirm(d) {
+    if (!d) return;
+    this.$('confirm-title').textContent = d.title || 'Are you sure?';
+    this.$('confirm-body').innerHTML = d.body || '';
+    const y = this.$('confirm-yes'); y.textContent = d.yes || 'Yes'; y.classList.toggle('danger', !!d.danger);
+    this.$('confirm-no').textContent = d.no || 'No';
   }
   render_title() {
     const save = this.game.save.data, sr = save.suspendedRun;
