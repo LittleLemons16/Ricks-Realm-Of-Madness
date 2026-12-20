@@ -112,7 +112,7 @@ b.num { min-width: 3.2em; text-align: center; display: inline-block; }
 #qt-lines li.done { color: var(--muted); text-decoration: line-through; }
 #fps { text-align: right; font-size: 0.75em; color: var(--muted); text-shadow: 0 1px 0 var(--ink); }
 
-#toasts { position: absolute; left: var(--hud-pad); bottom: 120px; display: flex; flex-direction: column-reverse; gap: 5px; width: min(380px, 60vw); }
+#toasts { position: fixed; z-index: 20; pointer-events: none; left: var(--hud-pad); bottom: 120px; display: flex; flex-direction: column-reverse; gap: 5px; width: min(380px, 60vw); }
 .toast { background: var(--panel-2); border: 2px solid var(--ink); border-left: 6px solid var(--tc); border-radius: 10px; padding: 6px 10px; font-size: 0.85em; animation: toastIn 0.25s ease-out; transition: opacity 0.6s, transform 0.6s; }
 .toast.fade { opacity: 0; transform: translateX(-20px); }
 @keyframes toastIn { from { transform: translateX(-30px); opacity: 0; } }
@@ -337,3 +337,13 @@ body[data-device="touch"] #toasts { bottom: auto; top: 40%; width: min(300px, 36
 body[data-device="touch"] #party-frames { top: 116px; }
 body[data-device="touch"] #hint-row { display: none; }
 body[data-device="touch"] #quest-tracker { display: none; }
+
+/* pause menu button pair + save */
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.btn-row button { text-align: center; }
+button.save { background: #1f4a6e; }
+button.save:hover, button.save.focused { background: #2a6390; }
+#save-flash { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: 50%; background: var(--panel-2); border: 2px solid var(--ink); border-radius: 10px; padding: 4px 10px; font-size: 0.8em; font-weight: 700; opacity: 0; pointer-events: none; }
+#save-flash.show { animation: saveFlash 2s ease-out; }
+@keyframes saveFlash { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
+#screen-title.open ~ #toasts { left: auto; right: max(14px, env(safe-area-inset-right)); bottom: 24px; }

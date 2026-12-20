@@ -103,7 +103,8 @@ How a session works:
 - The first player in a room becomes the **host**. The host runs enemy AI, bosses and hazards; everyone else mirrors them, and their hits are forwarded to the host.
 - Loot is shared: every player gets their own drops from chests, broken props, kills and bosses.
 - Downed teammates bleed out over 25 s. Hold interact next to one to revive them.
-- Empty slots are filled with **AI bot teammates**. Set how many in Settings or the Co-op menu.
+- Up to **4 players** per room; a fifth player joining is turned away with a "room full" message.
+- Single player is just you by default. Optional **AI teammates** (0–3) can be added in Settings or the Co-op menu.
 
 ## Project structure
 
@@ -127,6 +128,8 @@ js/ui.js                 HUD, menus, controller focus navigation, dynamic button
 server/relay.js          zero-dependency static server + RFC 6455 WebSocket relay
 ```
 
-Progress saves automatically to `localStorage` under the key `rrom_save_v1`. To erase it, use Settings → Erase save.
+**Saving:** progress auto-saves every 30 seconds and whenever you leave or close the tab, including the run you're in. The pause menu has **🏠 Home** (back to the Garage; during a run it asks twice, because un-banked loot is lost), **⚙ Settings** and **💾 Save & Quit**. Save & Quit stores your current run, and the title screen then offers **Continue Run**.
+
+Progress saves to `localStorage` under the key `rrom_save_v1`. To erase it, use Settings → Erase save.
 
 **Debugging:** the running game is exposed as `window.game` in the browser console. **Syntax check:** `npm run check`.
