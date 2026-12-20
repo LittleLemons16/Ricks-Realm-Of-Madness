@@ -98,6 +98,18 @@ let _uid = Math.floor(Math.random() * 1e6);
 export function makeItem(kind, id, rarity = 0, extra = {}) { return { uid: 'i' + (++_uid).toString(36) + Math.floor(Math.random() * 1296).toString(36), kind, id, rarity, ...extra }; }
 export function itemDef(item) { return item.kind === 'weapon' ? WEAPONS[item.id] : item.kind === 'gadget' ? GADGETS[item.id] : ARMORS[item.id]; }
 export function itemName(item) { return `${RARITIES[item.rarity].name} ${itemDef(item).name}`; }
+export const ABILITY_UNLOCKS = { dodge: 1, alt: 2, special: 3, gadget: 4 }; // player level needed
+export const MAX_LEVEL = 30;
+export const xpToNext = (L) => Math.round(25 + 18 * Math.pow(L - 1, 1.3));
+export function levelFromXp(xp) { let L = 1; while (L < MAX_LEVEL && xp >= xpToNext(L)) { xp -= xpToNext(L); L++; } return { level: L, xp }; }
+
+/** Player level needed to use an item: stronger kinds appear later, and higher rarity needs a few more levels. */
+export const ITEM_LEVELS = {
+  plasma_pistol: 1, freeze_ray: 3, snake_holster: 5, laser_whip: 6, shrink_ray: 8, particle_beam: 10, neutrino_bomb: 12,
+  meeseeks_box: 4, portal_gun: 7, plumbus: 10, time_crystal: 13,
+  cyber_rick: 6, federation: 9, purge_suit: 11, cromulon_mask: 14,
+};
+export function itemReqLevel(item) { if (!item || item.signature) return 1; const b = ITEM_LEVELS[item.id] || 1; return b <= 1 && !item.rarity ? 1 : b + (item.rarity || 0) * 1; }
 export function itemPower(item) { return RARITIES[item.rarity].mult; }
 export function scrapValue(item) { return 2 + item.rarity * 3; }
 
@@ -209,10 +221,11 @@ export class Player {
     const depthBonus = this.isBot ? 1 + (this.game.run?.depth || 1) * 0.06 : 1;
     const a = this.armor ? ARMORS[this.armor.id] : null;
     const am = this.armor ? RARITIES[this.armor.rarity].mult : 1;
+    const lv = this.kind === 'local' ? Math.max(0, (this.game.save.data.level || 1) - 1) : 0;
     return {
-      maxHp: Math.round(c.hp * (1 + 0.1 * up.hp) * (this.isBot ? depthBonus : 1) + (a?.hpBonus || 0) * am),
+      maxHp: Math.round(c.hp * (1 + 0.1 * up.hp) * (1 + 0.03 * lv) * (this.isBot ? depthBonus : 1) + (a?.hpBonus || 0) * am),
       speed: c.speed,
-      dmg: (1 + 0.08 * up.damage) * depthBonus,
+      dmg: (1 + 0.08 * up.damage + 0.02 * lv) * depthBonus,
       tech: c.tech, melee: c.melee * (1 + (a?.meleeBonus || 0) * am),
       cdr: Math.max(0.5, 1 - 0.05 * up.cooldown),
       luck: c.luck + 0.15 * up.luck + (a?.luck || 0) * am,
@@ -224,6 +237,12 @@ export class Player {
     };
   }
   setLoadout({ weapons, gadget, armor }) {
+    if (this.kind === 'local') { // items above your level stay in the stash until you are strong enough
+      const lv = this.game.save.data.level || 1, ok = (it) => it && itemReqLevel(it) <= lv;
+      if (weapons) weapons = weapons.filter((w) => w && (w.signature || ok(w)));
+      if (gadget && !ok(gadget)) gadget = null;
+      if (armor && !ok(armor)) armor = null;
+    }
     if (weapons) this.weapons = weapons.filter(Boolean).slice(0, 4);
     if (this.def.signature && !this.weapons.some((w) => w.id === this.def.signature)) {
       this.weapons.unshift(makeItem('weapon', this.def.signature, 1, { signature: true }));

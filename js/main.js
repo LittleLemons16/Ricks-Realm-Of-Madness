@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { InputManager } from './input.js';
 import { World, FX, DIMENSIONS, makePortal, SHARED_TIME } from './world.js';
-import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, ARMORS, LOOT_WEAPONS, makeItem, rollLoot, itemName, scrapValue, RARITIES, vArr } from './combat.js';
+import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, ARMORS, LOOT_WEAPONS, makeItem, rollLoot, itemName, scrapValue, RARITIES, vArr, itemReqLevel, ABILITY_UNLOCKS, MAX_LEVEL, xpToNext, levelFromXp } from './combat.js';
 import { EnemyManager } from './enemies.js';
 import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY } from './story_multiplayer.js';
 import { UI } from './ui.js';
@@ -18,7 +18,6 @@ import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, m
  * localStorage save manager
  * ------------------------------------------------------------------------- */
 const SAVE_KEY = 'rrom_save_v1';
-export const ABILITY_UNLOCKS = { dodge: 0, alt: 8, special: 20, gadget: 35 };
 export class SaveManager {
   constructor() { this.data = this.load(); this._t = null; }
   defaults() {
@@ -29,7 +28,7 @@ export class SaveManager {
       unlocked: { rick: true, morty: true }, selectedChar: 'rick',
       upgrades: { hp: 0, damage: 0, cooldown: 0, luck: 0, weapons: {} },
       stash: [pistol], loadout: { weapons: [pistol.uid], gadget: null, armor: null },
-      story: { chapter: 0, keycards: [], rescued: [], complete: false },
+      level: 1, xp: 0, story: { chapter: 0, keycards: [], rescued: [], complete: false },
       stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
       settings: { ...settingDefaults(), soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
     };
@@ -43,6 +42,7 @@ export class SaveManager {
       const merge = (base, over) => { for (const k in over) { if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object') merge(base[k], over[k]); else if (over[k] !== undefined) base[k] = over[k]; } return base; };
       const out = merge(d, s);
       if (!(s.settings && s.settings.soloDefault)) { out.settings.bots = 0; out.settings.soloDefault = true; }
+      if (s.level === undefined) { const l = levelFromXp((s.stats?.kills || 0) * 9); out.level = l.level; out.xp = l.xp; }
       if ((s.settings?.uiv || 0) < 2) { out.settings.uiv = 2; out.settings.hudScale = 0.8; out.settings.crosshairSize = 1; if (out.settings.fov === 62) out.settings.fov = 72; }
       return out;
     } catch (e) { return d; }
@@ -387,6 +387,7 @@ class Game {
       camp.state = 'cleared'; camp._rewarded = true;
       const pos = camp.pos.clone().add(new THREE.Vector3(-3, 0, 2)); pos.y = w.heightAt(pos.x, pos.z);
       w.addChest(pos, 0, 1);
+      this.addXp(45);
       this.ui.announce('Camp cleared!', camp.cell ? 'Free the captive!' : 'A reward chest appeared');
       this.audio.play('victory');
       if (camp.cell) { const it = w.interactables.find((i) => i.cell === camp.cell); if (it) it.enabled = true; }
@@ -442,6 +443,7 @@ class Game {
     const rng = makeRng((this.run.seed ^ 0xb055) >>> 0);
     const loot = rollLoot(rng, { luck: this.localPlayer.stats.luck, depth: this.run.depth, boss: true });
     this.grantLoot(loot, at);
+    this.addXp(220 + (this.run.mode === 'story' ? this.run.chapter * 40 : this.run.depth * 25));
     if (this.run.mode === 'story') {
       const ch = STORY[this.run.chapter];
       if (ch.keycard) w.spawnPickup('keycard', at.clone().add(new THREE.Vector3(0, 1, 0)), 1);
@@ -467,6 +469,7 @@ class Game {
     if (loot.megaseed) this.world.spawnPickup('megaseed', pos, loot.megaseed);
   }
   openChest(chest, remote = false) {
+    this.addXp(10);
     if (chest.opened) return;
     this.world.openChestVisual(chest);
     this.audio.play('chest', { pos: chest.pos });
@@ -495,25 +498,34 @@ class Game {
     this.run.stats.props++;
     if (byLocal && this.coop.active) this.coop.send('prop', { id: prop.id, seed: this.run.seed });
   }
-  /** Abilities are earned: the dodge is yours from the start, the rest unlock after a few fights. */
-  abilityUnlocked(key) { return (this.save.data.stats.kills || 0) >= (ABILITY_UNLOCKS[key] || 0); }
-  checkAbilityUnlocks(prev, now) {
-    for (const [key, need] of Object.entries(ABILITY_UNLOCKS)) {
-      if (!need || prev >= need || now < need) continue;
-      const p = this.localPlayer; if (!p) continue;
-      const names = { alt: p.def.alt.name, special: p.def.special.name, gadget: 'Meeseeks Box' };
-      if (key === 'gadget') {
-        const s = this.save.data;
-        if (!p.gadget && !s.stash.some((i) => i.kind === 'gadget')) {
-          const box = makeItem('gadget', 'meeseeks_box', 0); s.stash.push(box); s.loadout.gadget = box.uid; p.setLoadout({ gadget: box });
-        }
-      }
-      this.ui.announce(`New ability: ${names[key]}!`, key === 'gadget' ? 'Found a Meeseeks Box — press the gadget key' : 'Check the ability buttons');
-      this.audio.play('keycard'); this.save.save();
+  /** Abilities and gear are earned by level: the dodge is yours from the start, the rest unlock as you level up. */
+  abilityUnlocked(key) { return (this.save.data.level || 1) >= (ABILITY_UNLOCKS[key] || 1); }
+  playerLevel() { return this.save.data.level || 1; }
+  addXp(amount, at = null) {
+    const s = this.save.data;
+    if (s.level >= MAX_LEVEL) return;
+    amount = Math.max(1, Math.round(amount));
+    s.xp += amount;
+    if (at) this.damageNumber(at, amount, { color: '#7fd8ff', prefix: '+' });
+    let up = false;
+    while (s.level < MAX_LEVEL && s.xp >= xpToNext(s.level)) { s.xp -= xpToNext(s.level); s.level++; up = true; this.onLevelUp(s.level); }
+    if (s.level >= MAX_LEVEL) s.xp = 0;
+    if (up) { this.localPlayer?.setLoadout({}); this.localPlayer && (this.localPlayer.hp = this.localPlayer.stats.maxHp); this.save.saveSoon(); }
+  }
+  onLevelUp(L) {
+    const p = this.localPlayer;
+    const gains = [];
+    for (const [key, need] of Object.entries(ABILITY_UNLOCKS)) if (need === L && key !== 'dodge') gains.push(key === 'gadget' ? 'Meeseeks Box' : p.def[key].name);
+    if (ABILITY_UNLOCKS.gadget === L) {
+      const s = this.save.data;
+      if (!p.gadget && !s.stash.some((i) => i.kind === 'gadget')) { const box = makeItem('gadget', 'meeseeks_box', 0); s.stash.push(box); s.loadout.gadget = box.uid; p.setLoadout({ gadget: box }); }
     }
+    this.ui.announce(`LEVEL ${L}!`, gains.length ? `New ability: ${gains.join(', ')}` : 'Health and damage up — check your gear for new unlocks');
+    this.audio.play('keycard'); this.save.save();
   }
   onEnemyKilled(e, killer) {
-    const kPrev = this.save.data.stats.kills++; this.run.stats.kills++; this.checkAbilityUnlocks(kPrev, kPrev + 1);
+    this.save.data.stats.kills++; this.run.stats.kills++;
+    this.addXp((Math.round(e.def.hp / 7) + 3) * (e.elite ? 2.5 : 1));
     this.world.dropLoot(e.pos, e.def.drops);
     if (Math.random() < 0.025 * (this.localPlayer?.stats.luck || 1) * (e.elite ? 4 : 1)) {
       const loot = rollLoot(makeRng(Math.floor(Math.random() * 1e9)), { luck: this.localPlayer.stats.luck, depth: this.run.depth, items: 1 });
@@ -623,6 +635,8 @@ class Game {
   returnToList(item) { if (!item || item.signature) return; if (this.run.active) { if (!this.save.data.stash.some((x) => x.uid === item.uid)) this.run.backpack.push(item); } }
   invEquip(uid) {
     const p = this.localPlayer;
+    const peek = this.findItem(uid);
+    if (peek && itemReqLevel(peek) > this.playerLevel()) { this.toast(`Needs level ${itemReqLevel(peek)} (you are ${this.playerLevel()})`, '#ff6a6a'); this.audio.play('swap'); return; }
     const item = this.takeFromList(uid);
     if (!item) return;
     const st = this.ui.invState;
