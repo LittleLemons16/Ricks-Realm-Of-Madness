@@ -23,6 +23,7 @@ export function glyphHTML(action, set) {
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+const PORTRAITS = { rick: '🧪', morty: '😰', summer: '📱', birdperson: '🦅', squanchy: '🐱', poopybutthole: '🎩' };
 const ICONS = { turret: '🔫', flask: '🍶', car: '🚗', decoy: '🎭', claws: '🗡️', grapple: '🪝', gust: '🌪️', launch: '🪽', squanch: '🐱', slam: '💥', taunt: '🎩', canespin: '🌀', portal: '🌀', roll: '🤸', roll_long: '😱', wingdash: '🪶', meeseeks_box: '📦', portal_gun: '🟢', time_crystal: '💎', plumbus: '🩷' };
 
 export class UI {
@@ -280,7 +281,7 @@ export class UI {
   show(el, on) { const e = typeof el === 'string' ? this.$(el) : el; e.classList.toggle('hidden', !on); }
   setHudVisible(on) { this.show('hud', on); this.updateTouchVisibility(); }
   set(id, value, prop = 'textContent') { if (this.cache[id + prop] === value) return; this.cache[id + prop] = value; const el = this.$(id); if (el) el[prop] = value; }
-  setStyle(id, prop, value) { const k = id + '.' + prop; if (this.cache[k] === value) return; this.cache[k] = value; const el = this.$(id); if (el) el.style[prop] = value; }
+  setStyle(id, prop, value) { const k = id + '.' + prop; if (this.cache[k] === value) return; this.cache[k] = value; const el = this.$(id); if (el) { if (prop.startsWith('--')) el.style.setProperty(prop, value); else el.style[prop] = value; } }
   weaponChanged() { this.cache.weapons = null; }
   hurtFlash(k) { const v = this.$('hurt-vignette'); v.style.opacity = Math.min(0.85, 0.25 + k * 2.5); clearTimeout(this._hv); this._hv = setTimeout(() => { v.style.opacity = 0; }, 140); }
   update(dt) {
@@ -290,7 +291,13 @@ export class UI {
     if (!p || g.state !== 'play') return;
     const st = p.stats;
     this.set('pf-name', `${p.def.name}${g.coop.connected ? ' — ' + g.save.data.settings.playerName : ''}`);
-    this.setStyle('hp-fill', 'width', `${(p.hp / st.maxHp) * 100}%`);
+    const hpK = Math.max(0, Math.min(1, p.hp / st.maxHp));
+    this.setStyle('hp-fill', 'width', `${hpK * 100}%`);
+    this.setStyle('hp-trail', 'width', `${hpK * 100}%`);
+    this.set('pf-emoji', PORTRAITS[p.charId] || '🧑');
+    this.setStyle('pf-portrait', '--pc', p.def.color);
+    const hpBand = hpK <= 0.3 ? 'low' : hpK <= 0.6 ? 'mid' : '';
+    if (this.cache.hpBand !== hpBand) { this.cache.hpBand = hpBand; const pf = this.$('player-frame'); pf.classList.toggle('low', hpBand === 'low'); pf.classList.toggle('mid', hpBand === 'mid'); }
     this.set('hp-text', `${Math.ceil(p.hp)} / ${st.maxHp}`);
     this.show('shield-bar', st.shieldMax > 0 || p.shield > 0);
     this.setStyle('shield-fill', 'width', `${Math.min(100, (p.shield / Math.max(1, st.shieldMax || 60)) * 100)}%`);
@@ -308,11 +315,30 @@ export class UI {
     // abilities
     const ab = [['dodge', p.def.dodge, p.def.dodgeName, p.cd.dodge, p.cdMax.dodge], ['special', p.def.special.id, p.def.special.name, p.cd.special, p.cdMax.special], ['alt', p.def.alt.id, p.def.alt.name, p.cd.alt, p.cdMax.alt], ['gadget', p.gadget?.id, p.gadget ? GADGETS[p.gadget.id].name : 'No Gadget', p.gadget ? p.cd.gadget : 0, p.cdMax.gadget]];
     for (const [key, icon, name, cd, max] of ab) {
-      this.set(`ab-${key}-icon`, ICONS[icon] || '•');
+      const ic = ICONS[icon] || '•', k = Math.max(0, Math.min(1, cd / Math.max(0.01, max)));
+      const kStr = k.toFixed(3), tStr = cd > 0 ? cd.toFixed(cd < 3 ? 1 : 0) : '';
+      const empty = key === 'gadget' && !p.gadget;
+      this.set(`ab-${key}-icon`, ic);
       this.set(`ab-${key}-name`, name);
-      this.setStyle(`ab-${key}-cd`, 'height', `${Math.max(0, cd / Math.max(0.01, max)) * 100}%`);
-      this.set(`ab-${key}-t`, cd > 0 ? cd.toFixed(cd < 3 ? 1 : 0) : '');
+      this.setStyle(`ab-${key}`, '--cd', kStr);
+      this.set(`ab-${key}-t`, tStr);
+      this.set(`tb-${key}-icon`, ic);
+      this.setStyle(`tb-${key}-cd`, '--cd', kStr);
+      this.set(`tb-${key}-t`, tStr);
+      const state = empty ? 'empty' : cd > 0 ? 'cooling' : 'ready';
+      const prev = this.cache['abState' + key];
+      if (prev !== state) {
+        this.cache['abState' + key] = state;
+        for (const el of [this.$(`ab-${key}`), this.$(`tb-${key}-cd`)?.parentElement]) {
+          if (!el) continue;
+          el.classList.toggle('cooling', state !== 'ready');
+          el.classList.toggle('ready', state === 'ready');
+          if (prev === 'cooling' && state === 'ready') { el.classList.remove('ready-flash'); void el.offsetWidth; el.classList.add('ready-flash'); }
+        }
+      }
     }
+    const cw = p.weapons[p.wIndex];
+    this.set('tb-swap-name', cw ? WEAPONS[cw.id].name.split(' ').slice(-1)[0].toUpperCase() : 'SWAP');
     // weapons
     const wkey = p.weapons.map((w) => w.uid).join() + '|' + p.wIndex + '|' + this.glyphSet;
     if (this.cache.weapons !== wkey) {
@@ -340,7 +366,9 @@ export class UI {
     this.show('boss-bar', !!boss);
     if (boss) {
       this.set('boss-name', boss.def.name); this.set('boss-title', boss.def.title);
-      this.setStyle('boss-fill', 'width', `${(boss.hp / boss.maxHp) * 100}%`);
+      const bk = `${Math.max(0, boss.hp / boss.maxHp) * 100}%`;
+      this.setStyle('boss-fill', 'width', bk);
+      this.setStyle('boss-trail', 'width', bk);
       this.$('boss-bar').classList.toggle('invuln', boss.invulnerable);
       this.set('boss-phase', `Phase ${boss.phase + 1} / ${boss.def.phases.length}`);
       this.set('boss-pips', boss.def.phases.slice(1).map((th) => `<i style="left:${th * 100}%"></i>`).join(''), 'innerHTML');
@@ -373,8 +401,10 @@ export class UI {
   }
   setPrompt(text, action = 'interact', progress = null) {
     const el = this.$('interact-prompt');
-    if (!text) { el.classList.add('hidden'); return; }
+    const use = this.$('tb-use');
+    if (!text) { el.classList.add('hidden'); if (use) use.classList.remove('lit'); return; }
     el.classList.remove('hidden');
+    if (use) use.classList.add('lit');
     const key = text + action + this.glyphSet;
     if (this.cache.prompt !== key) { this.cache.prompt = key; this.$('interact-text').innerHTML = `${glyphHTML(action, this.glyphSet)} ${esc(text)}`; }
     this.setStyle('interact-progress', 'width', progress != null ? `${progress * 100}%` : '0%');

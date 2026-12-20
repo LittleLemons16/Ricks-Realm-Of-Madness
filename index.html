@@ -23,12 +23,15 @@
   <div id="hud" class="hidden">
     <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
 
-    <div id="player-frame" class="panel">
-      <div id="pf-name">Rick</div>
-      <div class="bar hp"><div id="hp-fill"></div><span id="hp-text">100 / 100</span></div>
-      <div id="shield-bar" class="bar thin shield hidden"><div id="shield-fill"></div></div>
-      <div id="rage-bar" class="bar thin rage hidden"><div id="rage-fill"></div><span>RAGE</span></div>
-      <div id="buffs"></div>
+    <div id="player-frame" class="hud-panel">
+      <div id="pf-portrait"><span id="pf-emoji">🧪</span></div>
+      <div class="pf-body">
+        <div id="pf-name">Rick</div>
+        <div class="bar hp"><div id="hp-trail"></div><div id="hp-fill"></div><span id="hp-text">100 / 100</span></div>
+        <div id="shield-bar" class="bar thin shield hidden"><div id="shield-fill"></div></div>
+        <div id="rage-bar" class="bar thin rage hidden"><div id="rage-fill"></div><span>RAGE</span></div>
+        <div id="buffs"></div>
+      </div>
     </div>
     <div id="party-frames"></div>
 
@@ -36,19 +39,19 @@
       <div id="compass"><div id="compass-markers"></div><div class="compass-tick"></div></div>
       <div id="dim-label">Rick's Garage</div>
       <div id="boss-bar" class="hidden">
-        <div class="boss-head"><span id="boss-name">Boss</span> <small id="boss-title"></small></div>
-        <div class="boss-track"><div id="boss-fill"></div><div id="boss-pips"></div></div>
+        <div class="boss-head"><span class="boss-skull">☠</span><span id="boss-name">Boss</span> <small id="boss-title"></small></div>
+        <div class="boss-track"><div id="boss-trail"></div><div id="boss-fill"></div><div id="boss-pips"></div><span class="boss-shield">SHIELDED</span></div>
         <div id="boss-phase">Phase 1</div>
       </div>
     </div>
 
     <div id="top-right">
-      <div id="currencies" class="panel">
+      <div id="currencies" class="hud-panel">
         <span title="Schmeckles">🪙 <b id="cur-schm">0</b></span>
         <span title="Mega Seeds">🌱 <b id="cur-seeds">0</b></span>
         <span title="Parts">⚙ <b id="cur-parts">0</b></span>
       </div>
-      <div id="quest-tracker" class="panel">
+      <div id="quest-tracker" class="hud-panel">
         <div id="qt-title">Quest</div>
         <ul id="qt-lines"></ul>
       </div>
@@ -79,20 +82,20 @@
   <!-- ===================================================== TOUCH OVERLAY -->
   <div id="touch-ui" class="hidden">
     <div id="stick-base"><div id="stick-knob"></div></div>
-    <div class="t-hint">◀ Move here · Drag right side to look ▶</div>
+    <div class="t-hint" id="t-hint">◀ Move · Drag to look ▶</div>
     <div id="t-top">
-      <button class="tbtn small" data-action="inventory">🎒</button>
-      <button class="tbtn small" data-action="pause">❚❚</button>
+      <button class="tbtn small" data-action="inventory" aria-label="Inventory"><span class="ti">🎒</span></button>
+      <button class="tbtn small" data-action="pause" aria-label="Pause"><span class="ti">❚❚</span></button>
     </div>
     <div id="t-actions">
-      <button class="tbtn big attack" data-action="attack">FIRE</button>
-      <button class="tbtn jump" data-action="jump">JUMP</button>
-      <button class="tbtn dodge" data-action="dodge">DASH</button>
-      <button class="tbtn gadget" data-action="gadget">GADGET</button>
-      <button class="tbtn special" data-action="special">SKILL</button>
-      <button class="tbtn alt" data-action="alt">ALT</button>
-      <button class="tbtn interact" data-action="interact">USE</button>
-      <button class="tbtn swap" data-action="swap">SWAP</button>
+      <button class="tbtn big attack" data-action="attack"><span class="ti">🔫</span><span class="tl">FIRE</span></button>
+      <button class="tbtn jump" data-action="jump"><span class="ti">⤒</span><span class="tl">JUMP</span></button>
+      <button class="tbtn dodge" data-action="dodge"><i class="tcd" id="tb-dodge-cd"></i><span class="ti" id="tb-dodge-icon">💨</span><span class="tl">DASH</span><b class="tt" id="tb-dodge-t"></b></button>
+      <button class="tbtn special" data-action="special"><i class="tcd" id="tb-special-cd"></i><span class="ti" id="tb-special-icon">✨</span><span class="tl">SKILL</span><b class="tt" id="tb-special-t"></b></button>
+      <button class="tbtn alt" data-action="alt"><i class="tcd" id="tb-alt-cd"></i><span class="ti" id="tb-alt-icon">⚡</span><span class="tl">ALT</span><b class="tt" id="tb-alt-t"></b></button>
+      <button class="tbtn gadget" data-action="gadget"><i class="tcd" id="tb-gadget-cd"></i><span class="ti" id="tb-gadget-icon">📦</span><span class="tl">GADGET</span><b class="tt" id="tb-gadget-t"></b></button>
+      <button class="tbtn interact" id="tb-use" data-action="interact"><span class="ti">✋</span><span class="tl">USE</span></button>
+      <button class="tbtn swap" data-action="swap"><span class="ti">🔁</span><span class="tl" id="tb-swap-name">SWAP</span></button>
     </div>
   </div>
 
