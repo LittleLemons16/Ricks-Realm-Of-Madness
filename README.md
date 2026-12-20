@@ -1,1 +1,132 @@
-# Ricks-Realm-Of-Madness
+# Rick's Realm of Madness
+
+A 3D cel-shaded, open-world roguelike portal adventure that runs in the browser. It is built with plain HTML, CSS, JavaScript and **Three.js** (r170, loaded as an ES module from a CDN). There is no build step and nothing to install.
+
+> A fan-made parody project inspired by *Rick and Morty*. It is not affiliated with Adult Swim or the show's creators.
+
+## Quick start
+
+The game is made of ES modules, so it must be **served over HTTP**. Opening `index.html` directly with `file://` won't work.
+
+```bash
+# Option A: the included zero-dependency server, which also runs the co-op WebSocket relay (Node 16+)
+npm start                 # same as: node server/relay.js
+# then open http://localhost:8787
+
+# Option B: any static server (co-op limited to same-device tabs)
+python3 -m http.server 8000      # → http://localhost:8000
+npx serve .                      # → http://localhost:3000
+```
+
+The page needs internet access to `cdn.jsdelivr.net` once to fetch Three.js. After that the browser caches it.
+
+**Change the port or bind address:** `PORT=9000 HOST=0.0.0.0 npm start`.
+**LAN play:** run the server on one machine. Other devices then open `http://<that-machine's-ip>:8787`.
+
+## GitHub Pages
+
+1. Push this folder to GitHub. `index.html` must be at the repository root.
+2. In the repository, go to **Settings → Pages → Build and deployment**, and set:
+   - **Source:** Deploy from a branch
+   - **Branch:** the branch holding these files (e.g. `main`)
+   - **Folder:** `/ (root)`
+3. Save. After about a minute the game is live at `https://<user>.github.io/<repo>/`.
+
+All asset paths are relative, so the site works from a project sub-path. The `.nojekyll` file stops Jekyll from processing the folder.
+
+On Pages, co-op works out of the box between tabs or windows of the same browser (**Same device** mode). Cross-device co-op over the internet needs the relay hosted somewhere that supports secure WebSockets: run `node server/relay.js` behind HTTPS on any Node host. Then, in the game's Co-op menu, choose **WebSocket relay** and enter `wss://your-relay-host/ws`.
+
+## How to play
+
+You start in **Rick's Garage** (the hub). Walk up to a station and press interact:
+
+| Station | What it does |
+|---|---|
+| **Portal Console** | Choose a story chapter or an Endless Portal Run. The garage portal then opens; walk into it. |
+| **Cloning Pod** | Select or unlock characters (unlock with Mega Seeds, or by rescuing allies). |
+| **Workbench** | Spend Schmeckles and Parts on permanent upgrades (HP, damage, cooldowns, luck, per-weapon). |
+| **Armory** | Inventory: equip weapons, gadgets and armor, or scrap items for parts. |
+| **Interdimensional Terminal** | Co-op lobby. |
+
+In each **dimension**, clear the enemy camps and free any captives. Then enter the red boss arena (☠ on the compass) and beat the **Dimension Boss**. That charges the Portal Gun:
+
+- **Go Deeper**: the next, harder random dimension (endless mode).
+- **Portal Home**: bank everything you found this run into your Garage stash.
+
+**Operation Phoenix:** if your whole party goes down, you wake up as a fresh clone in the Garage. Schmeckles, Mega Seeds and parts are kept; un-banked run loot is lost.
+
+**Story:** collect the four Citadel Keycards (Cronenberg Wasteland, Gazorpazorp, Gear World, Froopyland). Then infiltrate the Citadel, rescue Birdperson, Squanchy and Mr. Poopybutthole, and stop Evil Morty.
+
+**Selective destruction:** crystals, crates, scrap, trees, boulders and barricades break and drop Schmeckles, health orbs and parts. Buildings, terrain and quest props are indestructible.
+
+### Characters
+
+| | Health | Signature kit |
+|---|---|---|
+| **Rick** | low | Portal dash, laser turrets, Rick's flask |
+| **Morty** | medium | Panic speed buffs, car-morph ram, decoy |
+| **Summer** | medium | Energy claws, grappling hook |
+| **Birdperson** | medium | Wing-glide, gust knockback, twin plasma rifles |
+| **Squanchy** | high | Squanch-juice brute form (10 s), ground slam |
+| **Mr. Poopybutthole** | medium | Extreme luck, cane-whip combos, distraction taunts |
+
+### Controls
+
+Button prompts switch automatically to whichever device you used last. The touch overlay hides itself when a controller connects.
+
+| Action | Keyboard & mouse | Gamepad | Touch |
+|---|---|---|---|
+| Move | WASD | Left stick (deadzone) | Left-side virtual stick |
+| Look / aim | Mouse (click to lock) | Right stick | Drag right side |
+| Attack | Left mouse | RT | FIRE |
+| Gadget | Right mouse / F | LT | GADGET |
+| Dodge / portal dash | Shift | B | DASH |
+| Jump / glide (hold) | Space | A | JUMP |
+| Interact / revive (hold) | E | X | USE |
+| Special | Q | Y | SKILL |
+| Alt ability | R | RB | ALT |
+| Swap weapon | 1–4 / wheel | D-pad / LB | SWAP |
+| Inventory | Tab | View | 🎒 |
+| Pause | Esc / P | Start | ❚❚ |
+
+Menus can be navigated with the arrow keys, WASD, the D-pad or the left stick. Confirm with Enter, Space or A; go back with Esc or B.
+
+## Co-op
+
+Open the **Co-op** menu, pick a transport and a room name, then press **Connect**. Everyone who joins the same room plays together:
+
+- **Same device**: a BroadcastChannel between tabs or windows of one browser. No server needed.
+- **WebSocket relay**: `server/relay.js` routes messages per room. If both browsers support it, the connection upgrades to a **WebRTC data channel** (peer-to-peer, using a public STUN server).
+
+How a session works:
+
+- The first player in a room becomes the **host**. The host runs enemy AI, bosses and hazards; everyone else mirrors them, and their hits are forwarded to the host.
+- Loot is shared: every player gets their own drops from chests, broken props, kills and bosses.
+- Downed teammates bleed out over 25 s. Hold interact next to one to revive them.
+- Empty slots are filled with **AI bot teammates**. Set how many in Settings or the Co-op menu.
+
+## Project structure
+
+```
+index.html               HUD, menus, touch overlay, import map (three → jsDelivr CDN)
+style.css                responsive cel-style HUD/menus, glyph chips, touch layout
+js/main.js               renderer, toon lighting, camera, game loop, state machine,
+                         interactions, loot/run flow, Operation Phoenix, localStorage saves
+js/input.js              keyboard/mouse + touch (virtual stick, buttons) + gamepad (standard mapping)
+js/models.js             procedural smooth high-segment characters, weapons, armor, bosses, props;
+                         toon gradient material + inverted-hull ink outlines
+js/world.js              terrain, Rick's Garage hub, Citadel, dimension generation, swirling
+                         portal shader, FX particles, selective destruction, pickups
+js/combat.js             characters, weapons, gadgets, armor, loot tables, player controller,
+                         projectiles/beams, allies (Meeseeks, turrets, decoys), AI bot brain
+js/enemies.js            enemy types + AI, telegraphed hazards, multi-phase bosses
+                         (incl. the Cromulon "Show me what you got!" rhythm phase)
+js/story_multiplayer.js  procedural Web Audio SFX + music, story quests, run manager,
+                         co-op networking (BroadcastChannel / WebSocket / WebRTC)
+js/ui.js                 HUD, menus, controller focus navigation, dynamic button glyphs
+server/relay.js          zero-dependency static server + RFC 6455 WebSocket relay
+```
+
+Progress saves automatically to `localStorage` under the key `rrom_save_v1`. To erase it, use Settings → Erase save.
+
+**Debugging:** the running game is exposed as `window.game` in the browser console. **Syntax check:** `npm run check`.

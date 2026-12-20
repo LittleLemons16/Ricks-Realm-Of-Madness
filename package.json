@@ -1,0 +1,12 @@
+{
+  "name": "ricks-realm-of-madness",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D cel-shaded open-world roguelike portal adventure (Three.js, no build step).",
+  "scripts": {
+    "start": "node server/relay.js",
+    "check": "node --check js/main.js && node --check js/input.js && node --check js/models.js && node --check js/world.js && node --check js/combat.js && node --check js/enemies.js && node --check js/story_multiplayer.js && node --check js/ui.js && node --check server/relay.js"
+  },
+  "engines": { "node": ">=16" },
+  "license": "MIT"
+}

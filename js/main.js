@@ -1,0 +1,884 @@
+// =============================================================================
+// main.js — Core Three.js scene setup, cel-shaded toon renderer, lighting,
+// game loop, state machine, camera, interactions, loot flow and the
+// localStorage save manager. Glues every module together.
+// =============================================================================
+import * as THREE from 'three';
+import { InputManager } from './input.js';
+import { World, FX, DIMENSIONS, makePortal, SHARED_TIME } from './world.js';
+import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, ARMORS, LOOT_WEAPONS, makeItem, rollLoot, itemName, scrapValue, RARITIES, vArr } from './combat.js';
+import { EnemyManager } from './enemies.js';
+import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY } from './story_multiplayer.js';
+import { UI } from './ui.js';
+import { buildCharacter, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
+
+/* ----------------------------------------------------------------------------
+ * localStorage save manager
+ * ------------------------------------------------------------------------- */
+const SAVE_KEY = 'rrom_save_v1';
+export class SaveManager {
+  constructor() { this.data = this.load(); this._t = null; }
+  defaults() {
+    const pistol = makeItem('weapon', 'plasma_pistol', 0);
+    const box = makeItem('gadget', 'meeseeks_box', 0);
+    const defaultWs = location.protocol === 'https:' ? `wss://${location.host}/ws` : `ws://${location.hostname || 'localhost'}:8787/ws`;
+    return {
+      version: 1, schmeckles: 0, megaSeeds: 0, parts: 0,
+      unlocked: { rick: true, morty: true }, selectedChar: 'rick',
+      upgrades: { hp: 0, damage: 0, cooldown: 0, luck: 0, weapons: {} },
+      stash: [pistol, box], loadout: { weapons: [pistol.uid], gadget: box.uid, armor: null },
+      story: { chapter: 0, keycards: [], rescued: [], complete: false },
+      stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
+      settings: { master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 2, quality: 'high', shadows: true, showFps: false, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
+    };
+  }
+  load() {
+    const d = this.defaults();
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return d;
+      const s = JSON.parse(raw);
+      const merge = (base, over) => { for (const k in over) { if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object') merge(base[k], over[k]); else if (over[k] !== undefined) base[k] = over[k]; } return base; };
+      return merge(d, s);
+    } catch (e) { return d; }
+  }
+  save() { clearTimeout(this._t); this._t = null; try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch (e) { /* storage full or disabled */ } }
+  saveSoon() { if (!this._t) this._t = setTimeout(() => this.save(), 1500); }
+  reset() { this.data = this.defaults(); this.save(); }
+}
+
+/* ----------------------------------------------------------------------------
+ * Game
+ * ------------------------------------------------------------------------- */
+class Game {
+  constructor() {
+    this.canvas = document.getElementById('game');
+    this.save = new SaveManager();
+    const S = this.save.data.settings;
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.shadowMap.enabled = S.shadows;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.applyQuality();
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1400);
+    this.scene.add(this.camera);
+    // lighting (cel-shaded via MeshToonMaterial gradient ramps)
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.5);
+    this.ambient = new THREE.AmbientLight(0xffffff, 0.35);
+    this.sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 });
+    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.hemi, this.ambient, this.sun, this.sun.target);
+
+    this.input = new InputManager(this.canvas, document.getElementById('touch-ui'));
+    this.input.sensitivity = S.sens; this.input.invertY = S.invertY;
+    this.audio = new AudioFX(); this.audio.setVolumes({ master: S.master, music: S.music });
+    this.music = new Music(this.audio);
+    this.fx = new FX(this.scene);
+    this.world = new World(this);
+    this.combat = new CombatSystem(this);
+    this.enemies = new EnemyManager(this);
+    this.run = new RunManager(this);
+    this.quests = new QuestManager(this);
+    this.coop = new CoopSession(this);
+    this.ui = new UI(this);
+
+    this.party = []; this.localPlayer = null; this.brains = new Map(); this.remote = new Map();
+    this.state = 'boot'; this.time = 0; this.fps = 60; this.last = performance.now();
+    this.camYaw = Math.PI; this.camPitch = 0.32; this.shakeAmt = 0; this.pendingMission = null; this.bossHandled = false;
+    this.blockBackUntil = 0; this.aimOnTarget = false;
+    this._tmp = new THREE.Vector3(); this._dir = new THREE.Vector3();
+    this.buildPreviewScene();
+
+    this.input.onDevice(() => this.ui.refreshGlyphs());
+    this.input.onLockLost = () => { if (this.state === 'play' && !this.ui.stack.length) { this.ui.openScreen('pause'); this.blockBackUntil = performance.now() + 350; } };
+    window.addEventListener('resize', () => this.resize());
+    const unlockAudio = () => { this.audio.init(); this.music.start(); };
+    window.addEventListener('pointerdown', unlockAudio); window.addEventListener('keydown', unlockAudio); window.addEventListener('gamepadconnected', unlockAudio);
+    window.addEventListener('beforeunload', () => { this.save.save(); this.coop.disconnect(); });
+    this.resize();
+    this.toTitle();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+  applyQuality() {
+    const q = this.save.data.settings.quality;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'low' ? 1 : 2));
+  }
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    if (this.previewCam) { this.previewCam.aspect = w / h; this.previewCam.updateProjectionMatrix(); }
+  }
+  get isAuthority() { return this.coop.isHost; }
+  difficulty() { return this.run.difficulty(Math.max(1, this.party.filter((p) => !p.isBot).length + this.party.filter((p) => p.isBot).length * 0.5)); }
+  sceneKey() { return this.world.kind === 'dimension' ? 'd' + this.run.seed : 'hub'; }
+
+  /* ---------------- atmosphere ---------------- */
+  setAtmosphere({ sky, fog, fogNear = 45, fogFar = 200, sun, hemi, sunIntensity = 2.2 }) {
+    this.scene.fog = new THREE.Fog(fog, fogNear, fogFar);
+    this.scene.background = new THREE.Color(sky[1]);
+    this.hemi.color.set(hemi[0]); this.hemi.groundColor.set(hemi[1]);
+    this.sun.color.set(sun); this.sun.intensity = sunIntensity;
+  }
+
+  /* ---------------- title / character preview scene ---------------- */
+  buildPreviewScene() {
+    const s = new THREE.Scene();
+    s.background = new THREE.Color(0x07121a);
+    s.add(new THREE.HemisphereLight(0xcfffe0, 0x203040, 1.6));
+    const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 6, 5); s.add(key);
+    const rim = new THREE.DirectionalLight(0x6cff4c, 2.0); rim.position.set(-4, 3, -4); s.add(rim);
+    const portal = makePortal(3.4); portal.position.set(0, -0.6, -4.5); s.add(portal);
+    this.previewPortal = portal;
+    const ped = new THREE.Mesh(G.cyl(1.3, 1.5, 0.4, 48), toonMaterial({ color: 0x3a4450 })); ped.position.y = -0.2; s.add(ped);
+    const ring = new THREE.Mesh(G.torus(1.4, 0.05, 10, 64), new THREE.MeshBasicMaterial({ color: 0x6cff4c })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.02; s.add(ring);
+    this.previewScene = s;
+    this.previewCam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
+    this.previewCam.position.set(-1.6, 1.7, 6.2); this.previewCam.lookAt(-1.4, 1.1, 0);
+    this.previewCharacter(this.save.data.selectedChar);
+  }
+  previewCharacter(id) {
+    if (this.previewId === id && this.previewRig) return;
+    if (this.previewRig) this.previewScene.remove(this.previewRig.root);
+    this.previewId = id;
+    this.previewRig = buildCharacter(id);
+    const h = this.previewRig.dims.height;
+    this.previewRig.root.scale.setScalar(Math.min(1.25, 2.1 / h));
+    this.previewRig.root.position.set(0, 0, 0);
+    this.previewScene.add(this.previewRig.root);
+  }
+  animatePreview(dt) {
+    if (!this.previewRig) return;
+    const r = this.previewRig, b = r.bones, t = this.time;
+    r.root.rotation.y = Math.sin(t * 0.6) * 0.6 + 0.3;
+    b.armL.rotation.z = 0.15 + Math.sin(t * 2) * 0.05; b.armR.rotation.z = -0.15 - Math.sin(t * 2) * 0.05;
+    b.armR.rotation.x = Math.sin(t * 1.3) * 0.2; b.head.rotation.y = Math.sin(t * 0.9) * 0.3;
+    b.torso.position.y = Math.sin(t * 2.2) * 0.015;
+    SHARED_TIME.value += dt; // keeps the swirling portal shader animated
+  }
+
+  /* ---------------- state transitions ---------------- */
+  toTitle() {
+    this.state = 'title';
+    this.ui.closeAll(); this.ui.setHudVisible(false);
+    this.ui.openScreen('title');
+    this.input.setGameplayLock(false);
+    this.music.setTrack({ root: 45, mode: 'dorian', bpm: 92 }, 0);
+  }
+  enterHub() {
+    this.ui.closeAll();
+    this.loadHub({});
+    this.state = 'play';
+    this.ui.setHudVisible(true);
+    this.onMenuStateChanged();
+    this.ui.announce("Rick's Garage", 'Walk to a station and interact');
+  }
+  loadHub({ phoenix = false } = {}) {
+    this.combat.clear(); this.enemies.clear(); this.fx.clear(); this.ui.clearWorldText();
+    this.audio.stopAllLoops();
+    this.world.loadHub();
+    this.pendingMission = null;
+    this.ensureParty();
+    const spawn = phoenix ? this.world.podPos : this.world.spawn;
+    this.placeParty(spawn, true);
+    this.camYaw = Math.PI; this.camPitch = 0.3;
+    this.music.setTrack(this.world.dim.music, 0);
+    if (phoenix) { this.fx.smoke(spawn.clone(), 20, 0xb8ffd8, 1.2); this.fx.burst(spawn.clone().add(new THREE.Vector3(0, 1, 0)), 0x6cff4c, 40, 8); }
+  }
+  ensureParty() {
+    const sel = this.save.data.selectedChar;
+    if (!this.localPlayer || this.localPlayer.charId !== sel) {
+      if (this.localPlayer) { this.localPlayer.dispose(); this.party = this.party.filter((p) => p !== this.localPlayer); }
+      this.localPlayer = new Player(this, { kind: 'local', charId: sel, name: this.save.data.settings.playerName, loadout: this.stashLoadout() });
+      this.party.unshift(this.localPlayer);
+    }
+    this.refreshBots();
+  }
+  stashLoadout() {
+    const s = this.save.data;
+    const byId = (uid) => s.stash.find((i) => i.uid === uid) || null;
+    const weapons = (s.loadout.weapons || []).map(byId).filter(Boolean);
+    return { weapons, gadget: byId(s.loadout.gadget), armor: byId(s.loadout.armor) };
+  }
+  refreshBots() {
+    for (const p of this.party.filter((m) => m.isBot)) { p.dispose(); this.brains.delete(p); }
+    this.party = this.party.filter((m) => !m.isBot);
+    if (this.coop.active && !this.coop.isHost) return;
+    const humans = 1 + this.remote.size;
+    const n = clamp(this.save.data.settings.bots, 0, 4 - humans);
+    const pool = CHARACTER_ORDER.filter((c) => c !== this.localPlayer.charId);
+    const rng = makeRng(Date.now() & 0xffff);
+    for (let i = 0; i < n; i++) {
+      const charId = pool[i % pool.length];
+      const depth = this.run.depth || 1;
+      const wpool = ['plasma_pistol', 'freeze_ray', 'snake_holster', 'laser_whip', 'shrink_ray', 'particle_beam'];
+      const weapons = [makeItem('weapon', rng.pick(wpool), Math.min(3, Math.floor(depth / 3)))];
+      const bot = new Player(this, { kind: 'bot', charId, name: CHARACTERS[charId].name + ' (AI)', loadout: { weapons, gadget: makeItem('gadget', rng.pick(Object.keys(GADGETS)), 0), armor: rng() < 0.5 ? makeItem('armor', rng.pick(Object.keys(ARMORS)), 0) : null } });
+      bot.pos.copy(this.localPlayer.pos).add(new THREE.Vector3((i - 1) * 2, 0, -2));
+      bot.pos.y = this.world.heightAt(bot.pos.x, bot.pos.z);
+      this.party.push(bot);
+      this.brains.set(bot, new BotBrain(this, bot));
+    }
+  }
+  removeOwnBots() { for (const p of this.party.filter((m) => m.isBot)) { p.dispose(); this.brains.delete(p); } this.party = this.party.filter((m) => !m.isBot); }
+  placeParty(spawn, fullHeal = false) {
+    let i = 0;
+    for (const p of this.party) {
+      if (p.kind === 'remote') continue;
+      const a = (i++ / 4) * TAU;
+      p.pos.set(spawn.x + Math.sin(a) * (i > 1 ? 2 : 0), 0, spawn.z + Math.cos(a) * (i > 1 ? 2 : 0));
+      p.pos.y = this.world.heightAt(p.pos.x, p.pos.z);
+      p.vel.set(0, 0, 0);
+      if (p.dead || p.downed) { p.dead = false; p.downed = false; p.hp = p.stats.maxHp * 0.5; }
+      if (fullHeal) p.hp = p.stats.maxHp;
+      p.yaw = Math.PI; p.syncRoot();
+      p.stopBeam(); p.carT = 0; p.squanchT = 0; p.clawsT = 0; p.grapple = null;
+    }
+  }
+
+  /* ---------------- runs ---------------- */
+  startRun(mode, chapter = 0) {
+    if (this.coop.active && !this.coop.isHost) { this.toast('Only the host can open the portal — wait for them!', '#ffb030'); return; }
+    const spec = this.run.start(mode, chapter);
+    this.save.data.stats.runs++; this.save.save();
+    this.enterDimension(spec);
+  }
+  enterDimension(spec, opts = {}) {
+    if (opts.fromNet) {
+      if (this.world.kind === 'dimension' && this.run.seed === spec.seed) return;
+      const wasActive = this.run.active;
+      this.run.applySpec(spec);
+      if (!wasActive) this.run.backpack = [];
+    }
+    this.state = 'transition';
+    this.ui.closeAll();
+    this.ui.showLoading(`Portal to ${DIMENSIONS[spec.dimId].name}…`);
+    this.audio.play('portal');
+    this.input.setGameplayLock(false);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      try {
+        this.combat.clear(); this.enemies.clear(); this.fx.clear(); this.ui.clearWorldText(); this.audio.stopAllLoops();
+        this.world.loadDimension(spec.dimId, spec.seed, { depth: spec.depth, cells: spec.cells });
+        this.ensureParty();
+        this.placeParty(this.world.spawn);
+        this.bossHandled = false; this.run.bossDefeated = false; this.run.keycardCollected = false;
+        if (opts.objectives) this.applyObjectiveState(opts.objectives);
+        this.music.setTrack(DIMENSIONS[spec.dimId].music, 1);
+        this.camYaw = Math.PI; this.camPitch = 0.3;
+        if (this.coop.active && this.coop.isHost && !opts.fromNet) this.coop.send('load', { spec });
+      } finally {
+        this.ui.hideLoading();
+        this.state = 'play';
+        this.ui.setHudVisible(true);
+        this.onMenuStateChanged();
+      }
+      const d = DIMENSIONS[spec.dimId];
+      if (spec.mode === 'story') { const ch = STORY[spec.chapter]; this.ui.announce(ch.title, d.name); this.toast(ch.intro, '#9ee6ff'); }
+      else this.ui.announce(d.name, `Endless Run · Depth ${spec.depth}`);
+    }));
+  }
+  goDeeper() {
+    if (this.run.mode === 'story') { this.returnToHub({ banked: true }); return; }
+    if (this.coop.active && !this.coop.isHost) { this.toast('The host controls the portal.', '#ffb030'); return; }
+    this.save.data.stats.bestDepth = Math.max(this.save.data.stats.bestDepth, this.run.depth);
+    const spec = this.run.advance();
+    this.enterDimension(spec);
+  }
+  returnToHub({ banked = false, phoenix = false, fromNet = false } = {}) {
+    if (this.run.active) {
+      this.save.data.stats.bestDepth = Math.max(this.save.data.stats.bestDepth, this.run.depth);
+      if (banked) this.bankRunLoot(); else this.loseRunLoot();
+    }
+    this.run.active = false;
+    if (this.coop.active && this.coop.isHost && !fromNet) this.coop.send('hub', { banked });
+    this.state = 'transition';
+    this.ui.closeAll();
+    this.ui.showLoading(phoenix ? 'Operation Phoenix: cloning…' : 'Portaling home…');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      try { this.loadHub({ phoenix }); }
+      finally {
+        this.ui.hideLoading(); this.state = 'play'; this.ui.setHudVisible(true); this.onMenuStateChanged();
+        this.save.save();
+        if (banked) this.ui.announce('Loot banked!', 'Run items moved to your Garage stash');
+        if (phoenix && this._phoenix) { this.audio.play('phoenix'); this.ui.openScreen('phoenix', this._phoenix); }
+      }
+    }));
+  }
+  bankRunLoot() {
+    const s = this.save.data, p = this.localPlayer;
+    const inStash = (uid) => s.stash.some((i) => i.uid === uid);
+    for (const it of this.run.backpack) if (!inStash(it.uid)) s.stash.push(it);
+    for (const it of [...p.weapons, p.gadget, p.armor]) if (it && !it.signature && !inStash(it.uid)) s.stash.push(it);
+    s.loadout = { weapons: p.weapons.filter((w) => !w.signature).map((w) => w.uid), gadget: p.gadget?.uid || null, armor: p.armor?.uid || null };
+    this.run.backpack = [];
+  }
+  loseRunLoot() {
+    const p = this.localPlayer;
+    this._lostCount = this.run.backpack.length + [...p.weapons, p.gadget, p.armor].filter((it) => it && !it.signature && !this.save.data.stash.some((s) => s.uid === it.uid)).length;
+    this.run.backpack = [];
+    p.weapons = []; p.wIndex = 0;
+    p.setLoadout(this.stashLoadout());
+  }
+
+  /* ---------------- objectives ---------------- */
+  onCampCleared(camp) { this.applyObjective({ k: 'camp', id: camp.id }); if (this.coop.active) this.coop.send('obj', { k: 'camp', id: camp.id }); }
+  applyObjective(d) {
+    const w = this.world;
+    if (w.kind !== 'dimension') return;
+    if (d.k === 'camp') {
+      const camp = w.camps[d.id]; if (!camp || camp._rewarded) return;
+      camp.state = 'cleared'; camp._rewarded = true;
+      const pos = camp.pos.clone().add(new THREE.Vector3(-3, 0, 2)); pos.y = w.heightAt(pos.x, pos.z);
+      w.addChest(pos, 0, 1);
+      this.ui.announce('Camp cleared!', camp.cell ? 'Free the captive!' : 'A reward chest appeared');
+      this.audio.play('victory');
+      if (camp.cell) { const it = w.interactables.find((i) => i.cell === camp.cell); if (it) it.enabled = true; }
+      if (this.campsDone()) this.ui.announce('The Dimension Boss awaits!', w.cells.length && !w.cells.every((c) => c.freed) ? 'Free every captive first' : 'Head to the red arena ☠');
+    } else if (d.k === 'cell') {
+      const cell = w.cells[d.id]; if (cell && !cell.freed) this.freeCell(cell, true);
+    }
+  }
+  campsDone() { return this.world.camps.every((c) => c.state === 'cleared'); }
+  objectiveState() { return { camps: this.world.camps.map((c) => c.state === 'cleared' ? 1 : 0), cells: this.world.cells.map((c) => c.freed ? 1 : 0) }; }
+  applyObjectiveState(s) {
+    s.camps?.forEach((v, i) => { if (v) this.applyObjective({ k: 'camp', id: i }); });
+    s.cells?.forEach((v, i) => { if (v) this.applyObjective({ k: 'cell', id: i }); });
+  }
+  freeCell(cell, remote = false) {
+    if (cell.freed) return;
+    cell.freed = true;
+    const it = this.world.interactables.find((i) => i.cell === cell); if (it) it.enabled = false;
+    this.fx.burst(cell.prop.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x6cff4c, 40, 8);
+    this.combat.flashPortal(cell.rig.root.position.clone(), 0);
+    this.world.root.remove(cell.rig.root);
+    this.audio.play('keycard');
+    this.quests.onAllyRescued(cell.allyId);
+    this.ui.announce(`${CHARACTERS[cell.allyId].name} rescued!`, 'Now playable from the Cloning Pod');
+    if (!remote && this.coop.active) this.coop.send('obj', { k: 'cell', id: cell.id });
+  }
+  checkBossTrigger() {
+    const w = this.world, a = w.bossArena;
+    if (!this.isAuthority || !a || a.triggered || this.run.bossDefeated) return;
+    if (!this.campsDone() || (w.cells.length && !w.cells.every((c) => c.freed))) return;
+    if (!this.party.some((p) => p.canAct && Math.hypot(p.pos.x - a.pos.x, p.pos.z - a.pos.z) < a.radius + 2)) return;
+    a.triggered = true;
+    this.enemies.spawnBoss(this.run.bossType, a.pos.clone(), { arenaR: a.radius - 2 });
+  }
+  onBossSpawned(boss, puppet = false) {
+    this.world.bossArena && (this.world.bossArena.triggered = true);
+    this.ui.announce(boss.def.name, boss.def.title);
+    this.music.setIntensity(2);
+    this.toast(`Dimension Boss: ${boss.def.name}`, '#ff5a7a');
+  }
+  onBossDefeated(boss, remote = false) {
+    if (this.bossHandled) return;
+    this.bossHandled = true;
+    this.run.bossDefeated = true;
+    this.music.setIntensity(1);
+    const w = this.world, a = w.bossArena;
+    const at = boss?.parts?.[0]?.pos?.clone() || a.pos.clone();
+    at.y = w.heightAt(at.x, at.z);
+    this.ui.announce('DIMENSION BOSS DEFEATED!', this.run.mode === 'story' ? 'Grab the keycard' : 'Portal Gun charged — go deeper or bank your loot');
+    this.audio.play('victory');
+    this.shake(0.8, at);
+    // shared loot: every peer rolls its own boss drop
+    const rng = makeRng((this.run.seed ^ 0xb055) >>> 0);
+    const loot = rollLoot(rng, { luck: this.localPlayer.stats.luck, depth: this.run.depth, boss: true });
+    this.grantLoot(loot, at);
+    if (this.run.mode === 'story') {
+      const ch = STORY[this.run.chapter];
+      if (ch.keycard) w.spawnPickup('keycard', at.clone().add(new THREE.Vector3(0, 1, 0)), 1);
+      else { this.quests.onBossDefeated(this.run); setTimeout(() => this.state === 'play' && this.ui.openScreen('victory'), 3500); }
+    }
+    w.openExitPortal(a.pos.clone().add(new THREE.Vector3(0, 0, -6)));
+    const exit = w.interactables.find((i) => i.id === 'exitportal');
+    if (exit && this.run.mode === 'story') exit.label = 'Enter Portal — Return to Garage';
+    if (this.coop.active && this.coop.isHost && !remote) this.coop.send('bossdown', {});
+  }
+
+  /* ---------------- loot / pickups ---------------- */
+  addItem(item) {
+    if (this.run.active) this.run.backpack.push(item); else this.save.data.stash.push(item);
+    const r = RARITIES[item.rarity];
+    this.toast(`Loot: ${itemName(item)}`, r.color);
+  }
+  grantLoot(loot, pos) {
+    for (const it of loot.items) this.addItem(it);
+    if (loot.schmeckles) { const coins = Math.min(8, Math.ceil(loot.schmeckles / 10)); for (let i = 0; i < coins; i++) this.world.spawnPickup('schmeckles', pos, Math.ceil(loot.schmeckles / coins)); }
+    for (let i = 0; i < loot.parts; i++) this.world.spawnPickup('parts', pos, 1);
+    if (loot.health) this.world.spawnPickup('health', pos, 25);
+    if (loot.megaseed) this.world.spawnPickup('megaseed', pos, loot.megaseed);
+  }
+  openChest(chest, remote = false) {
+    if (chest.opened) return;
+    this.world.openChestVisual(chest);
+    this.audio.play('chest', { pos: chest.pos });
+    const rng = makeRng(Math.floor(Math.random() * 1e9));
+    const loot = rollLoot(rng, { luck: this.localPlayer.stats.luck, depth: this.run.depth || 1, bonus: chest.bonus });
+    this.grantLoot(loot, chest.pos.clone().add(new THREE.Vector3(0, 1, 0)));
+    this.run.stats.chests++;
+    if (!remote && this.coop.active) this.coop.send('chest', { id: chest.id, seed: this.run.seed });
+  }
+  onPickup(kind, amount, pos) {
+    const s = this.save.data, p = this.localPlayer;
+    if (kind === 'schmeckles') { s.schmeckles += amount; this.run.stats.schmeckles += amount; this.audio.play('coin'); this.damageNumber(p.center(), amount, { color: '#ffd040', prefix: '+🪙' }); }
+    else if (kind === 'parts') { s.parts += amount; this.run.stats.parts += amount; this.audio.play('pickup'); this.damageNumber(p.center(), amount, { color: '#c8d0d8', prefix: '+⚙' }); }
+    else if (kind === 'health') { p.heal(amount); this.audio.play('heal'); }
+    else if (kind === 'megaseed') { s.megaSeeds += amount; this.run.stats.megaSeeds += amount; this.audio.play('keycard'); this.ui.announce('Mega Seed!', 'Spend Mega Seeds at the Cloning Pod to unlock characters'); }
+    else if (kind === 'keycard') {
+      this.run.keycardCollected = true;
+      this.quests.onBossDefeated(this.run);
+      this.audio.play('keycard');
+      const ch = STORY[this.run.chapter];
+      this.ui.announce(`${ch.keycard} acquired!`, `${s.story.keycards.length}/4 Citadel Keycards — portal home to continue`);
+    }
+    this.save.saveSoon();
+  }
+  onPropBroken(prop, byLocal) {
+    this.run.stats.props++;
+    if (byLocal && this.coop.active) this.coop.send('prop', { id: prop.id, seed: this.run.seed });
+  }
+  onEnemyKilled(e, killer) {
+    this.save.data.stats.kills++; this.run.stats.kills++;
+    this.world.dropLoot(e.pos, e.def.drops);
+    if (Math.random() < 0.025 * (this.localPlayer?.stats.luck || 1) * (e.elite ? 4 : 1)) {
+      const loot = rollLoot(makeRng(Math.floor(Math.random() * 1e9)), { luck: this.localPlayer.stats.luck, depth: this.run.depth, items: 1 });
+      for (const it of loot.items) this.addItem(it);
+    }
+    if (this.coop.active && this.coop.isHost) this.coop.send('ekill', { id: e.id, p: vArr(e.pos), t: e.type });
+  }
+
+  /* ---------------- death / revive / Operation Phoenix ---------------- */
+  onPlayerDowned(p) {
+    const others = this.party.filter((m) => m !== p && m.canAct);
+    p.setDowned(others.length ? 25 : 0.6);
+    if (p === this.localPlayer) this.ui.announce(others.length ? 'DOWNED!' : 'YOU DIED', others.length ? 'Hold on — a teammate can revive you' : 'Operation Phoenix initiating…');
+    else this.toast(`${p.kind === 'remote' ? p.name : p.def.name} is down! Revive them!`, '#ff6a6a');
+  }
+  onPlayerBledOut(p) { p.downed = false; p.dead = true; p.root.visible = false; }
+  checkWipe() {
+    if (this.world.kind !== 'dimension' || this.state !== 'play') return;
+    const members = this.party;
+    if (!members.length || members.some((m) => m.canAct)) return;
+    if (members.some((m) => m.downed && m.downT > 0 && members.some((o) => o !== m && o.canAct))) return;
+    if (this.coop.active && !this.coop.isHost) return; // host decides
+    this.operationPhoenix();
+  }
+  operationPhoenix() {
+    const s = this.save.data;
+    s.stats.deaths++;
+    const p = this.localPlayer;
+    const lost = this.run.backpack.length + [...p.weapons, p.gadget, p.armor].filter((it) => it && !it.signature && !s.stash.some((x) => x.uid === it.uid)).length;
+    this._phoenix = { depth: this.run.depth, kills: this.run.stats.kills, schmeckles: this.run.stats.schmeckles, megaSeeds: this.run.stats.megaSeeds, lost };
+    this.returnToHub({ banked: false, phoenix: true });
+  }
+
+  /* ---------------- co-op glue ---------------- */
+  ownedPartyStates() { return this.party.filter((p) => p.kind !== 'remote').map((p) => p.getNetState()); }
+  applyRemoteParty(peer, d) {
+    const same = d.s === this.sceneKey();
+    const seen = new Set();
+    for (const st of d.l) {
+      const key = peer + ':' + st.id;
+      seen.add(key);
+      let p = this.remote.get(key);
+      if (!same) { if (p) this.removeRemote(key); continue; }
+      if (!p || p.charId !== st.c) {
+        if (p) this.removeRemote(key);
+        p = new Player(this, { kind: 'remote', charId: st.c, name: st.n, netId: st.id, owner: peer });
+        p.isBot = !!st.b;
+        this.remote.set(key, p); this.party.push(p);
+        this.onCoopChanged();
+      }
+      p.applyNetState(st);
+    }
+    for (const [key] of this.remote) if (key.startsWith(peer + ':') && !seen.has(key)) this.removeRemote(key);
+  }
+  removeRemote(key) { const p = this.remote.get(key); if (!p) return; p.dispose(); this.remote.delete(key); this.party = this.party.filter((m) => m !== p); }
+  removeRemoteParty(peer = null) { for (const key of [...this.remote.keys()]) if (!peer || key.startsWith(peer + ':')) this.removeRemote(key); }
+  onCoopChanged() {
+    if (this.ui.isOpen('coop')) this.ui.render('coop');
+    if (this.localPlayer && this.state === 'play') {
+      const wantBots = !(this.coop.active && !this.coop.isHost);
+      const botCount = this.party.filter((p) => p.isBot && p.kind !== 'remote').length;
+      const humans = 1 + new Set([...this.remote.values()].filter((p) => !p.isBot).map((p) => p.owner)).size;
+      const target = wantBots ? clamp(this.save.data.settings.bots, 0, 4 - humans) : 0;
+      if (botCount !== target) this.refreshBots();
+    }
+  }
+  remoteFx(d) {
+    if (d.sk && d.sk !== this.sceneKey()) return;
+    if (d.k === 'melee') this.combat.arcVisual(new THREE.Vector3(...d.p), d.y, d.r, d.a, d.c, d.h);
+    else if (d.k === 'beam') { const b = this.combat.createBeam(d.c); this.combat.updateBeam(b, new THREE.Vector3(...d.a), new THREE.Vector3(...d.b)); setTimeout(() => this.combat.removeBeam(b), 110); }
+    else if (d.k === 'gadget') {
+      const pos = new THREE.Vector3(...d.p);
+      this.fx.burst(pos.clone().add(new THREE.Vector3(0, 1, 0)), 0x6cff4c, 16, 5);
+      if (d.id === 'time_crystal' && this.isAuthority) { const owner = [...this.remote.values()].find((p) => p.pos.distanceTo(pos) < 3); if (owner) this.combat.addTimeZone(owner, 14, 6); }
+      if (d.id === 'meeseeks_box') this.audio.play('meeseeks', { pos });
+    } else if (d.k === 'ability') this.fx.burst(new THREE.Vector3(...d.p).add(new THREE.Vector3(0, 1, 0)), 0xffffff, 12, 5);
+  }
+
+  /* ---------------- feedback helpers ---------------- */
+  say(text, anchor, color) { this.ui.say(text, anchor, color); }
+  damageNumber(pos, amount, opts = {}) { if (amount > 0) this.ui.number(pos, amount, opts); if (opts.crit) this.audio.play('crit'); }
+  announce(t, s) { this.ui.announce(t, s); }
+  toast(t, c) { this.ui.toast(t, c); }
+  shake(a, pos = null) {
+    let k = a;
+    if (pos && this.localPlayer) k *= 1 / (1 + Math.pow(this.localPlayer.pos.distanceTo(pos) / 18, 2));
+    this.shakeAmt = Math.min(1.5, Math.max(this.shakeAmt, k));
+  }
+
+  /* ---------------- inventory / upgrades / characters ---------------- */
+  inventoryView() {
+    const p = this.localPlayer, s = this.save.data;
+    const equipped = new Set([...p.weapons.map((w) => w.uid), p.gadget?.uid, p.armor?.uid]);
+    const items = this.run.active ? this.run.backpack : s.stash.filter((i) => !equipped.has(i.uid));
+    return { inRun: this.run.active, weapons: p.weapons, gadget: p.gadget, armor: p.armor, items };
+  }
+  findItem(uid) {
+    const p = this.localPlayer;
+    return [...p.weapons, p.gadget, p.armor, ...this.run.backpack, ...this.save.data.stash].find((i) => i && i.uid === uid) || null;
+  }
+  takeFromList(uid) {
+    const list = this.run.active ? this.run.backpack : null;
+    if (list) { const i = list.findIndex((x) => x.uid === uid); if (i >= 0) return list.splice(i, 1)[0]; }
+    return this.save.data.stash.find((x) => x.uid === uid) || null;
+  }
+  returnToList(item) { if (!item || item.signature) return; if (this.run.active) { if (!this.save.data.stash.some((x) => x.uid === item.uid)) this.run.backpack.push(item); } }
+  invEquip(uid) {
+    const p = this.localPlayer;
+    const item = this.takeFromList(uid);
+    if (!item) return;
+    const st = this.ui.invState;
+    const lo = { weapons: [...p.weapons], gadget: p.gadget, armor: p.armor };
+    if (item.kind === 'weapon') {
+      let i = st.slot;
+      if (lo.weapons[i]?.signature) i = lo.weapons.length < 4 ? lo.weapons.length : (i + 1) % 4;
+      if (i >= lo.weapons.length) lo.weapons.push(item); else { this.returnToList(lo.weapons[i]); lo.weapons[i] = item; }
+    } else if (item.kind === 'gadget') { this.returnToList(lo.gadget); lo.gadget = item; }
+    else { this.returnToList(lo.armor); lo.armor = item; }
+    p.weapons = lo.weapons; p.setLoadout(lo);
+    this.syncLoadoutSave();
+    this.audio.play('swap'); this.ui.render('inventory');
+  }
+  invUnequip(slot) {
+    const p = this.localPlayer;
+    if (slot === 'gadget' && p.gadget) { this.returnToList(p.gadget); p.setLoadout({ gadget: null }); }
+    else if (slot === 'armor' && p.armor) { this.returnToList(p.armor); p.setLoadout({ armor: null }); }
+    else if (typeof slot === 'number') {
+      const w = p.weapons[slot];
+      if (!w || w.signature || p.weapons.length <= 1) return;
+      this.returnToList(w); p.weapons.splice(slot, 1); p.setLoadout({});
+    }
+    this.syncLoadoutSave(); this.ui.render('inventory');
+  }
+  invScrap(uid) {
+    const s = this.save.data;
+    let item = null;
+    if (this.run.active) { const i = this.run.backpack.findIndex((x) => x.uid === uid); if (i >= 0) item = this.run.backpack.splice(i, 1)[0]; }
+    if (!item) { const i = s.stash.findIndex((x) => x.uid === uid); if (i >= 0) item = s.stash.splice(i, 1)[0]; }
+    if (!item) return;
+    s.parts += scrapValue(item);
+    this.toast(`Scrapped ${itemName(item)} → ${scrapValue(item)} parts`, '#c8d0d8');
+    this.audio.play('shatter');
+    this.save.save(); this.ui.invState.detail = null; this.ui.render('inventory');
+  }
+  syncLoadoutSave() {
+    if (this.run.active) return;
+    const p = this.localPlayer, s = this.save.data;
+    s.loadout = { weapons: p.weapons.filter((w) => !w.signature).map((w) => w.uid), gadget: p.gadget?.uid || null, armor: p.armor?.uid || null };
+    this.save.save();
+  }
+  upgradeList() {
+    const up = this.save.data.upgrades;
+    const base = [
+      { key: 'hp', name: 'Plumbus-Infused Vitality', desc: '+10% max health', max: 10, c: 60 },
+      { key: 'damage', name: 'Kalaxian Crystal Amplifier', desc: '+8% damage with everything', max: 10, c: 75 },
+      { key: 'cooldown', name: 'Microverse Battery', desc: '-5% ability & gadget cooldowns', max: 8, c: 90 },
+      { key: 'luck', name: 'Lucky Mr. Poopybutthole Charm', desc: '+0.15 luck (better loot, bigger magnet)', max: 6, c: 110 },
+    ].map((u) => ({ ...u, level: up[u.key], cost: Math.round(u.c * Math.pow(up[u.key] + 1, 1.35)), parts: Math.floor(up[u.key] / 2) }));
+    const weapons = LOOT_WEAPONS.map((id) => { const lvl = up.weapons[id] || 0; return { key: 'w:' + id, name: `Workbench: ${id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}`, desc: '+10% damage for this weapon type', max: 5, level: lvl, cost: 80 * (lvl + 1), parts: 2 * (lvl + 1) }; });
+    return [...base, ...weapons];
+  }
+  buyUpgrade(key) {
+    const u = this.upgradeList().find((x) => x.key === key);
+    const s = this.save.data;
+    if (!u || u.level >= u.max || s.schmeckles < u.cost || s.parts < u.parts) return;
+    s.schmeckles -= u.cost; s.parts -= u.parts;
+    if (key.startsWith('w:')) s.upgrades.weapons[key.slice(2)] = u.level + 1; else s.upgrades[key]++;
+    this.localPlayer.setLoadout({});
+    this.audio.play('chest'); this.toast(`Upgraded ${u.name} → Lv ${u.level + 1}`, '#6cff4c');
+    this.save.save(); this.ui.render('upgrades');
+  }
+  selectCharacter(id) {
+    const s = this.save.data;
+    if (!s.unlocked[id]) {
+      const cost = CHARACTERS[id].unlock?.seeds || 0;
+      if (s.megaSeeds < cost) { this.toast('Not enough Mega Seeds!', '#ff6a6a'); return; }
+      s.megaSeeds -= cost; s.unlocked[id] = true;
+      this.toast(`${CHARACTERS[id].name} unlocked!`, '#6cff4c'); this.audio.play('keycard');
+    }
+    s.selectedChar = id; this.save.save();
+    if (this.state === 'play' && this.localPlayer && this.localPlayer.charId !== id) {
+      const pos = this.localPlayer.pos.clone();
+      this.ensureParty();
+      this.localPlayer.pos.copy(pos); this.localPlayer.syncRoot();
+      this.fx.smoke(pos.clone(), 16, 0xb8ffd8, 1); this.audio.play('phoenix');
+    }
+    this.ui.render('chars', { focus: id });
+  }
+
+  /* ---------------- UI commands ---------------- */
+  uiCommand(cmd, arg, el) {
+    const ui = this.ui, s = this.save.data;
+    switch (cmd) {
+      case 'play': this.audio.init(); this.enterHub(); break;
+      case 'chars': ui.openScreen('chars'); break;
+      case 'coop': ui.openScreen('coop'); break;
+      case 'settings': ui.openScreen('settings'); break;
+      case 'controls': ui.openScreen('controls'); break;
+      case 'quests': ui.openScreen('quests'); break;
+      case 'inventory': ui.openScreen('inventory'); break;
+      case 'back': if (performance.now() < this.blockBackUntil) return; if (ui.top() === 'title') return; ui.closeScreen(); break;
+      case 'resume': ui.closeAll(); break;
+      case 'abandon': ui.closeAll(); this.returnToHub({ banked: false }); break;
+      case 'toTitle': this.returnToHubSilently(); this.toTitle(); break;
+      case 'hover':
+        if (arg.startsWith('char:')) ui.renderCharDetail(arg.slice(5));
+        else if (arg.startsWith('item:')) { ui.invState.detail = arg.slice(5); ui.renderItemDetail(ui.invState.detail); }
+        break;
+      case 'charPick': ui.renderCharDetail(arg); if (s.unlocked[arg]) this.selectCharacter(arg); break;
+      case 'charConfirm': this.selectCharacter(arg || ui.charFocus); break;
+      case 'invSlot': { const i = +arg; if (ui.invState.slot === i && this.localPlayer.weapons[i]) this.invUnequip(i); else { ui.invState.slot = i; ui.render('inventory'); } break; }
+      case 'invEquip': this.invEquip(arg); break;
+      case 'invUnequip': this.invUnequip(arg); break;
+      case 'invScrap': this.invScrap(arg); break;
+      case 'buyUpgrade': this.buyUpgrade(arg); break;
+      case 'startStory': ui.closeAll(); this.armMission('story', +arg); break;
+      case 'startEndless': ui.closeAll(); this.armMission('endless', 0); break;
+      case 'coopMode': s.settings.coopMode = arg; this.save.save(); ui.render('coop'); break;
+      case 'coopConnect': this.connectCoop(); break;
+      case 'coopDisconnect': this.coop.disconnect(); this.refreshBotsIfPlaying(); ui.render('coop'); break;
+      case 'genRoom': s.settings.coopRoom = 'rick-' + Math.random().toString(36).slice(2, 7); this.save.save(); ui.render('coop'); break;
+      case 'botsMinus': s.settings.bots = clamp(s.settings.bots - 1, 0, 3); this.save.save(); this.refreshBotsIfPlaying(); ui.render(ui.top()); break;
+      case 'botsPlus': s.settings.bots = clamp(s.settings.bots + 1, 0, 3); this.save.save(); this.refreshBotsIfPlaying(); ui.render(ui.top()); break;
+      case 'quality': s.settings.quality = s.settings.quality === 'low' ? 'high' : 'low'; this.applyQuality(); this.save.save(); ui.render('settings'); break;
+      case 'resetSave':
+        if (el && el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Press again to ERASE everything'; return; }
+        this.save.reset(); location.reload(); break;
+      case 'phoenixContinue': case 'victoryContinue': ui.closeAll(); if (cmd === 'victoryContinue' && this.run.active) this.returnToHub({ banked: true }); break;
+      case 'setting': this.applySetting(arg, el); break;
+      case 'tab': break;
+    }
+  }
+  returnToHubSilently() {
+    if (this.run.active) this.loseRunLoot();
+    this.run.active = false;
+    this.combat.clear(); this.enemies.clear(); this.audio.stopAllLoops();
+  }
+  refreshBotsIfPlaying() { if (this.state === 'play' && this.localPlayer) { this.refreshBots(); for (const b of this.party.filter((m) => m.isBot)) { b.pos.copy(this.localPlayer.pos).add(new THREE.Vector3(Math.random() * 4 - 2, 0, Math.random() * 4 - 2)); b.pos.y = this.world.heightAt(b.pos.x, b.pos.z); } } }
+  applySetting(key, el) {
+    const s = this.save.data.settings;
+    if (key === 'master' || key === 'music' || key === 'sens') { s[key] = parseFloat(el.value); document.getElementById('val-' + key).textContent = Math.round(s[key] * 100) + '%'; }
+    if (key === 'invert') s.invertY = el.checked;
+    if (key === 'fps') s.showFps = el.checked;
+    if (key === 'shadows') { s.shadows = el.checked; this.renderer.shadowMap.enabled = s.shadows; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
+    if (key === 'coopUrl') s.coopUrl = el.value.trim();
+    if (key === 'coopRoom') s.coopRoom = el.value.trim() || 'garage';
+    if (key === 'playerName') s.playerName = el.value.trim().slice(0, 18) || 'Player';
+    if (key === 'coopRtc') s.coopRtc = el.checked;
+    this.audio.setVolumes({ master: s.master, music: s.music });
+    this.input.sensitivity = s.sens; this.input.invertY = s.invertY;
+    this.save.saveSoon();
+  }
+  async connectCoop() {
+    const s = this.save.data.settings;
+    try {
+      await this.coop.connect({ mode: s.coopMode, url: s.coopUrl, room: s.coopRoom, name: s.playerName, rtc: s.coopRtc });
+    } catch (e) {
+      this.toast(`Co-op connection failed: ${e.message}. Is the relay running? (node server/relay.js)`, '#ff6a6a');
+    }
+    this.ui.render('coop');
+  }
+  armMission(mode, chapter) {
+    if (this.coop.active && !this.coop.isHost) { this.toast('Only the host can choose the mission.', '#ffb030'); return; }
+    this.pendingMission = { mode, chapter };
+    this.world.setHubPortalOpen(true);
+    this.audio.play('portal', { pos: this.world.hubPortal.pos });
+    this.ui.announce('Portal opened!', mode === 'story' ? STORY[chapter].title : 'Endless Portal Run');
+  }
+  onMenuStateChanged() {
+    const playing = this.state === 'play' && !this.ui.stack.length;
+    this.input.setGameplayLock(playing && this.input.device === 'keyboard');
+    if (playing && this.input.device === 'keyboard' && !this.input.touchCapable) this.input.requestLock(false);
+    document.body.classList.toggle('menu-open', this.ui.stack.length > 0);
+  }
+
+  /* ---------------- aiming ---------------- */
+  computeAim(camPos, dir) {
+    const p = this.localPlayer;
+    const startDist = camPos.distanceTo(p.center()) * 0.9;
+    const origin = camPos.clone().addScaledVector(dir, startDist);
+    const hit = this.combat.hitscan(origin, dir, 120, 'party');
+    this.aimOnTarget = !!hit?.actor;
+    if (hit?.actor) return hit.actor.center().clone();
+    // aim assist for controller / touch
+    if (this.input.device !== 'keyboard') {
+      let best = null, bs = this.input.device === 'touch' ? 0.2 : 0.14;
+      for (const t of this.combat.targetsOf('party')) {
+        if (t.targetable === false) continue;
+        const v = this._tmp.copy(t.center()).sub(camPos);
+        const d = v.length(); if (d > 60) continue;
+        const ang = Math.acos(clamp(v.dot(dir) / d, -1, 1));
+        if (ang < bs) { bs = ang; best = t; }
+      }
+      if (best) { this.aimOnTarget = true; return best.center().clone(); }
+    }
+    return hit ? hit.point : origin.addScaledVector(dir, 80);
+  }
+
+  /* ---------------- per-frame interaction ---------------- */
+  updateInteract(act) {
+    const p = this.localPlayer, w = this.world;
+    if (p.downed) { this.ui.setPrompt(`Downed! ${p.downT > 0 ? `Bleeding out ${p.downT.toFixed(0)}s — wait for a revive` : ''}`, 'interact', p.reviveProgress); return; }
+    if (!p.canAct) { this.ui.setPrompt('Spectating — your team must finish the dimension'); return; }
+    const downed = this.party.find((m) => m !== p && m.downed && !m.dead && m.pos.distanceTo(p.pos) < 2.6);
+    if (downed) { this.ui.setPrompt(`Hold to revive ${downed.kind === 'remote' ? downed.name : downed.def.name}`, 'interact', downed.reviveProgress); return; }
+    let best = null, bd = Infinity;
+    for (const it of w.interactables) {
+      if (!it.enabled) continue;
+      const d = Math.hypot(p.pos.x - it.pos.x, p.pos.z - it.pos.z);
+      if (d < it.radius && d < bd) { bd = d; best = it; }
+    }
+    if (!best) { this.ui.setPrompt(null); return; }
+    this.ui.setPrompt(best.label);
+    if (act.interact) this.interact(best);
+  }
+  interact(it) {
+    switch (it.kind) {
+      case 'station': this.ui.openScreen({ upgrades: 'upgrades', inventory: 'inventory', characters: 'chars', coop: 'coop', missions: 'missions' }[it.action]); break;
+      case 'hubportal': this.launchPending(); break;
+      case 'chest': this.openChest(it.chest); break;
+      case 'cell': this.freeCell(it.cell); break;
+      case 'exitportal': this.goDeeper(); break;
+      case 'homeportal': this.returnToHub({ banked: true }); break;
+    }
+  }
+  launchPending() { if (!this.pendingMission) return; const m = this.pendingMission; this.pendingMission = null; this.startRun(m.mode, m.chapter); }
+  objectiveMarkers() {
+    const w = this.world, out = [];
+    if (w.kind === 'hub') {
+      if (w.hubPortal?.open) out.push({ label: '◎', x: w.hubPortal.pos.x, z: w.hubPortal.pos.z, cls: 'portal' });
+      else out.push({ label: '⌬', x: 5.2, z: -8.6, cls: 'objective' });
+      return out;
+    }
+    for (const c of w.camps) if (c.state !== 'cleared') out.push({ label: '◆', x: c.pos.x, z: c.pos.z, cls: 'camp' });
+    for (const c of w.cells) if (!c.freed && c.camp.state === 'cleared') out.push({ label: '⛓', x: c.prop.pos.x, z: c.prop.pos.z, cls: 'cell' });
+    if (this.campsDone() && !this.run.bossDefeated && w.bossArena) out.push({ label: '☠', x: w.bossArena.pos.x, z: w.bossArena.pos.z, cls: 'boss' });
+    if (w.exitPortal) out.push({ label: '◎', x: w.exitPortal.pos.x, z: w.exitPortal.pos.z, cls: 'portal' });
+    for (const pk of w.pickups) if (pk.kind === 'keycard') out.push({ label: '🔑', x: pk.pos.x, z: pk.pos.z, cls: 'objective' });
+    for (const m of this.party) if (m !== this.localPlayer && m.downed) out.push({ label: '✚', x: m.pos.x, z: m.pos.z, cls: 'downed' });
+    return out;
+  }
+
+  /* ---------------- main loop ---------------- */
+  loop(t) {
+    requestAnimationFrame((tt) => this.loop(tt));
+    const dt = Math.min(0.05, Math.max(0.0001, (t - this.last) / 1000));
+    this.last = t;
+    this.fps = this.fps * 0.95 + (1 / dt) * 0.05;
+    const s = this.input.update(dt);
+    const menuWasOpen = this.ui.stack.length > 0;
+    if (menuWasOpen && performance.now() >= this.blockBackUntil) this.ui.menuUpdate();
+    if (this.state === 'play') {
+      if (!menuWasOpen) {
+        if (s.pause) { this.ui.openScreen('pause'); this.blockBackUntil = performance.now() + 200; }
+        else if (s.inventory) { this.ui.openScreen('inventory'); this.blockBackUntil = performance.now() + 200; }
+      } else if (s.inventory && this.ui.top() === 'inventory' && performance.now() >= this.blockBackUntil) this.ui.closeScreen();
+      const paused = this.ui.stack.length > 0 && !this.coop.active;
+      if (!paused) this.simulate(dt, this.ui.stack.length ? null : s);
+      if (this.ui.isOpen('chars')) { this.time += paused ? dt : 0; this.animatePreview(dt); this.renderer.render(this.previewScene, this.previewCam); }
+      else this.renderer.render(this.scene, this.camera);
+    } else if (this.state === 'title' || this.state === 'transition') {
+      this.time += dt;
+      this.animatePreview(dt);
+      this.previewPortal.rotation.z += dt * 0.1;
+      this.renderer.render(this.previewScene, this.previewCam);
+    }
+    this.ui.update(dt);
+  }
+  simulate(dt, s) {
+    this.time += dt;
+    const p = this.localPlayer;
+    // camera look
+    if (s) {
+      this.camYaw -= s.look.x;
+      this.camPitch = clamp(this.camPitch + s.look.y, -0.45, 1.15);
+    }
+    // camera rig
+    const sc = p.squanchT > 0 ? 1.5 : p.carT > 0 ? 1.3 : 1;
+    const dist = (this.world.kind === 'hub' ? 5.2 : 6.6) * sc;
+    const f = this._dir.set(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
+    const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
+    const target = new THREE.Vector3(p.pos.x, p.pos.y + 1.6 * sc, p.pos.z).addScaledVector(right, 0.85);
+    const camPos = target.clone().addScaledVector(f, -dist * Math.cos(this.camPitch)).add(new THREE.Vector3(0, dist * Math.sin(this.camPitch), 0));
+    this.world.constrainCamera(camPos, p.pos);
+    if (this.shakeAmt > 0.001) { camPos.x += (Math.random() - 0.5) * this.shakeAmt * 0.6; camPos.y += (Math.random() - 0.5) * this.shakeAmt * 0.6; this.shakeAmt *= Math.exp(-7 * dt); }
+    this.camera.position.copy(camPos);
+    const look = target.clone().addScaledVector(f, 3);
+    look.y -= Math.sin(this.camPitch) * 1.2;
+    this.camera.lookAt(look);
+    const aimDir = look.clone().sub(camPos).normalize();
+    // local actions (camera-relative movement)
+    const act = { move: { x: 0, z: 0 }, aimPoint: null, attack: false, jump: false, jumpHeld: false, dodge: false, special: false, alt: false, gadget: false, interact: false, interactHeld: false, swap: 0, slot: null, aiming: false };
+    if (s) {
+      act.move.x = f.x * s.move.y + right.x * s.move.x; act.move.z = f.z * s.move.y + right.z * s.move.x;
+      Object.assign(act, { attack: s.attack, jump: s.jump, jumpHeld: s.jumpHeld, dodge: s.dodge, special: s.special, alt: s.alt, gadget: s.gadget, interact: s.interact, interactHeld: s.interactHeld, swap: s.swap, slot: s.slot, aiming: s.aiming });
+    }
+    act.aimPoint = this.computeAim(camPos, aimDir);
+    document.getElementById('crosshair').classList.toggle('on-target', this.aimOnTarget);
+    // hub: no combat aiming lock needed; still allow testing weapons
+    p.update(dt, act);
+    for (const m of this.party) {
+      if (m === p) continue;
+      if (m.kind === 'bot') m.update(dt, this.brains.get(m).think(dt));
+      else m.update(dt, null);
+    }
+    this.combat.update(dt);
+    this.enemies.update(dt);
+    this.world.update(dt);
+    this.fx.update(dt);
+    // sun follows the player for crisp local shadows
+    this.sun.position.set(p.pos.x + 30, p.pos.y + 55, p.pos.z + 18);
+    this.sun.target.position.copy(p.pos);
+    this.audio.setListener(camPos, this.camYaw);
+    if (s) this.updateInteract(act); else this.ui.setPrompt(null);
+    if (this.world.kind === 'hub' && this.world.hubPortal?.open && this.pendingMission && Math.hypot(p.pos.x - this.world.hubPortal.pos.x, p.pos.z - this.world.hubPortal.pos.z) < 1.6) this.launchPending();
+    if (this.world.kind === 'dimension') { this.checkBossTrigger(); this.checkWipe(); }
+    this.coop.update(dt);
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * Boot
+ * ------------------------------------------------------------------------- */
+function showBootError(msg) {
+  const el = document.getElementById('boot-error');
+  if (!el) return;
+  el.classList.remove('hidden');
+  el.innerHTML = `<h2>Wubba lubba dub-dub… something broke.</h2><pre>${String(msg).replace(/</g, '&lt;')}</pre><p>Make sure you serve the folder over HTTP (not file://) and that cdn.jsdelivr.net is reachable for Three.js.</p>`;
+}
+window.addEventListener('error', (e) => { if (!window.__game) showBootError(e.message); });
+try {
+  window.__game = new Game();
+  window.game = window.__game;
+} catch (e) {
+  console.error(e);
+  showBootError(e.stack || e.message);
+}

@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07121a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="description" content="Rick's Realm of Madness — a 3D cel-shaded open-world roguelike portal adventure." />
+  <title>Rick's Realm of Madness</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body data-device="keyboard">
+  <canvas id="game" tabindex="0" aria-label="Game view"></canvas>
+  <div id="hurt-vignette"></div>
+  <div id="world-text"></div>
+
+  <!-- ===================================================== HUD -->
+  <div id="hud" class="hidden">
+    <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+
+    <div id="player-frame" class="panel">
+      <div id="pf-name">Rick</div>
+      <div class="bar hp"><div id="hp-fill"></div><span id="hp-text">100 / 100</span></div>
+      <div id="shield-bar" class="bar thin shield hidden"><div id="shield-fill"></div></div>
+      <div id="rage-bar" class="bar thin rage hidden"><div id="rage-fill"></div><span>RAGE</span></div>
+      <div id="buffs"></div>
+    </div>
+    <div id="party-frames"></div>
+
+    <div id="top-center">
+      <div id="compass"><div id="compass-markers"></div><div class="compass-tick"></div></div>
+      <div id="dim-label">Rick's Garage</div>
+      <div id="boss-bar" class="hidden">
+        <div class="boss-head"><span id="boss-name">Boss</span> <small id="boss-title"></small></div>
+        <div class="boss-track"><div id="boss-fill"></div><div id="boss-pips"></div></div>
+        <div id="boss-phase">Phase 1</div>
+      </div>
+    </div>
+
+    <div id="top-right">
+      <div id="currencies" class="panel">
+        <span title="Schmeckles">🪙 <b id="cur-schm">0</b></span>
+        <span title="Mega Seeds">🌱 <b id="cur-seeds">0</b></span>
+        <span title="Parts">⚙ <b id="cur-parts">0</b></span>
+      </div>
+      <div id="quest-tracker" class="panel">
+        <div id="qt-title">Quest</div>
+        <ul id="qt-lines"></ul>
+      </div>
+      <div id="fps"></div>
+    </div>
+
+    <div id="toasts"></div>
+    <div id="announce"></div>
+    <div id="rhythm" class="hidden"></div>
+
+    <div id="interact-prompt" class="hidden">
+      <div id="interact-text"></div>
+      <div class="ip-track"><div id="interact-progress"></div></div>
+    </div>
+
+    <div id="bottom-right">
+      <div id="abilities">
+        <div class="ab" id="ab-dodge"><div class="ab-icon" id="ab-dodge-icon">•</div><div class="ab-cd" id="ab-dodge-cd"></div><span class="ab-t" id="ab-dodge-t"></span><span class="ab-key" data-glyph="dodge"></span><span class="ab-name" id="ab-dodge-name"></span></div>
+        <div class="ab" id="ab-special"><div class="ab-icon" id="ab-special-icon">•</div><div class="ab-cd" id="ab-special-cd"></div><span class="ab-t" id="ab-special-t"></span><span class="ab-key" data-glyph="special"></span><span class="ab-name" id="ab-special-name"></span></div>
+        <div class="ab" id="ab-alt"><div class="ab-icon" id="ab-alt-icon">•</div><div class="ab-cd" id="ab-alt-cd"></div><span class="ab-t" id="ab-alt-t"></span><span class="ab-key" data-glyph="alt"></span><span class="ab-name" id="ab-alt-name"></span></div>
+        <div class="ab" id="ab-gadget"><div class="ab-icon" id="ab-gadget-icon">•</div><div class="ab-cd" id="ab-gadget-cd"></div><span class="ab-t" id="ab-gadget-t"></span><span class="ab-key" data-glyph="gadget"></span><span class="ab-name" id="ab-gadget-name"></span></div>
+      </div>
+      <div id="weapon-slots"></div>
+      <div id="hint-row"><span data-glyph="attack"></span> Attack <span data-glyph="jump"></span> Jump <span data-glyph="inventory"></span> Gear <span data-glyph="pause"></span> Menu</div>
+    </div>
+  </div>
+
+  <!-- ===================================================== TOUCH OVERLAY -->
+  <div id="touch-ui" class="hidden">
+    <div id="stick-base"><div id="stick-knob"></div></div>
+    <div class="t-hint">◀ Move here · Drag right side to look ▶</div>
+    <div id="t-top">
+      <button class="tbtn small" data-action="inventory">🎒</button>
+      <button class="tbtn small" data-action="pause">❚❚</button>
+    </div>
+    <div id="t-actions">
+      <button class="tbtn big attack" data-action="attack">FIRE</button>
+      <button class="tbtn jump" data-action="jump">JUMP</button>
+      <button class="tbtn dodge" data-action="dodge">DASH</button>
+      <button class="tbtn gadget" data-action="gadget">GADGET</button>
+      <button class="tbtn special" data-action="special">SKILL</button>
+      <button class="tbtn alt" data-action="alt">ALT</button>
+      <button class="tbtn interact" data-action="interact">USE</button>
+      <button class="tbtn swap" data-action="swap">SWAP</button>
+    </div>
+  </div>
+
+  <!-- ===================================================== SCREENS -->
+  <section id="screen-title" class="screen title-screen">
+    <div class="title-wrap">
+      <h1 class="logo"><span>Rick's</span> Realm <em>of</em> Madness</h1>
+      <p class="tagline">A cel-shaded multiverse roguelike. Wubba lubba dub-dub!</p>
+      <p id="title-sub" class="muted"></p>
+      <nav class="menu-col">
+        <button class="focusable default-focus primary" data-cmd="play">▶ Play — Enter the Garage</button>
+        <button class="focusable" data-cmd="chars">Characters · <span id="title-char">Rick</span></button>
+        <button class="focusable" data-cmd="coop">Co-op · <span id="title-coop" class="small"></span></button>
+        <button class="focusable" data-cmd="quests">Quest Log</button>
+        <button class="focusable" data-cmd="settings">Settings</button>
+        <button class="focusable" data-cmd="controls">Controls</button>
+      </nav>
+      <p class="muted small foot"><span data-glyph="confirm"></span> select · <span data-glyph="move"></span>/D-pad navigate · Fan-made parody project; not affiliated with Adult Swim.</p>
+    </div>
+  </section>
+
+  <section id="screen-chars" class="screen side-screen">
+    <div class="panel big-panel">
+      <header><h2>Cloning Pod — Choose Your Character</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <div class="chars-layout">
+        <div id="char-grid"></div>
+        <div class="char-side">
+          <div id="char-detail"></div>
+          <button id="char-confirm" class="focusable primary" data-cmd="charConfirm">Select</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-inventory" class="screen">
+    <div class="panel big-panel">
+      <header><h2>Inventory &amp; Gear</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <div class="inv-layout">
+        <div id="inv-loadout"></div>
+        <div id="inv-items"></div>
+        <div id="inv-detail" class="panel inset"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-pause" class="screen">
+    <div class="panel menu-panel">
+      <h2>Paused</h2>
+      <p id="pause-sub" class="muted"></p>
+      <nav class="menu-col">
+        <button class="focusable default-focus primary" data-cmd="resume">Resume</button>
+        <button class="focusable" data-cmd="inventory">Inventory &amp; Gear</button>
+        <button class="focusable" data-cmd="quests">Quest Log</button>
+        <button class="focusable" data-cmd="coop">Co-op</button>
+        <button class="focusable" data-cmd="settings">Settings</button>
+        <button class="focusable" data-cmd="controls">Controls</button>
+        <button id="pause-abandon" class="focusable danger" data-cmd="abandon">Abandon Run (lose run loot)</button>
+        <button class="focusable" data-cmd="toTitle">Quit to Title</button>
+      </nav>
+    </div>
+  </section>
+
+  <section id="screen-upgrades" class="screen">
+    <div class="panel big-panel">
+      <header><h2>Garage Workbench — Upgrades</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <p id="upgrade-wallet"></p>
+      <div id="upgrade-list"></div>
+    </div>
+  </section>
+
+  <section id="screen-missions" class="screen">
+    <div class="panel big-panel">
+      <header><h2>Portal Console — Choose a Mission</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <div id="mission-list"></div>
+    </div>
+  </section>
+
+  <section id="screen-coop" class="screen">
+    <div class="panel big-panel">
+      <header><h2>Co-op — Interdimensional Cable</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <div class="coop-grid">
+        <div>
+          <div class="row"><span class="lbl">Transport</span>
+            <button id="coop-mode-local" class="focusable seg" data-cmd="coopMode" data-arg="local">Same device (tabs)</button>
+            <button id="coop-mode-ws" class="focusable seg" data-cmd="coopMode" data-arg="websocket">WebSocket relay</button>
+          </div>
+          <div class="row" id="coop-url-row"><span class="lbl">Relay URL</span><input id="coop-url" class="focusable" type="text" data-setting="coopUrl" spellcheck="false" /></div>
+          <div class="row"><span class="lbl">Room</span><input id="coop-room" class="focusable" type="text" data-setting="coopRoom" spellcheck="false" /><button class="focusable" data-cmd="genRoom">🎲</button></div>
+          <div class="row"><span class="lbl">Your name</span><input id="coop-name" class="focusable" type="text" data-setting="playerName" maxlength="18" /></div>
+          <div class="row"><span class="lbl">WebRTC P2P upgrade</span><input id="coop-rtc" class="focusable" type="checkbox" data-setting="coopRtc" /></div>
+          <div class="row"><span class="lbl">AI bots (fill empty slots)</span><button class="focusable" data-cmd="botsMinus">−</button><b id="coop-bots" class="num">2</b><button class="focusable" data-cmd="botsPlus">+</button></div>
+          <div class="row"><button id="coop-connect" class="focusable primary default-focus" data-cmd="coopConnect">Connect</button></div>
+        </div>
+        <div>
+          <div id="coop-status" class="panel inset"></div>
+          <p class="muted small">The first player in a room becomes the <b>host</b> and runs the enemy AI; everyone else mirrors it.
+            Loot is shared: each player gets their own drops from every chest, prop and boss.
+            Downed teammates can be revived by holding <span data-glyph="interact"></span> next to them.
+            For play across devices run <code>npm start</code> (zero-dependency relay in <code>server/relay.js</code>) and use the WebSocket relay.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-settings" class="screen">
+    <div class="panel menu-panel wide">
+      <header><h2>Settings</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <div class="row"><span class="lbl">Master volume</span><input id="set-master" class="focusable default-focus" type="range" min="0" max="1" step="0.05" data-setting="master" /><b id="val-master" class="num"></b></div>
+      <div class="row"><span class="lbl">Music volume</span><input id="set-music" class="focusable" type="range" min="0" max="1" step="0.05" data-setting="music" /><b id="val-music" class="num"></b></div>
+      <div class="row"><span class="lbl">Look sensitivity</span><input id="set-sens" class="focusable" type="range" min="0.3" max="2.5" step="0.05" data-setting="sens" /><b id="val-sens" class="num"></b></div>
+      <div class="row"><span class="lbl">Invert look Y</span><input id="set-invert" class="focusable" type="checkbox" data-setting="invert" /></div>
+      <div class="row"><span class="lbl">Show FPS</span><input id="set-fps" class="focusable" type="checkbox" data-setting="fps" /></div>
+      <div class="row"><span class="lbl">Shadows</span><input id="set-shadows" class="focusable" type="checkbox" data-setting="shadows" /></div>
+      <div class="row"><span class="lbl">Render quality</span><button id="set-quality" class="focusable" data-cmd="quality">High</button></div>
+      <div class="row"><span class="lbl">AI bot party size</span><button class="focusable" data-cmd="botsMinus">−</button><b id="set-bots" class="num">2</b><button class="focusable" data-cmd="botsPlus">+</button></div>
+      <div class="row"><span class="lbl">Save data</span><button class="focusable danger" data-cmd="resetSave">Erase save</button></div>
+      <p class="muted small">Progress (Schmeckles, Mega Seeds, unlocks, upgrades, stash, story) saves automatically to this browser.</p>
+    </div>
+  </section>
+
+  <section id="screen-controls" class="screen">
+    <div class="panel big-panel">
+      <header><h2>Controls</h2><button class="focusable ghost default-focus" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <table class="controls">
+        <thead><tr><th>Action</th><th>Keyboard &amp; Mouse</th><th>Gamepad</th><th>Touch</th></tr></thead>
+        <tbody>
+          <tr><td>Move</td><td>W A S D</td><td>Left stick</td><td>Left-side virtual stick</td></tr>
+          <tr><td>Look / aim</td><td>Mouse (click to lock)</td><td>Right stick</td><td>Drag right side</td></tr>
+          <tr><td>Attack</td><td>Left mouse</td><td>RT / R2</td><td>FIRE</td></tr>
+          <tr><td>Gadget</td><td>Right mouse / F</td><td>LT / L2</td><td>GADGET</td></tr>
+          <tr><td>Dodge / portal dash</td><td>Shift</td><td>B / ○</td><td>DASH</td></tr>
+          <tr><td>Jump / glide (hold)</td><td>Space</td><td>A / ✕</td><td>JUMP</td></tr>
+          <tr><td>Interact / revive (hold)</td><td>E</td><td>X / □</td><td>USE</td></tr>
+          <tr><td>Special ability</td><td>Q</td><td>Y / △</td><td>SKILL</td></tr>
+          <tr><td>Alt ability</td><td>R</td><td>RB / R1</td><td>ALT</td></tr>
+          <tr><td>Swap weapon</td><td>1–4 / mouse wheel</td><td>D-pad / LB</td><td>SWAP</td></tr>
+          <tr><td>Inventory</td><td>Tab</td><td>View / Share</td><td>🎒</td></tr>
+          <tr><td>Pause</td><td>Esc / P</td><td>Start / Options</td><td>❚❚</td></tr>
+          <tr><td>Menus</td><td>Arrows/WASD · Enter · Esc</td><td>D-pad/LS · A · B</td><td>Tap</td></tr>
+        </tbody>
+      </table>
+      <p class="muted small">Button prompts switch automatically to whichever device you used last. The touch overlay hides itself when a controller connects.</p>
+    </div>
+  </section>
+
+  <section id="screen-quests" class="screen">
+    <div class="panel big-panel">
+      <header><h2>Quest Log — Stop Evil Morty</h2></header>
+      <div id="quest-log"></div>
+    </div>
+  </section>
+
+  <section id="screen-phoenix" class="screen">
+    <div class="panel menu-panel phoenix">
+      <h2>🔥 Operation Phoenix 🔥</h2>
+      <p>You died… but a fresh clone just woke up in the Garage. Your Schmeckles and Mega Seeds made it — the run's loot did not.</p>
+      <div id="phoenix-stats"></div>
+      <button class="focusable primary default-focus" data-cmd="phoenixContinue">Get back out there</button>
+    </div>
+  </section>
+
+  <section id="screen-victory" class="screen">
+    <div class="panel menu-panel victory">
+      <h2>🏆 Evil Morty Defeated! 🏆</h2>
+      <p>The Citadel is free, your friends are home and the central finite curve is… mostly intact. Endless Portal Runs remain for the truly mad.</p>
+      <button class="focusable primary default-focus" data-cmd="victoryContinue">Portal home</button>
+    </div>
+  </section>
+
+  <div id="loading"><div class="spinner"></div><div id="loading-text">Loading…</div></div>
+  <div id="boot-error" class="hidden"></div>
+  <noscript><div class="noscript">This game needs JavaScript and WebGL.</div></noscript>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

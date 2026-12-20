@@ -1,0 +1,455 @@
+// =============================================================================
+// ui.js — HUD, menus (title, character select, inventory/gear, garage
+// stations, co-op lobby, settings, controls, quest log), dynamic button prompts
+// that auto-switch between Keyboard / Touch / Xbox / PlayStation glyphs, and a
+// spatial focus system so every menu is navigable with a controller.
+// =============================================================================
+import * as THREE from 'three';
+import { CHARACTERS, CHARACTER_ORDER, WEAPONS, GADGETS, ARMORS, RARITIES, itemDef, itemName, scrapValue } from './combat.js';
+import { STORY } from './story_multiplayer.js';
+import { BOSS_TYPES } from './enemies.js';
+
+export const GLYPHS = {
+  keyboard: { attack: 'LMB', gadget: 'RMB', dodge: 'Shift', jump: 'Space', interact: 'E', special: 'Q', alt: 'R', inventory: 'Tab', pause: 'Esc', swap: '1-4', confirm: 'Enter', back: 'Esc', tabs: '[ ]', move: 'WASD', look: 'Mouse' },
+  xbox: { attack: 'RT', gadget: 'LT', dodge: 'B', jump: 'A', interact: 'X', special: 'Y', alt: 'RB', inventory: 'View', pause: 'Menu', swap: 'D-Pad', confirm: 'A', back: 'B', tabs: 'LB/RB', move: 'LS', look: 'RS' },
+  playstation: { attack: 'R2', gadget: 'L2', dodge: '○', jump: '✕', interact: '□', special: '△', alt: 'R1', inventory: 'Share', pause: 'Options', swap: 'D-Pad', confirm: '✕', back: '○', tabs: 'L1/R1', move: 'L', look: 'R' },
+  touch: { attack: 'FIRE', gadget: 'GADGET', dodge: 'DASH', jump: 'JUMP', interact: 'USE', special: 'SKILL', alt: 'ALT', inventory: 'BAG', pause: '❚❚', swap: 'SWAP', confirm: 'Tap', back: 'Back', tabs: 'Tabs', move: 'Stick', look: 'Drag' },
+};
+const FACE = { xbox: { A: 'a', B: 'b', X: 'x', Y: 'y' }, playstation: { '✕': 'a', '○': 'b', '□': 'x', '△': 'y' } };
+export function glyphHTML(action, set) {
+  const label = (GLYPHS[set] || GLYPHS.keyboard)[action] || action;
+  const face = FACE[set]?.[label];
+  return `<span class="glyph g-${set}${face ? ' face face-' + face : ''}">${label}</span>`;
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+const ICONS = { turret: '🔫', flask: '🍶', car: '🚗', decoy: '🎭', claws: '🗡️', grapple: '🪝', gust: '🌪️', launch: '🪽', squanch: '🐱', slam: '💥', taunt: '🎩', canespin: '🌀', portal: '🌀', roll: '🤸', roll_long: '😱', wingdash: '🪶', meeseeks_box: '📦', portal_gun: '🟢', time_crystal: '💎', plumbus: '🩷' };
+
+export class UI {
+  constructor(game) {
+    this.game = game;
+    this.$ = (id) => document.getElementById(id);
+    this.stack = [];
+    this.numbers = []; this.speech = [];
+    this.worldLayer = this.$('world-text');
+    this.cache = {};
+    this.qtT = 0; this.invState = { slot: 0, tab: 'items', detail: null };
+    this.announceQ = []; this.announceT = 0;
+    this.v = new THREE.Vector3();
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-cmd]');
+      if (el && !el.disabled) { this.game.audio.play('uiSelect'); this.game.uiCommand(el.dataset.cmd, el.dataset.arg, el); }
+    });
+    document.addEventListener('mouseover', (e) => { const el = e.target.closest('.focusable'); if (el && this.stack.length && this.screenEl(this.top())?.contains(el)) this.focus(el, false); });
+    document.addEventListener('input', (e) => { const el = e.target; if (el.dataset.setting) this.game.uiCommand('setting', el.dataset.setting, el); });
+  }
+
+  /* ---------------- glyphs ---------------- */
+  get glyphSet() { return this.game.input.glyphSet; }
+  refreshGlyphs() {
+    const set = this.glyphSet;
+    document.querySelectorAll('[data-glyph]').forEach((el) => { el.innerHTML = glyphHTML(el.dataset.glyph, set); });
+    document.body.dataset.device = set;
+    this.updateTouchVisibility();
+  }
+  updateTouchVisibility() {
+    const want = this.game.input.touchOverlayWanted() && this.game.state === 'play' && !this.stack.length;
+    this.$('touch-ui').classList.toggle('hidden', !want);
+  }
+
+  /* ---------------- screens + focus ---------------- */
+  screenEl(id) { return this.$('screen-' + id); }
+  top() { return this.stack[this.stack.length - 1]; }
+  isOpen(id) { return this.stack.includes(id); }
+  openScreen(id, data) {
+    if (this.top() === id) { this.render(id, data); return; }
+    const prev = this.top();
+    if (prev) this.screenEl(prev).classList.remove('open');
+    this.stack.push(id);
+    const el = this.screenEl(id);
+    el.classList.add('open');
+    this.render(id, data);
+    this.focusFirst();
+    this.game.onMenuStateChanged();
+    this.updateTouchVisibility();
+  }
+  closeScreen() {
+    const id = this.stack.pop();
+    if (id) this.screenEl(id).classList.remove('open');
+    const t = this.top();
+    if (t) { this.screenEl(t).classList.add('open'); this.render(t); this.focusFirst(); }
+    this.game.audio.play('uiBack');
+    this.game.onMenuStateChanged();
+    this.updateTouchVisibility();
+  }
+  closeAll() { while (this.stack.length) { const id = this.stack.pop(); this.screenEl(id).classList.remove('open'); } this.game.onMenuStateChanged(); this.updateTouchVisibility(); }
+  focusables() { const el = this.screenEl(this.top()); return el ? [...el.querySelectorAll('.focusable')].filter((f) => !f.disabled && f.offsetParent !== null) : []; }
+  focus(el, sound = true) {
+    if (!el) return;
+    document.querySelectorAll('.focused').forEach((f) => f.classList.remove('focused'));
+    el.classList.add('focused');
+    if (document.activeElement !== el && el.focus) el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (sound) this.game.audio.play('uiMove');
+    if (el.dataset.hover) this.game.uiCommand('hover', el.dataset.hover, el);
+  }
+  focusFirst() {
+    const list = this.focusables();
+    const pref = list.find((f) => f.classList.contains('default-focus')) || list[0];
+    this.focus(pref, false);
+  }
+  currentFocus() { const f = this.screenEl(this.top())?.querySelector('.focused'); return f && f.offsetParent !== null ? f : null; }
+  navigate(dx, dy) {
+    const list = this.focusables();
+    if (!list.length) return;
+    const cur = this.currentFocus();
+    if (!cur) { this.focus(list[0]); return; }
+    if (cur.type === 'range' && dx) { const step = parseFloat(cur.step || '0.05'); cur.value = Math.min(parseFloat(cur.max), Math.max(parseFloat(cur.min), parseFloat(cur.value) + dx * step)); cur.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    const r = cur.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let best = null, bs = Infinity;
+    for (const el of list) {
+      if (el === cur) continue;
+      const b = el.getBoundingClientRect();
+      const ex = b.left + b.width / 2, ey = b.top + b.height / 2;
+      const ddx = ex - cx, ddy = ey - cy;
+      const along = dx ? ddx * dx : ddy * dy;
+      if (along <= 2) continue;
+      const perp = dx ? Math.abs(ddy) : Math.abs(ddx);
+      const score = along + perp * 2.2;
+      if (score < bs) { bs = score; best = el; }
+    }
+    if (!best) { // wrap around in list order
+      const i = list.indexOf(cur);
+      best = list[(i + (dx + dy > 0 ? 1 : -1) + list.length) % list.length];
+    }
+    this.focus(best);
+  }
+  menuUpdate() {
+    const m = this.game.input.menu;
+    if (!this.stack.length || !m.any && !m.start) return;
+    if (m.up) this.navigate(0, -1); else if (m.down) this.navigate(0, 1); else if (m.left) this.navigate(-1, 0); else if (m.right) this.navigate(1, 0);
+    if (m.tabL || m.tabR) this.game.uiCommand('tab', m.tabR ? 1 : -1);
+    if (m.confirm) { const f = this.currentFocus(); if (f) { if (f.type === 'checkbox') { f.checked = !f.checked; f.dispatchEvent(new Event('input', { bubbles: true })); } else if (f.tagName === 'INPUT' && f.type === 'text') f.focus(); else f.click(); } }
+    if (m.back || m.start) { const top = this.top(); if (top !== 'title' && top !== 'phoenix' && top !== 'victory') { this.game.uiCommand('back'); } }
+  }
+
+  /* ---------------- screen renderers ---------------- */
+  render(id, data) {
+    const fn = this['render_' + id];
+    if (fn) fn.call(this, data);
+    this.refreshGlyphs();
+  }
+  render_title() {
+    const save = this.game.save.data;
+    this.$('title-sub').textContent = save.story.complete ? 'Multiverse saved. Endless madness awaits.' : `Story: ${STORY[Math.min(save.story.chapter, STORY.length - 1)].title}`;
+    this.$('title-char').textContent = CHARACTERS[save.selectedChar].name;
+    this.$('title-coop').textContent = this.game.coop.connected ? `Co-op: ${this.game.coop.net.peers.size + 1} in room "${this.game.coop.net.room}"` : 'Solo (AI bot party ready)';
+  }
+  render_chars(data) {
+    const save = this.game.save.data;
+    const grid = this.$('char-grid');
+    const sel = data?.focus || this.charFocus || save.selectedChar;
+    grid.innerHTML = CHARACTER_ORDER.map((id) => {
+      const c = CHARACTERS[id], unlocked = !!save.unlocked[id];
+      return `<button class="char-card focusable ${id === save.selectedChar ? 'selected default-focus' : ''} ${unlocked ? '' : 'locked'}" data-cmd="charPick" data-arg="${id}" data-hover="char:${id}" style="--accent:${c.color}">
+        <div class="char-swatch"></div><div class="char-name">${esc(c.name)}</div><div class="char-title">${esc(c.title)}</div>
+        ${unlocked ? (id === save.selectedChar ? '<div class="char-tag">SELECTED</div>' : '') : `<div class="char-tag lock">🔒 ${c.unlock?.seeds || 0} Mega Seeds${c.unlock?.rescue ? ' or rescue' : ''}</div>`}</button>`;
+    }).join('');
+    this.renderCharDetail(sel);
+  }
+  renderCharDetail(id) {
+    this.charFocus = id;
+    const c = CHARACTERS[id], save = this.game.save.data, unlocked = !!save.unlocked[id];
+    const bar = (label, v, max) => `<div class="stat"><span>${label}</span><div class="sbar"><i style="width:${Math.min(100, (v / max) * 100)}%"></i></div></div>`;
+    this.$('char-detail').innerHTML = `<h2 style="color:${c.color}">${esc(c.name)}</h2><p class="muted">${esc(c.desc)}</p>
+      ${bar('Health', c.hp, 140)}${bar('Speed', c.speed, 8.5)}${bar('Tech', c.tech, 1.4)}${bar('Melee', c.melee, 1.4)}${bar('Luck', c.luck, 2.2)}
+      <ul class="abil-list"><li><b>${glyphHTML('dodge', this.glyphSet)} ${esc(c.dodgeName)}</b></li>
+      <li><b>${glyphHTML('special', this.glyphSet)} ${esc(c.special.name)}</b> <span class="muted">(${c.special.cd}s)</span></li>
+      <li><b>${glyphHTML('alt', this.glyphSet)} ${esc(c.alt.name)}</b> <span class="muted">(${c.alt.cd}s)</span></li>
+      <li class="muted">Passive: ${esc(c.passive)}</li>${c.signature ? `<li class="muted">Signature weapon: ${esc(WEAPONS[c.signature].name)}</li>` : ''}</ul>
+      <p class="muted">Mega Seeds: <b>${save.megaSeeds}</b></p>`;
+    const btn = this.$('char-confirm');
+    btn.dataset.arg = id;
+    btn.textContent = unlocked ? (save.selectedChar === id ? 'Selected ✓' : 'Select Character') : `Unlock (${c.unlock?.seeds} Mega Seeds)`;
+    btn.disabled = !unlocked && save.megaSeeds < (c.unlock?.seeds || 0);
+    this.game.previewCharacter(id);
+  }
+  render_inventory() {
+    const g = this.game, inv = g.inventoryView();
+    const st = this.invState;
+    const slot = (it, cls, cmd, arg, label, selected) => {
+      if (!it) return `<button class="inv-slot focusable empty ${selected ? 'sel' : ''}" data-cmd="${cmd}" data-arg="${arg}" data-hover="slot:${arg}"><span class="slot-label">${label}</span><span class="muted">Empty</span></button>`;
+      const r = RARITIES[it.rarity];
+      return `<button class="inv-slot focusable ${cls} ${selected ? 'sel' : ''}" data-cmd="${cmd}" data-arg="${arg}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="slot-label">${label}</span><span class="iname">${ICONS[it.id] || ''} ${esc(itemDef(it).name)}</span><span class="rarity">${it.signature ? 'Signature' : r.name}</span></button>`;
+    };
+    this.$('inv-loadout').innerHTML = `<h3>Equipped</h3>
+      <div class="slots">${[0, 1, 2, 3].map((i) => slot(inv.weapons[i], 'weapon', 'invSlot', i, 'Weapon ' + (i + 1), st.slot === i)).join('')}</div>
+      <div class="slots two">${slot(inv.gadget, 'gadget', 'invUnequip', 'gadget', 'Gadget')}${slot(inv.armor, 'armor', 'invUnequip', 'armor', 'Armor')}</div>
+      <p class="muted small">Select a weapon slot, then pick a weapon to place it there. ${inv.inRun ? 'Items found this run are <b>lost on death</b> unless you portal home.' : 'Your stash is safe in the Garage.'}</p>`;
+    const items = inv.items;
+    this.$('inv-items').innerHTML = `<h3>${inv.inRun ? 'Backpack (this run)' : 'Garage Stash'} <span class="muted">${items.length} items</span></h3>
+      <div class="item-list">${items.length ? items.map((it) => {
+        const r = RARITIES[it.rarity];
+        return `<div class="item-row"><button class="item focusable" data-cmd="invEquip" data-arg="${it.uid}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="kind">${it.kind}</span> ${ICONS[it.id] || ''} ${esc(itemName(it))}</button><button class="scrap focusable" data-cmd="invScrap" data-arg="${it.uid}" data-hover="item:${it.uid}" title="Scrap for parts">⚙ ${scrapValue(it)}</button></div>`;
+      }).join('') : '<p class="muted">Nothing here yet. Smash props, open chests and beat bosses for loot!</p>'}</div>`;
+    this.renderItemDetail(st.detail);
+  }
+  renderItemDetail(uid) {
+    const it = uid ? this.game.findItem(uid) : null;
+    const el = this.$('inv-detail');
+    if (!it) { el.innerHTML = '<p class="muted">Highlight an item to inspect it.</p>'; return; }
+    const d = itemDef(it), r = RARITIES[it.rarity];
+    let stats = '';
+    if (it.kind === 'weapon') {
+      const lvl = this.game.save.data.upgrades.weapons?.[it.id] || 0;
+      const dmg = (d.dmg ?? d.dps) * r.mult * (1 + 0.1 * lvl);
+      stats = `<div class="kv"><span>${d.type === 'beam' ? 'DPS' : 'Damage'}</span><b>${dmg.toFixed(0)}</b></div><div class="kv"><span>Fire interval</span><b>${d.rate}s</b></div><div class="kv"><span>Type</span><b>${d.type}${d.tech ? ' · tech' : ''}${d.melee ? ' · melee' : ''}</b></div><div class="kv"><span>Workbench level</span><b>${lvl}</b></div>`;
+    } else if (it.kind === 'gadget') stats = `<div class="kv"><span>Cooldown</span><b>${(d.cd * (1 - 0.06 * it.rarity)).toFixed(1)}s</b></div><div class="kv"><span>Power</span><b>×${r.mult}</b></div>`;
+    else stats = `<div class="kv"><span>Defense</span><b>${Math.round(d.dr * r.mult * 100)}%</b></div>${d.shield ? `<div class="kv"><span>Shield</span><b>${Math.round(d.shield * r.mult)}</b></div>` : ''}${d.crit ? `<div class="kv"><span>Crit</span><b>+${Math.round(d.crit * r.mult * 100)}%</b></div>` : ''}${d.hpBonus ? `<div class="kv"><span>Max HP</span><b>+${Math.round(d.hpBonus * r.mult)}</b></div>` : ''}`;
+    el.innerHTML = `<h3 style="color:${r.color}">${esc(itemName(it))}</h3><p class="muted">${esc(d.desc)}</p>${stats}`;
+  }
+  render_pause() {
+    const inRun = this.game.run.active;
+    this.$('pause-abandon').classList.toggle('hidden', !inRun);
+    this.$('pause-sub').textContent = inRun ? `${this.game.world.dim.name} · Depth ${this.game.run.depth}` : "Rick's Garage";
+  }
+  render_upgrades() {
+    const g = this.game, save = g.save.data, up = save.upgrades;
+    const rows = g.upgradeList().map((u) => `<div class="up-row"><div><b>${esc(u.name)}</b> <span class="muted">Lv ${u.level}/${u.max}</span><div class="muted small">${esc(u.desc)}</div></div>
+      <button class="focusable buy" data-cmd="buyUpgrade" data-arg="${u.key}" ${u.level >= u.max || save.schmeckles < u.cost || save.parts < u.parts ? 'disabled' : ''}>${u.level >= u.max ? 'MAX' : `${u.cost} 🪙${u.parts ? ` + ${u.parts} ⚙` : ''}`}</button></div>`).join('');
+    this.$('upgrade-list').innerHTML = rows;
+    this.$('upgrade-wallet').innerHTML = `🪙 <b>${save.schmeckles}</b> Schmeckles &nbsp; ⚙ <b>${save.parts}</b> Parts &nbsp; 🌱 <b>${save.megaSeeds}</b> Mega Seeds`;
+  }
+  render_missions() {
+    const g = this.game, save = g.save.data;
+    const list = STORY.map((ch, i) => {
+      const done = i < save.story.chapter || (save.story.complete && i === STORY.length - 1);
+      const can = g.quests.canStartChapter(i);
+      const boss = BOSS_TYPES[ch.boss];
+      const lockMsg = ch.requires && save.story.keycards.length < ch.requires ? `Requires ${ch.requires} keycards` : 'Locked';
+      return `<button class="mission focusable ${done ? 'done' : ''} ${i === save.story.chapter && !save.story.complete ? 'default-focus' : ''}" data-cmd="startStory" data-arg="${i}" ${can ? '' : 'disabled'}>
+        <div class="m-title">${esc(ch.title)} ${done ? '✓' : ''}</div><div class="muted small">${esc(ch.intro)}</div><div class="m-boss">Boss: ${esc(boss.name)}${ch.keycard ? ` · Reward: ${esc(ch.keycard)}` : ''}${can ? '' : ` · 🔒 ${lockMsg}`}</div></button>`;
+    }).join('');
+    this.$('mission-list').innerHTML = list + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Portal Run</div><div class="muted small">Randomised dimensions, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
+  }
+  render_coop() {
+    const g = this.game, s = g.save.data.settings, net = g.coop.net;
+    const connected = g.coop.connected;
+    this.$('coop-mode-local').classList.toggle('sel', s.coopMode !== 'websocket');
+    this.$('coop-mode-ws').classList.toggle('sel', s.coopMode === 'websocket');
+    this.$('coop-url-row').classList.toggle('hidden', s.coopMode !== 'websocket');
+    this.$('coop-url').value = s.coopUrl; this.$('coop-room').value = s.coopRoom; this.$('coop-name').value = s.playerName; this.$('coop-rtc').checked = s.coopRtc;
+    this.$('coop-bots').textContent = s.bots;
+    this.$('coop-connect').textContent = connected ? 'Disconnect' : 'Connect';
+    this.$('coop-connect').dataset.cmd = connected ? 'coopDisconnect' : 'coopConnect';
+    const peers = net.peerList();
+    this.$('coop-status').innerHTML = connected
+      ? `<b class="ok">Connected</b> to room <b>${esc(net.room)}</b> as ${net.isHost ? '<b>HOST</b>' : 'client'} via ${net.mode === 'websocket' ? 'WebSocket relay' : 'BroadcastChannel'}.<ul>${peers.map((p) => `<li>${esc(p.name)} ${p.host ? '👑' : ''} ${p.p2p ? '<span class="ok">P2P</span>' : '<span class="muted">relay</span>'}</li>`).join('') || '<li class="muted">Waiting for players… open another tab/device with the same room.</li>'}</ul>`
+      : '<span class="muted">Offline — AI bot party fills empty slots.</span>';
+  }
+  render_settings() {
+    const s = this.game.save.data.settings;
+    for (const [k, v] of Object.entries({ master: s.master, music: s.music, sens: s.sens })) { const el = this.$('set-' + k); if (el) { el.value = v; this.$('val-' + k).textContent = Math.round(v * 100) + '%'; } }
+    this.$('set-invert').checked = s.invertY; this.$('set-fps').checked = s.showFps; this.$('set-shadows').checked = s.shadows;
+    this.$('set-bots').textContent = s.bots;
+    this.$('set-quality').textContent = s.quality === 'low' ? 'Performance' : 'High Detail';
+  }
+  render_controls() {}
+  render_quests() {
+    const save = this.game.save.data;
+    this.$('quest-log').innerHTML = STORY.map((ch, i) => {
+      const done = i < save.story.chapter || (save.story.complete && i === STORY.length - 1);
+      return `<div class="qlog ${done ? 'done' : ''} ${i === save.story.chapter ? 'cur' : ''}"><b>${esc(ch.title)}</b> ${done ? '✓' : i === save.story.chapter ? '◀ current' : ''}<p class="muted small">${esc(ch.intro)}</p></div>`;
+    }).join('') + `<p class="muted">Keycards: ${save.story.keycards.length}/4 · Allies rescued: ${save.story.rescued.length}/3 · Deaths: ${save.stats.deaths} · Best endless depth: ${save.stats.bestDepth}</p><button class="focusable" data-cmd="back">Back</button>`;
+  }
+  render_phoenix(d) {
+    if (!d) return;
+    this.$('phoenix-stats').innerHTML = `<div class="kv"><span>Depth reached</span><b>${d.depth}</b></div><div class="kv"><span>Enemies defeated</span><b>${d.kills}</b></div><div class="kv"><span>Schmeckles collected (kept)</span><b>${d.schmeckles}</b></div><div class="kv"><span>Mega Seeds collected (kept)</span><b>${d.megaSeeds}</b></div><div class="kv"><span>Run items lost</span><b>${d.lost}</b></div>`;
+  }
+  render_victory() {}
+
+  /* ---------------- HUD ---------------- */
+  show(el, on) { const e = typeof el === 'string' ? this.$(el) : el; e.classList.toggle('hidden', !on); }
+  setHudVisible(on) { this.show('hud', on); this.updateTouchVisibility(); }
+  set(id, value, prop = 'textContent') { if (this.cache[id + prop] === value) return; this.cache[id + prop] = value; const el = this.$(id); if (el) el[prop] = value; }
+  setStyle(id, prop, value) { const k = id + '.' + prop; if (this.cache[k] === value) return; this.cache[k] = value; const el = this.$(id); if (el) el.style[prop] = value; }
+  weaponChanged() { this.cache.weapons = null; }
+  hurtFlash(k) { const v = this.$('hurt-vignette'); v.style.opacity = Math.min(0.85, 0.25 + k * 2.5); clearTimeout(this._hv); this._hv = setTimeout(() => { v.style.opacity = 0; }, 140); }
+  update(dt) {
+    const g = this.game, p = g.localPlayer;
+    this.updateWorldText(dt);
+    this.updateAnnounce(dt);
+    if (!p || g.state !== 'play') return;
+    const st = p.stats;
+    this.set('pf-name', `${p.def.name}${g.coop.connected ? ' — ' + g.save.data.settings.playerName : ''}`);
+    this.setStyle('hp-fill', 'width', `${(p.hp / st.maxHp) * 100}%`);
+    this.set('hp-text', `${Math.ceil(p.hp)} / ${st.maxHp}`);
+    this.show('shield-bar', st.shieldMax > 0 || p.shield > 0);
+    this.setStyle('shield-fill', 'width', `${Math.min(100, (p.shield / Math.max(1, st.shieldMax || 60)) * 100)}%`);
+    this.show('rage-bar', p.armor?.id === 'purge_suit');
+    this.setStyle('rage-fill', 'width', `${p.rageT > 0 ? (p.rageT / 8) * 100 : p.rage}%`);
+    this.$('rage-bar').classList.toggle('raging', p.rageT > 0);
+    const buffs = [];
+    if (p.charId === 'morty' && p.hp < st.maxHp * 0.4) buffs.push('😱 Panic');
+    if (p.rageT > 0) buffs.push('😡 Rage');
+    if (p.carT > 0) buffs.push(`🚗 ${p.carT.toFixed(0)}s`);
+    if (p.squanchT > 0) buffs.push(`🐱 ${p.squanchT.toFixed(0)}s`);
+    if (p.clawsT > 0) buffs.push(`🗡️ ${p.clawsT.toFixed(0)}s`);
+    for (const [k, b] of Object.entries(p.buffs)) buffs.push(`${{ flask: '🍶', speed: '⚡', haste: '⏩', plumbus_dmg: '🩷', plumbus_shield: '🛡️', soar: '🪽' }[k] || '✨'} ${b.t.toFixed(0)}s`);
+    this.set('buffs', buffs.map((b) => `<span>${b}</span>`).join(''), 'innerHTML');
+    // abilities
+    const ab = [['dodge', p.def.dodge, p.def.dodgeName, p.cd.dodge, p.cdMax.dodge], ['special', p.def.special.id, p.def.special.name, p.cd.special, p.cdMax.special], ['alt', p.def.alt.id, p.def.alt.name, p.cd.alt, p.cdMax.alt], ['gadget', p.gadget?.id, p.gadget ? GADGETS[p.gadget.id].name : 'No Gadget', p.gadget ? p.cd.gadget : 0, p.cdMax.gadget]];
+    for (const [key, icon, name, cd, max] of ab) {
+      this.set(`ab-${key}-icon`, ICONS[icon] || '•');
+      this.set(`ab-${key}-name`, name);
+      this.setStyle(`ab-${key}-cd`, 'height', `${Math.max(0, cd / Math.max(0.01, max)) * 100}%`);
+      this.set(`ab-${key}-t`, cd > 0 ? cd.toFixed(cd < 3 ? 1 : 0) : '');
+    }
+    // weapons
+    const wkey = p.weapons.map((w) => w.uid).join() + '|' + p.wIndex + '|' + this.glyphSet;
+    if (this.cache.weapons !== wkey) {
+      this.cache.weapons = wkey;
+      this.$('weapon-slots').innerHTML = [0, 1, 2, 3].map((i) => {
+        const w = p.weapons[i];
+        if (!w) return `<div class="wslot empty"><span class="wnum">${i + 1}</span></div>`;
+        return `<div class="wslot ${i === p.wIndex ? 'active' : ''}" style="--rc:${RARITIES[w.rarity].color}"><span class="wnum">${i + 1}</span><span class="wname">${esc(WEAPONS[w.id].name)}</span></div>`;
+      }).join('') + `<div class="wswap">${glyphHTML('swap', this.glyphSet)}</div>`;
+    }
+    // currencies
+    const s = g.save.data;
+    this.set('cur-schm', String(s.schmeckles)); this.set('cur-seeds', String(s.megaSeeds)); this.set('cur-parts', String(s.parts));
+    this.set('dim-label', g.world.kind === 'hub' ? "Rick's Garage — C-137" : `${g.world.dim.name} · Depth ${g.run.depth}`);
+    // quest tracker
+    this.qtT -= dt;
+    if (this.qtT <= 0) {
+      this.qtT = 0.4;
+      const q = g.quests.tracker();
+      this.set('qt-title', q.title);
+      this.set('qt-lines', q.lines.map((l) => `<li class="${l.done ? 'done' : ''}">${l.done ? '✔' : '◇'} ${esc(l.text)}</li>`).join(''), 'innerHTML');
+    }
+    // boss bar
+    const boss = g.enemies.boss && !g.enemies.boss.dead ? g.enemies.boss : null;
+    this.show('boss-bar', !!boss);
+    if (boss) {
+      this.set('boss-name', boss.def.name); this.set('boss-title', boss.def.title);
+      this.setStyle('boss-fill', 'width', `${(boss.hp / boss.maxHp) * 100}%`);
+      this.$('boss-bar').classList.toggle('invuln', boss.invulnerable);
+      this.set('boss-phase', `Phase ${boss.phase + 1} / ${boss.def.phases.length}`);
+      this.set('boss-pips', boss.def.phases.slice(1).map((th) => `<i style="left:${th * 100}%"></i>`).join(''), 'innerHTML');
+    }
+    // party frames
+    const others = g.party.filter((m) => m !== p);
+    const pkey = others.map((m) => `${m.netId}:${Math.ceil(m.hp)}:${m.downed}:${m.dead}:${(m.reviveProgress * 10) | 0}`).join('|');
+    if (this.cache.party !== pkey) {
+      this.cache.party = pkey;
+      this.$('party-frames').innerHTML = others.map((m) => `<div class="pframe ${m.downed ? 'downed' : ''} ${m.dead ? 'dead' : ''}" style="--accent:${m.def.color}"><span class="pname">${m.isBot ? '🤖 ' : '🧑 '}${esc(m.kind === 'remote' ? m.name : m.def.name)}</span><div class="pbar"><i style="width:${(m.hp / m.stats.maxHp) * 100}%"></i></div>${m.downed ? `<span class="pdown">DOWNED ${m.reviveProgress > 0 ? Math.round(m.reviveProgress * 100) + '%' : ''}</span>` : ''}</div>`).join('');
+    }
+    this.updateCompass();
+    this.set('fps', g.save.data.settings.showFps ? `${g.fps.toFixed(0)} fps` : '');
+  }
+  updateCompass() {
+    const g = this.game, p = g.localPlayer;
+    const yaw = g.camYaw;
+    const strip = this.$('compass-markers');
+    const marks = [['N', 0, 0, 1], ['E', -1, 0, 0], ['S', 0, 0, -1], ['W', 1, 0, 0]].map(([l, x, , z]) => ({ label: l, x: p.pos.x + x * 1000, z: p.pos.z + z * 1000, cls: 'cardinal' }));
+    for (const o of g.objectiveMarkers()) marks.push(o);
+    const html = marks.map((m) => {
+      const a = Math.atan2(m.x - p.pos.x, m.z - p.pos.z);
+      let d = a - yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+      if (Math.abs(d) > 1.35) return '';
+      const x = 50 - (d / 1.35) * 50;
+      const dist = m.cls === 'cardinal' ? '' : `<small>${Math.round(Math.hypot(m.x - p.pos.x, m.z - p.pos.z))}m</small>`;
+      return `<div class="cmark ${m.cls}" style="left:${x.toFixed(1)}%">${m.label}${dist}</div>`;
+    }).join('');
+    this.set('compass-markers', html, 'innerHTML');
+  }
+  setPrompt(text, action = 'interact', progress = null) {
+    const el = this.$('interact-prompt');
+    if (!text) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const key = text + action + this.glyphSet;
+    if (this.cache.prompt !== key) { this.cache.prompt = key; this.$('interact-text').innerHTML = `${glyphHTML(action, this.glyphSet)} ${esc(text)}`; }
+    this.setStyle('interact-progress', 'width', progress != null ? `${progress * 100}%` : '0%');
+  }
+  rhythm(on, beat = 0, total = 16) {
+    const el = this.$('rhythm');
+    el.classList.toggle('hidden', !on);
+    if (!on) return;
+    el.innerHTML = `<div class="rh-title">SHOW ME WHAT YOU GOT!</div><div class="rh-beats">${Array.from({ length: total }, (_, i) => `<i class="${i < beat ? 'past' : i === beat ? 'now' : ''} ${i % 2 === 0 ? 'ring' : ''}"></i>`).join('')}</div><div class="rh-hint">${glyphHTML('jump', this.glyphSet)} Jump the rings!</div>`;
+  }
+
+  /* ---------------- announcements & toasts ---------------- */
+  announce(title, sub = '') { this.announceQ.push({ title, sub }); if (this.announceQ.length > 3) this.announceQ.shift(); }
+  updateAnnounce(dt) {
+    const el = this.$('announce');
+    this.announceT -= dt;
+    if (this.announceT <= 0 && this.announceQ.length) {
+      const a = this.announceQ.shift();
+      el.innerHTML = `<div class="a-title">${esc(a.title)}</div>${a.sub ? `<div class="a-sub">${esc(a.sub)}</div>` : ''}`;
+      el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+      this.announceT = 2.6;
+    }
+    if (this.announceT <= 0) el.classList.remove('show');
+  }
+  toast(text, color = '#e8f6ff') {
+    const box = this.$('toasts');
+    const el = document.createElement('div');
+    el.className = 'toast'; el.style.setProperty('--tc', color); el.textContent = text;
+    box.prepend(el);
+    while (box.children.length > 6) box.lastChild.remove();
+    setTimeout(() => el.classList.add('fade'), 3800);
+    setTimeout(() => el.remove(), 4500);
+  }
+  showLoading(text) { this.$('loading-text').textContent = text; this.$('loading').classList.add('open'); }
+  hideLoading() { this.$('loading').classList.remove('open'); }
+
+  /* ---------------- world-anchored text ---------------- */
+  number(pos, amount, o = {}) {
+    if (this.numbers.length > 40) { const old = this.numbers.shift(); old.el.remove(); }
+    const el = document.createElement('div');
+    el.className = 'dmg-num' + (o.crit ? ' crit' : '') + (o.big ? ' big' : '');
+    el.textContent = (o.prefix || '') + amount + (o.crit ? '!' : '');
+    if (o.color) el.style.color = typeof o.color === 'number' ? hex(o.color) : o.color;
+    this.worldLayer.appendChild(el);
+    this.numbers.push({ el, pos: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6)), t: 0, max: 0.9, vy: 2.2 });
+  }
+  say(text, anchor, color = '#ffffff') {
+    if (this.speech.length > 8) { const old = this.speech.shift(); old.el.remove(); }
+    for (const s of this.speech) if (s.anchor === anchor && anchor && anchor.isPlayer) { s.el.remove(); s.t = 99; }
+    const el = document.createElement('div');
+    el.className = 'speech'; el.textContent = text; el.style.setProperty('--sc', color);
+    this.worldLayer.appendChild(el);
+    this.speech.push({ el, anchor, t: 0, max: 2.4 });
+  }
+  updateWorldText(dt) {
+    const cam = this.game.camera, v = this.v, W = window.innerWidth, H = window.innerHeight;
+    const place = (el, p) => {
+      v.copy(p).project(cam);
+      if (v.z > 1 || v.z < -1) { el.style.display = 'none'; return; }
+      el.style.display = '';
+      el.style.transform = `translate(-50%,-50%) translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px)`;
+    };
+    for (let i = this.numbers.length - 1; i >= 0; i--) {
+      const n = this.numbers[i];
+      n.t += dt; n.pos.y += n.vy * dt; n.vy *= 0.94;
+      if (n.t > n.max) { n.el.remove(); this.numbers.splice(i, 1); continue; }
+      n.el.style.opacity = n.t > n.max * 0.6 ? 1 - (n.t - n.max * 0.6) / (n.max * 0.4) : 1;
+      place(n.el, n.pos);
+    }
+    for (let i = this.speech.length - 1; i >= 0; i--) {
+      const s = this.speech[i];
+      s.t += dt;
+      if (s.t > s.max) { s.el.remove(); this.speech.splice(i, 1); continue; }
+      const a = s.anchor;
+      const pos = a && a.pos ? v.set(a.pos.x, a.pos.y + (a.height || 2) + 0.5, a.pos.z).clone() : null;
+      if (!pos) { s.el.style.display = 'none'; continue; }
+      s.el.style.opacity = s.t > s.max - 0.4 ? (s.max - s.t) / 0.4 : 1;
+      place(s.el, pos);
+    }
+  }
+  clearWorldText() {
+    for (const n of this.numbers) n.el.remove(); for (const s of this.speech) s.el.remove(); this.numbers = []; this.speech = [];
+    this.announceQ = []; this.announceT = 0; this.$('announce').classList.remove('show'); this.rhythm(false);
+  }
+}
