@@ -141,7 +141,7 @@ export class InputManager {
         const a = btn.dataset.action;
         this.touch.held.add(a); this.touch.edges.add(a); btn.classList.add('pressed');
         btn._pid = e.pointerId; root.setPointerCapture?.(e.pointerId);
-        (this.touch.btnPointers ||= new Map()).set(e.pointerId, { a, btn });
+        (this.touch.btnPointers ||= new Map()).set(e.pointerId, { a, btn, lx: e.clientX, ly: e.clientY });
         return;
       }
       if (e.clientX < window.innerWidth * 0.45 && !this.touch.stick) {
@@ -156,6 +156,9 @@ export class InputManager {
     root.addEventListener('pointermove', (e) => {
       if (!isTouch(e)) return;
       const s = this.touch.stick, l = this.touch.look;
+      const bp = this.touch.btnPointers?.get(e.pointerId);
+      // hold the fire button and slide the finger to keep shooting while turning the camera
+      if (bp && bp.a === 'attack') { this.touch.lookDx += e.clientX - bp.lx; this.touch.lookDy += e.clientY - bp.ly; bp.lx = e.clientX; bp.ly = e.clientY; return; }
       if (s && s.id === e.pointerId) {
         const R = 56 * (this.stickScale || 1);
         let dx = e.clientX - s.ox, dy = e.clientY - s.oy;
