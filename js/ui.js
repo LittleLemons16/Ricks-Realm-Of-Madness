@@ -56,6 +56,7 @@ export class UI {
   updateTouchVisibility() {
     const want = this.game.input.touchOverlayWanted() && this.game.state === 'play' && !this.stack.length;
     this.$('touch-ui').classList.toggle('hidden', !want);
+    if (!want) this.game.input.resetTouch();
   }
 
   /* ---------------- screens + focus ---------------- */
