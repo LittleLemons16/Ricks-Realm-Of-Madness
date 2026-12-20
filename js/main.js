@@ -10,7 +10,7 @@ import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, A
 import { EnemyManager } from './enemies.js';
 import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY } from './story_multiplayer.js';
 import { UI } from './ui.js';
-import { buildCharacter, blinkRig, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
+import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
 
 /* ----------------------------------------------------------------------------
  * localStorage save manager
@@ -56,6 +56,10 @@ class Game {
   constructor() {
     this.canvas = document.getElementById('game');
     this.save = new SaveManager();
+    { // phones and Performance mode get lighter character/prop meshes; desktops keep full detail
+      const coarse = matchMedia?.('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+      setModelDetail(this.save.data.settings.quality === 'low' ? 0.5 : coarse ? 0.7 : 1);
+    }
     const S = this.save.data.settings;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
