@@ -10,7 +10,7 @@ import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, A
 import { EnemyManager } from './enemies.js';
 import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY } from './story_multiplayer.js';
 import { UI } from './ui.js';
-import { buildCharacter, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
+import { buildCharacter, blinkRig, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
 
 /* ----------------------------------------------------------------------------
  * localStorage save manager
@@ -187,6 +187,8 @@ class Game {
     b.armL.rotation.z = 0.15 + Math.sin(t * 2) * 0.05; b.armR.rotation.z = -0.15 - Math.sin(t * 2) * 0.05;
     b.armR.rotation.x = Math.sin(t * 1.3) * 0.2; b.head.rotation.y = Math.sin(t * 0.9) * 0.3;
     b.torso.position.y = Math.sin(t * 2.2) * 0.015;
+    if (b.foreL) { b.foreL.rotation.x = -0.2 - Math.sin(t * 1.7) * 0.06; b.foreR.rotation.x = -0.25 + Math.sin(t * 1.3) * 0.12; }
+    blinkRig(r, t, 2);
     SHARED_TIME.value += dt; // keeps the swirling portal shader animated
   }
 

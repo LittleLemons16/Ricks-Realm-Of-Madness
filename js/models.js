@@ -93,12 +93,25 @@ export function toonGradient() {
 export function toonMaterial(opts = {}) {
   return new THREE.MeshToonMaterial({ gradientMap: toonGradient(), ...opts });
 }
+/** Toon material with a soft cel rim light: gives characters a cleaner, polished silhouette. */
+export function rimToonMaterial(opts = {}) {
+  const m = toonMaterial(opts);
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+      float rimK = smoothstep(0.58, 0.72, rimF);
+      outgoingLight += (diffuseColor.rgb * 0.38 + vec3(0.06)) * rimK;
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'rimToon';
+  return m;
+}
 
 /** Screen-space-stable BackSide hull outline (supports instancing + fog). */
 export const OUTLINE_MATERIAL = new THREE.ShaderMaterial({
   uniforms: THREE.UniformsUtils.merge([
     THREE.UniformsLib.fog,
-    { thickness: { value: 0.0042 }, outlineColor: { value: new THREE.Color(0x07070d) } },
+    { thickness: { value: 0.0036 }, outlineColor: { value: new THREE.Color(0x07070d) } },
   ]),
   vertexShader: /* glsl */`
     uniform float thickness;
@@ -299,7 +312,7 @@ export function buildRig(key, defFn) {
     for (const name in def.parts) c.geos[name] = def.parts[name].build();
     rigCache.set(key, c);
   }
-  const material = toonMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const material = rimToonMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
   const root = new THREE.Group();
   const bones = {};
@@ -313,7 +326,7 @@ export function buildRig(key, defFn) {
     (b.parent ? bones[b.parent] : root).add(g);
     const geos = c.geos[name];
     if (geos) {
-      if (geos.solid) { const m = new THREE.Mesh(geos.solid, material); m.castShadow = true; addOutline(m); g.add(m); }
+      if (geos.solid) { const m = new THREE.Mesh(geos.solid, material); m.castShadow = !b.noOutline; if (!b.noOutline) addOutline(m); g.add(m); }
       if (geos.glow) { g.add(new THREE.Mesh(geos.glow, glowMaterial)); }
     }
   }
@@ -322,56 +335,128 @@ export function buildRig(key, defFn) {
 
 /* ----------------------------------------------------------------------------
  * Humanoid generator
+ * Tapered limbs with elbow/knee bones, sculpted torso, mitten hands,
+ * two-tone shoes and expressive eyes on their own 'eyes' bone (for blinking).
  * ------------------------------------------------------------------------- */
+const tint = (c, k) => { const o = new THREE.Color(c); return k >= 0 ? o.lerp(new THREE.Color(0xffffff), k) : o.multiplyScalar(1 + k); };
+const lum = (c) => { const o = new THREE.Color(c); return 0.3 * o.r + 0.59 * o.g + 0.11 * o.b; };
+/** Resample a lathe profile through a smooth spline so toon bands stay clean (no facets). */
+function smoothProfile(pts, n = 36) {
+  const c = new THREE.SplineCurve(pts.map((p) => new THREE.Vector2(p[0], p[1])));
+  return c.getPoints(n).map((v) => [Math.max(0.0001, v.x), v.y]);
+}
+/** Smooth tapered limb segment hanging down from its pivot: radius r0 at the joint, r1 at the far end, rounded caps. */
+function taper(r0, r1, len, seg = 22) {
+  const pts = [], n = 6;
+  for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + (i / n) * (Math.PI / 2); pts.push([Math.max(0.0001, Math.cos(a) * r1), -len + Math.sin(a) * r1]); }
+  for (let i = 1; i <= n; i++) { const a = (i / n) * (Math.PI / 2); pts.push([Math.max(0.0001, Math.cos(a) * r0), Math.sin(a) * r0]); }
+  return G.lathe(pts, seg);
+}
+/** Blink factor (eye height scale) for a rig at time t: quick close every few seconds. */
+export function blinkRig(rig, t, seed = 0) {
+  const e = rig.bones.eyes; if (!e) return;
+  seed = Number.isFinite(+seed) ? Math.abs(+seed) : String(seed).length;
+  const period = 3.1 + (seed % 7) * 0.37;
+  const ph = (t + seed * 1.37) % period;
+  const k = ph < 0.13 ? Math.abs(ph / 0.065 - 1) : 1;
+  e.scale.y = 0.08 + 0.92 * k;
+}
 function humanoid(key, opts, extra) {
   return buildRig(key, () => {
     const d = Object.assign({
       legLen: 0.82, legR: 0.1, hipW: 0.13, torsoLen: 0.62, torsoR: 0.22, torsoScale: [1.12, 1, 0.82],
       shoulderW: 0.29, armLen: 0.64, armR: 0.075, armY: null, headR: 0.25, headScale: [1, 1.05, 1], neck: 0.07,
       skin: 0xf2c9a0, shirt: 0x8888cc, pants: 0x553322, shoes: 0x222222, hands: null, sleeves: true,
-      eyeScale: 1, eyeWhite: 0xffffff, pupil: 0x111111, noEyes: false, noTorso: false, noNeck: false,
+      eyeScale: 1, eyeWhite: 0xffffff, pupil: 0x111111, iris: null, brows: null, browTilt: 0, ears: false,
+      belt: undefined, noEyes: false, noTorso: false, noNeck: false,
     }, opts);
     const armY = d.armY != null ? d.armY : d.torsoLen - 0.05;
-    const bones = {
-      hips: { parent: null, pos: [0, d.legLen, 0] },
-      torso: { parent: 'hips', pos: [0, 0, 0] },
-      head: { parent: 'torso', pos: [0, d.torsoLen + d.neck, 0] },
-      armL: { parent: 'torso', pos: [d.shoulderW, armY, 0] },
-      armR: { parent: 'torso', pos: [-d.shoulderW, armY, 0] },
-      handL: { parent: 'armL', pos: [0, -d.armLen, 0] },
-      handR: { parent: 'armR', pos: [0, -d.armLen, 0] },
-      legL: { parent: 'hips', pos: [d.hipW, 0, 0] },
-      legR: { parent: 'hips', pos: [-d.hipW, 0, 0] },
-      shoulderR: { parent: 'torso', pos: [-d.shoulderW * 0.85, armY + 0.1, -0.02] },
-      back: { parent: 'torso', pos: [0, d.torsoLen * 0.6, -d.torsoR * d.torsoScale[2]] },
-    };
-    const P = {}; for (const k in bones) P[k] = new PartBuilder();
-    for (const s of ['L', 'R']) {
-      P['leg' + s].add(G.capsule(d.legR, d.legLen - d.legR * 2 - 0.05), d.pants, { pos: [0, -d.legLen / 2 + 0.03, 0] });
-      P['leg' + s].add(G.sphere(d.legR * 1.3, 24, 16), d.shoes, { pos: [0, -d.legLen + 0.07, 0.06], scale: [1, 0.62, 1.65] });
-      P['arm' + s].add(G.capsule(d.armR, d.armLen - d.armR * 2), d.sleeves ? d.shirt : d.skin, { pos: [0, -d.armLen / 2, 0] });
-      P['arm' + s].add(G.sphere(d.armR * 1.15, 20, 14), d.sleeves ? d.shirt : d.skin, { pos: [0, 0, 0] });
-      P['hand' + s].add(G.sphere(d.armR * 1.35, 20, 14), d.hands ?? d.skin, { scale: [1, 1.1, 0.9] });
-    }
-    if (!d.noTorso) {
-      P.torso.add(G.capsule(d.torsoR, d.torsoLen - d.torsoR * 1.1), d.shirt, { pos: [0, d.torsoLen / 2, 0], scale: d.torsoScale });
-      P.hips.add(G.sphere(d.torsoR * 0.95, 28, 18), d.pants, { pos: [0, 0.02, 0], scale: [d.torsoScale[0] * 1.02, 0.6, d.torsoScale[2] * 1.05] });
-    }
-    if (!d.noNeck) P.torso.add(G.cyl(d.headR * 0.3, d.headR * 0.36, d.neck + 0.12, 24), d.skin, { pos: [0, d.torsoLen + d.neck / 2, 0] });
+    const upper = d.armLen * 0.5, lower = d.armLen - upper;
+    const thigh = d.legLen * 0.5, shin = d.legLen - thigh;
     const hs = d.headScale;
     const hc = [0, d.headR * hs[1] * 0.92, 0];
     const hr = [d.headR * hs[0], d.headR * hs[1], d.headR * hs[2]];
     const surf = (dir, k = 1) => { const v = new THREE.Vector3(...dir).normalize(); return [hc[0] + v.x * hr[0] * k, hc[1] + v.y * hr[1] * k, hc[2] + v.z * hr[2] * k]; };
-    P.head.add(G.sphere(d.headR, 40, 30), d.skin, { pos: hc, scale: hs });
+    const eyeY = surf([0.36, 0.16, 0.92], 0.9)[1];
+    const bones = {
+      hips: { parent: null, pos: [0, d.legLen, 0] },
+      torso: { parent: 'hips', pos: [0, 0, 0] },
+      head: { parent: 'torso', pos: [0, d.torsoLen + d.neck, 0] },
+      eyes: { parent: 'head', pos: [0, eyeY, 0], noOutline: true },
+      armL: { parent: 'torso', pos: [d.shoulderW, armY, 0] },
+      armR: { parent: 'torso', pos: [-d.shoulderW, armY, 0] },
+      foreL: { parent: 'armL', pos: [0, -upper, 0] },
+      foreR: { parent: 'armR', pos: [0, -upper, 0] },
+      handL: { parent: 'foreL', pos: [0, -lower, 0] },
+      handR: { parent: 'foreR', pos: [0, -lower, 0] },
+      legL: { parent: 'hips', pos: [d.hipW, 0, 0] },
+      legR: { parent: 'hips', pos: [-d.hipW, 0, 0] },
+      shinL: { parent: 'legL', pos: [0, -thigh, 0] },
+      shinR: { parent: 'legR', pos: [0, -thigh, 0] },
+      shoulderR: { parent: 'torso', pos: [-d.shoulderW * 0.85, armY + 0.1, -0.02] },
+      back: { parent: 'torso', pos: [0, d.torsoLen * 0.6, -d.torsoR * d.torsoScale[2]] },
+    };
+    const P = {}; for (const k in bones) P[k] = new PartBuilder();
+    const sleeve = d.sleeves ? d.shirt : d.skin;
+    const hand = d.hands ?? d.skin;
+    const sole = lum(d.shoes) < 0.35 ? tint(d.shoes, 0.32) : tint(d.shoes, -0.28);
+    const pantsDistinct = d.pants !== d.skin && d.pants !== d.shoes;
+    for (const s of ['L', 'R']) {
+      const sx = s === 'L' ? 1 : -1;
+      // legs: thigh + shin with a soft knee, pant cuff, shoe with sole + toe cap
+      P['leg' + s].add(taper(d.legR * 1.12, d.legR * 0.96, thigh), d.pants, { pos: [0, 0.02, 0] });
+      P['shin' + s].add(taper(d.legR * 0.96, d.legR * 0.8, shin - 0.09), d.pants);
+      if (pantsDistinct) P['shin' + s].add(G.torus(d.legR * 0.84, d.legR * 0.17, 10, 28), tint(d.pants, -0.18), { pos: [0, -shin + 0.11, 0], rot: [Math.PI / 2, 0, 0] });
+      P['shin' + s].add(G.sphere(d.legR * 1.3, 26, 18), d.shoes, { pos: [0, -shin + 0.08, 0.05], scale: [1, 0.66, 1.6] });
+      P['shin' + s].add(G.sphere(d.legR * 1.2, 22, 14), d.shoes, { pos: [0, -shin + 0.065, d.legR * 1.05], scale: [0.98, 0.62, 0.9] });
+      P['shin' + s].add(G.sphere(d.legR * 1.36, 26, 12), sole, { pos: [0, -shin + 0.03, 0.06], scale: [1.03, 0.22, 1.66] });
+      // arms: upper arm + forearm with soft elbow, cuff, mitten hand with thumb
+      P['arm' + s].add(G.sphere(d.armR * 1.18, 22, 16), sleeve, { scale: [1, 0.95, 1] });
+      P['arm' + s].add(taper(d.armR * 1.05, d.armR * 0.94, upper), sleeve);
+      P['fore' + s].add(taper(d.armR * 0.94, d.armR * 0.8, lower - d.armR * 0.6), sleeve);
+      if (d.sleeves && d.shirt !== d.skin) P['fore' + s].add(G.torus(d.armR * 0.84, d.armR * 0.2, 10, 24), tint(d.shirt, -0.15), { pos: [0, -lower + d.armR * 0.75, 0], rot: [Math.PI / 2, 0, 0] });
+      P['hand' + s].add(G.sphere(d.armR * 1.28, 22, 16), hand, { pos: [0, -d.armR * 0.25, 0.01], scale: [0.92, 1.12, 0.82] });
+      P['hand' + s].add(G.capsule(d.armR * 0.42, d.armR * 0.55, 6, 12), hand, { pos: [-sx * d.armR * 0.55, -d.armR * 0.05, d.armR * 0.62], dir: [-sx * 0.35, -0.55, 1] });
+    }
+    if (!d.noTorso) {
+      const r = d.torsoR, L = d.torsoLen;
+      const prof = smoothProfile([[0.0001, -0.06], [0.7 * r, -0.04], [0.92 * r, 0.06], [0.9 * r, 0.3 * L], [0.97 * r, 0.55 * L], [1.03 * r, 0.75 * L], [1.0 * r, 0.9 * L], [0.8 * r, 0.99 * L], [0.4 * r, L + 0.035], [0.0001, L + 0.05]], 40);
+      P.torso.add(G.lathe(prof, 44), d.shirt, { scale: d.torsoScale });
+      // deltoids bridge the torso into the arms so shoulders read as one body, not ball joints
+      for (const sx of [1, -1]) P.torso.add(G.sphere(d.armR * 1.32, 24, 16), sleeve, { pos: [sx * (d.shoulderW - d.armR * 0.4), armY + d.armR * 0.1, 0], scale: [1.18, 0.9, 1.02] });
+      P.torso.add(G.torus(r * 0.36, r * 0.09, 10, 28), tint(d.shirt, -0.12), { pos: [0, L + 0.025, 0], rot: [Math.PI / 2, 0, 0], scale: [d.torsoScale[0], d.torsoScale[2], 1] });
+      P.hips.add(G.sphere(r * 0.95, 30, 18), d.pants, { pos: [0, 0.02, 0], scale: [d.torsoScale[0] * 1.02, 0.6, d.torsoScale[2] * 1.05] });
+      const belt = d.belt !== undefined ? d.belt : (d.pants !== d.shirt ? tint(d.pants, -0.45).getHex() : null);
+      if (belt != null) {
+        P.hips.add(G.torus(r * 0.93, r * 0.11, 10, 40), belt, { pos: [0, 0.07, 0], rot: [Math.PI / 2, 0, 0], scale: [d.torsoScale[0] * 1.0, d.torsoScale[2] * 1.06, 1] });
+        P.hips.add(G.roundBox(r * 0.42, r * 0.3, r * 0.12, 0.02, 12), 0xd8c070, { pos: [0, 0.07, r * 0.98 * d.torsoScale[2]] });
+      }
+    }
+    if (!d.noNeck) P.torso.add(G.cyl(d.headR * 0.3, d.headR * 0.36, d.neck + 0.12, 24), d.skin, { pos: [0, d.torsoLen + d.neck / 2, 0] });
+    P.head.add(G.sphere(d.headR, 44, 32), d.skin, { pos: hc, scale: hs });
+    if (d.ears) {
+      for (const sx of [1, -1]) {
+        const ep = surf([sx, 0.02, 0.05], 0.96);
+        P.head.add(G.sphere(d.headR * 0.17, 18, 12), d.skin, { pos: ep, scale: [0.55, 1, 0.75] });
+        P.head.add(G.sphere(d.headR * 0.1, 14, 10), tint(d.skin, -0.2), { pos: [ep[0] + sx * d.headR * 0.035, ep[1], ep[2] + d.headR * 0.02], scale: [0.4, 0.9, 0.6] });
+      }
+    }
     if (!d.noEyes) {
       for (const sx of [1, -1]) {
         const er = d.headR * 0.21 * d.eyeScale;
-        const ep = surf([0.36 * sx, 0.16, 0.92], 0.9);
-        P.head.add(G.sphere(er, 24, 18), d.eyeWhite, { pos: ep, scale: [1, 1.1, 0.75] });
-        P.head.add(G.sphere(er * 0.32, 14, 10), d.pupil, { pos: [ep[0] - sx * er * 0.05, ep[1], ep[2] + er * 0.62] });
+        const ep = surf([0.36 * sx, 0.16, 0.92], 0.9); ep[1] -= eyeY;
+        P.eyes.add(G.sphere(er, 26, 20), d.eyeWhite, { pos: ep, scale: [1, 1.1, 0.75] });
+        const front = [ep[0] - sx * er * 0.05, ep[1], ep[2] + er * 0.6];
+        if (d.iris != null) P.eyes.add(G.sphere(er * 0.46, 18, 12), d.iris, { pos: [front[0], front[1], front[2] - er * 0.04], scale: [1, 1, 0.5] });
+        P.eyes.add(G.sphere(er * (d.iris != null ? 0.26 : 0.34), 16, 12), d.pupil, { pos: [front[0], front[1], front[2] + er * 0.05], scale: [1, 1, 0.6] });
+        P.eyes.add(G.sphere(er * 0.12, 10, 8), 0xffffff, { pos: [front[0] + er * 0.13, front[1] + er * 0.15, front[2] + er * 0.17] });
+        if (d.brows != null) {
+          const bp = surf([0.36 * sx, 0.5, 0.86], 1.0);
+          P.head.add(G.capsule(er * 0.22, er * 1.05, 6, 12), d.brows, { pos: bp, rot: [0, 0, Math.PI / 2 + sx * d.browTilt] });
+        }
       }
     }
-    const ctx = { d, P, bones, hc, hr, surf };
+    const ctx = { d, P, bones, hc, hr, surf, eyeY };
     if (extra) extra(ctx);
     const height = d.legLen + d.torsoLen + d.neck + d.headR * hs[1] * 2;
     return { bones, parts: P, dims: { ...d, height, hc, hr } };
@@ -384,13 +469,20 @@ function humanoid(key, opts, extra) {
 const CHAR_BUILDERS = {
   rick: (variant) => humanoid('rick' + variant, {
     legLen: 0.92, legR: 0.095, torsoLen: 0.66, torsoR: 0.2, shoulderW: 0.28, armLen: 0.7, headR: 0.25, headScale: [0.95, 1.18, 1.02],
-    skin: 0xead6be, shirt: 0x9fd4e8, pants: 0x7a5233, shoes: 0x3a2a1e, sleeves: true,
+    skin: 0xead6be, shirt: 0x9fd4e8, pants: 0x7a5233, shoes: 0x3a2a1e, sleeves: true, ears: true,
   }, ({ d, P, surf, hc }) => {
     const coat = 0xf4f6f6;
     // flared lab coat, open at the front
-    P.torso.add(G.lathe([[0.2, -0.62], [0.33, -0.6], [0.3, -0.2], [0.25, 0.25], [0.24, 0.55], [0.2, 0.7], [0.12, 0.74]], 48, 0.55, TAU - 1.1), coat, { scale: [1.15, 1, 0.92] });
+    P.torso.add(G.lathe([[0.22, -0.62], [0.34, -0.6], [0.32, -0.2], [0.27, 0.22], [0.27, 0.5], [0.25, 0.62], [0.2, 0.7], [0.12, 0.74]], 48, 0.6, TAU - 1.2), coat, { scale: [1.15, 1, 0.95] });
+    P.torso.add(G.roundBox(0.05, 0.07, 0.02, 0.008, 8), 0x3a6ec8, { pos: [-0.17, d.torsoLen - 0.24, 0.24], rot: [-0.1, -0.35, 0] });
     P.torso.add(G.torus(0.13, 0.04, 12, 32), coat, { pos: [0, d.torsoLen + 0.01, 0], rot: [Math.PI / 2, 0, 0], scale: [1.25, 1, 1] });
-    for (const s of ['L', 'R']) P['arm' + s].add(G.capsule(d.armR * 1.25, d.armLen * 0.72), coat, { pos: [0, -d.armLen * 0.4, 0] });
+    for (const s of ['L', 'R']) {
+      P['arm' + s].add(G.sphere(d.armR * 1.42, 22, 16), coat);
+      const sx = s === 'L' ? 1 : -1;
+      P.torso.add(G.sphere(d.armR * 1.6, 24, 16), coat, { pos: [sx * (d.shoulderW - d.armR * 0.4), d.torsoLen - 0.05 + d.armR * 0.1, 0], scale: [1.18, 0.92, 1.05] });
+      P['arm' + s].add(taper(d.armR * 1.3, d.armR * 1.22, d.armLen * 0.5), coat);
+      P['fore' + s].add(taper(d.armR * 1.22, d.armR * 1.2, d.armLen * 0.36), coat);
+    }
     // spiky blue-grey hair
     const hair = 0xa6d5e6;
     const spikes = [[0, 0.95, -0.25], [0.45, 0.75, -0.45], [-0.45, 0.75, -0.45], [0.75, 0.35, -0.55], [-0.75, 0.35, -0.55], [0.3, 0.45, -0.85], [-0.3, 0.45, -0.85], [0, 0.65, -0.75], [0.85, 0.05, -0.4], [-0.85, 0.05, -0.4]];
@@ -406,7 +498,7 @@ const CHAR_BUILDERS = {
   morty: (variant) => humanoid('morty' + variant, {
     legLen: 0.56, legR: 0.1, torsoLen: 0.5, torsoR: 0.21, shoulderW: 0.26, armLen: 0.5, headR: 0.31, headScale: [1.05, 0.98, 1],
     skin: 0xf3cfa4, shirt: variant === 'evil' ? 0x2e2f4a : 0xf3dc4b, pants: variant === 'evil' ? 0x1c1c28 : 0x2f63b8, shoes: 0xeeeeee,
-    eyeScale: 1.15,
+    eyeScale: 1.15, ears: true, brows: 0x5a3216, browTilt: -0.12,
   }, ({ d, P, surf, hc }) => {
     P.head.add(G.hemi(d.headR * 1.04, 1.45, 36, 20), 0x6a3d1c, { pos: [hc[0], hc[1] + 0.03, hc[2] - 0.03], rot: [-0.45, 0, 0], scale: [1.05, 1.02, 1.06] });
     P.head.add(G.capsule(0.022, 0.1, 6, 10), 0x7a3a3a, { pos: surf([0, -0.42, 0.9], 0.99), rot: [0, 0, Math.PI / 2] });
@@ -418,22 +510,25 @@ const CHAR_BUILDERS = {
   }),
   summer: (variant) => humanoid('summer' + variant, {
     legLen: 0.78, legR: 0.09, torsoLen: 0.56, torsoR: 0.18, shoulderW: 0.24, armLen: 0.6, armR: 0.065, headR: 0.25,
-    skin: 0xf3cfa4, shirt: 0xf26aa2, pants: 0xf6f6f6, shoes: 0x333344, sleeves: false,
+    skin: 0xf3cfa4, shirt: 0xf26aa2, pants: 0xf6f6f6, shoes: 0x333344, sleeves: false, ears: true, brows: 0xb8471f, browTilt: 0.1, iris: 0x3a7a4a,
   }, ({ d, P, surf, hc }) => {
     const hair = 0xd9562a;
     P.head.add(G.hemi(d.headR * 1.05, 1.6, 36, 20), hair, { pos: [hc[0], hc[1] + 0.02, hc[2] - 0.04], rot: [-0.6, 0, 0], scale: [1.04, 1.06, 1.08] });
     P.head.add(G.capsule(0.08, 0.32, 8, 16), hair, { pos: [0, hc[1] + 0.05, -d.headR * 1.15], rot: [0.5, 0, 0] });
     P.head.add(G.torus(0.07, 0.025, 10, 24), 0xffffff, { pos: [0, hc[1] + 0.18, -d.headR * 1.0], rot: [0.9, 0, 0] });
-    P.torso.add(G.capsule(d.torsoR * 1.02, d.torsoLen * 0.42), d.shirt, { pos: [0, d.torsoLen * 0.62, 0], scale: [1.15, 1, 0.85] });
+    for (const sx of [1, -1]) P.head.add(G.capsule(0.05, 0.17, 8, 14), hair, { pos: surf([0.92 * sx, -0.15, 0.12], 1.0), rot: [0.1, 0, -0.12 * sx] });
+    P.head.add(G.sphere(d.headR * 0.55, 28, 16), hair, { pos: surf([0.25, 0.72, 0.62], 0.93), scale: [1.5, 0.42, 0.75], rot: [0.5, 0, -0.25] });
+    P.head.add(G.torus(0.04, 0.011, 8, 20, Math.PI), 0x8a3a3a, { pos: surf([0, -0.42, 0.9], 0.99), rot: [0, 0, Math.PI] });
   }),
   birdperson: (variant) => humanoid('birdperson' + variant, {
     legLen: 0.95, legR: 0.09, torsoLen: 0.72, torsoR: 0.22, shoulderW: 0.3, armLen: 0.7, headR: 0.22, headScale: [0.9, 1.08, 1.15],
-    skin: variant === 'phoenix' ? 0xe0542a : 0x8a5a33, shirt: variant === 'phoenix' ? 0x3a2b44 : 0x8a5a33, pants: variant === 'phoenix' ? 0x2b2233 : 0x5a3a22, shoes: 0xe7b53b, hands: 0xe7b53b,
+    skin: variant === 'phoenix' ? 0xe0542a : 0x8a5a33, shirt: variant === 'phoenix' ? 0x3a2b44 : 0x8a5a33, pants: variant === 'phoenix' ? 0x2b2233 : 0x5a3a22, shoes: 0xe7b53b, hands: 0xe7b53b, belt: null,
     eyeWhite: variant === 'phoenix' ? 0xff4040 : 0xfff3c0, eyeScale: 0.8,
   }, ({ d, P, surf, hc }) => {
     const phoenix = variant === 'phoenix';
     P.torso.add(G.sphere(d.torsoR * 0.95, 28, 20), phoenix ? 0x6e6e80 : 0xc7a27a, { pos: [0, d.torsoLen * 0.55, d.torsoR * 0.35], scale: [1, 1.3, 0.6] });
     P.head.add(G.cone(0.07, 0.3, 24), 0xe7b53b, { pos: surf([0, -0.15, 1], 1.15), dir: [0, -0.3, 1] });
+    P.head.add(G.cone(0.045, 0.18, 18), 0xc9962a, { pos: surf([0, -0.38, 1], 1.08), dir: [0, -0.55, 1] });
     const crest = phoenix ? 0xffa020 : 0xb3402f;
     for (let i = 0; i < 4; i++) {
       const p = surf([0, 0.7 - i * 0.15, -0.4 - i * 0.2], 0.9);
@@ -441,7 +536,7 @@ const CHAR_BUILDERS = {
       if (phoenix) P.head.glowAdd(G.cone(0.05, 0.36, 18), crest, { pos: p, dir });
       else P.head.add(G.cone(0.05, 0.34, 18), crest, { pos: p, dir });
     }
-    P.torso.add(G.torus(d.torsoR * 1.12, 0.028, 10, 40), 0x3a2a1a, { pos: [0, d.torsoLen * 0.5, 0], rot: [Math.PI / 2, 0, 0.4], scale: [1.1, 0.85, 1] });
+    P.torso.add(G.torus(d.torsoR * 1.2, 0.03, 10, 40), 0x3a2a1a, { pos: [0, d.torsoLen * 0.5, 0], rot: [Math.PI / 2, 0, 0.4], scale: [1.1, 0.85, 1] });
     for (const sx of [1, -1]) {
       const wing = [0.38 * sx, -0.1, -0.06];
       const tint = phoenix ? 0xff6a1a : 0x7a4a2a;
@@ -453,7 +548,7 @@ const CHAR_BUILDERS = {
   }),
   squanchy: (variant) => humanoid('squanchy' + variant, {
     legLen: 0.5, legR: 0.11, torsoLen: 0.5, torsoR: 0.24, shoulderW: 0.28, armLen: 0.52, armR: 0.085, headR: 0.3, headScale: [1.08, 0.95, 1],
-    skin: 0xe8892e, shirt: 0xe8892e, pants: 0xe8892e, shoes: 0xe8892e, sleeves: false, eyeScale: 1.05,
+    skin: 0xe8892e, shirt: 0xe8892e, pants: 0xe8892e, shoes: 0xe8892e, sleeves: false, eyeScale: 1.05, belt: null,
   }, ({ d, P, surf, hc }) => {
     for (const sx of [1, -1]) {
       P.head.add(G.cone(0.11, 0.3, 24), 0xe8892e, { pos: surf([0.55 * sx, 0.8, -0.05], 0.85), dir: [0.35 * sx, 1, 0] });
@@ -688,7 +783,7 @@ export function buildTurret() {
 const ENEMY_BUILDERS = {
   gromflomite: () => humanoid('gromflomite', {
     legLen: 0.8, legR: 0.08, torsoLen: 0.6, torsoR: 0.19, shoulderW: 0.26, armLen: 0.62, armR: 0.06, headR: 0.25, headScale: [1.05, 0.95, 1.15],
-    skin: 0x9cc5c9, shirt: 0x2b3f73, pants: 0x22325c, shoes: 0x111622, noEyes: true,
+    skin: 0x9cc5c9, shirt: 0x2b3f73, pants: 0x22325c, shoes: 0x111622, noEyes: true, belt: 0xd4af37,
   }, ({ P, surf, hc, d }) => {
     for (const sx of [1, -1]) {
       P.head.add(G.sphere(0.12, 28, 20), 0x2a0e1a, { pos: surf([0.55 * sx, 0.15, 0.75], 0.92), scale: [0.9, 1.15, 0.85] });
@@ -723,12 +818,12 @@ const ENEMY_BUILDERS = {
       const a = -0.9 + (i / 6) * 1.8;
       P.head.add(G.cone(0.025, 0.09, 10), 0xfff6e0, { pos: [Math.sin(a) * 0.16, hc[1] + 0.03, 0.33 + Math.cos(a) * 0.02], dir: [0, -1, 0.2] });
     }
-    P.armL.add(G.blob(0.16, 0.3, 11), 0xb35e6b, { pos: [0.05, -0.75, 0.05] });
-    P.armR.add(G.blob(0.2, 0.3, 13), 0xb35e6b, { pos: [-0.05, -0.75, 0.05] });
+    P.handL.add(G.blob(0.16, 0.3, 11), 0xb35e6b, { pos: [0.05, 0.05, 0.05] });
+    P.handR.add(G.blob(0.2, 0.3, 13), 0xb35e6b, { pos: [-0.05, 0.05, 0.05] });
   }),
   gear: () => humanoid('gearperson', {
     legLen: 0.82, legR: 0.09, torsoLen: 0.62, torsoR: 0.21, shoulderW: 0.3, armLen: 0.64, armR: 0.07, headR: 0.22,
-    skin: 0xa8b0b8, shirt: 0x7d8792, pants: 0x5a6470, shoes: 0x3a4048, sleeves: true, noEyes: true,
+    skin: 0xa8b0b8, shirt: 0x7d8792, pants: 0x5a6470, shoes: 0x3a4048, sleeves: true, noEyes: true, belt: 0x8a7448,
   }, ({ P, hc }) => {
     P.head.add(G.gear(0.32, 0.14, 10), 0xb8a070, { pos: [0, hc[1] + 0.02, 0] });
     P.head.glowAdd(G.sphere(0.07, 16, 12), 0xffb030, { pos: [0, hc[1] + 0.02, 0.12] });
@@ -762,7 +857,7 @@ export function buildBoss(type) {
     case 'phoenixperson': return buildCharacter('birdperson', 'phoenix');
     case 'tammy': return humanoid('tammy', {
       legLen: 0.82, legR: 0.09, torsoLen: 0.56, torsoR: 0.18, shoulderW: 0.24, armLen: 0.6, armR: 0.06, headR: 0.24,
-      skin: 0xf6d2b0, shirt: 0xff7ab8, pants: 0x3a5aa0, shoes: 0xffffff, sleeves: false,
+      skin: 0xf6d2b0, shirt: 0xff7ab8, pants: 0x3a5aa0, shoes: 0xffffff, sleeves: false, ears: true, brows: 0xc8a840,
     }, ({ P, hc, d }) => {
       P.head.add(G.hemi(d.headR * 1.06, 1.7, 36, 20), 0xf7dd6a, { pos: [hc[0], hc[1] + 0.02, hc[2] - 0.05], rot: [-0.6, 0, 0], scale: [1.05, 1.08, 1.1] });
       P.head.add(G.capsule(0.11, 0.36, 8, 16), 0xf7dd6a, { pos: [0, hc[1] - 0.18, -d.headR * 0.85] });
@@ -771,7 +866,7 @@ export function buildBoss(type) {
     });
     case 'devil': return humanoid('devil', {
       legLen: 0.9, legR: 0.1, torsoLen: 0.68, torsoR: 0.23, shoulderW: 0.3, armLen: 0.68, headR: 0.24, headScale: [0.95, 1.12, 1],
-      skin: 0xd8826a, shirt: 0x1d1a24, pants: 0x1d1a24, shoes: 0x0c0c0c, eyeWhite: 0xfff2a0, pupil: 0xb00000,
+      skin: 0xd8826a, shirt: 0x1d1a24, pants: 0x1d1a24, shoes: 0x0c0c0c, eyeWhite: 0xfff2a0, pupil: 0xb00000, ears: true, brows: 0x2a0a0a, browTilt: -0.35,
     }, ({ P, surf, hc, d }) => {
       for (const sx of [1, -1]) P.head.add(G.cone(0.055, 0.28, 20), 0x2a0a0a, { pos: surf([0.45 * sx, 0.85, 0.2], 0.85), dir: [0.45 * sx, 1, 0.15] });
       P.head.add(G.cone(0.07, 0.22, 20), 0x4a3a3a, { pos: surf([0, -0.95, 0.4], 1.02), dir: [0, -1, 0.3] });

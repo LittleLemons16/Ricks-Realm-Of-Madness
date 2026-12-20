@@ -4,7 +4,7 @@
 // with telegraphed attacks, health bars, shockwaves and the Cromulon rhythm phase.
 // =============================================================================
 import * as THREE from 'three';
-import { buildEnemy, buildBoss, G, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU } from './models.js';
+import { buildEnemy, blinkRig, buildBoss, G, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU } from './models.js';
 
 export const ENEMY_TYPES = {
   gromflomite: { name: 'Gromflomite', hp: 55, speed: 4.6, dmg: 9, ai: 'ranged', radius: 0.5, range: 16, rate: 1.5, projSpeed: 30, color: 0xff3a5a, drops: { schmeckles: [3, 7], health: 0.12, parts: 0.15 } },
@@ -385,6 +385,14 @@ export class Enemy {
     if (this.def.ai === 'ranged' && this.aggro) b.armR.rotation.x = Math.min(b.armR.rotation.x, -1.3);
     if (this.st.distractedT > 0) { b.head.rotation.z = Math.sin(this.game.time * 6) * 0.3; }
     b.torso.position.y = Math.abs(Math.sin(this.phase)) * 0.05 * sw;
+    if (b.shinL) {
+      b.shinL.rotation.x = Math.max(0, -Math.cos(this.phase)) * 1.0 * sw + 0.05;
+      b.shinR.rotation.x = Math.max(0, Math.cos(this.phase)) * 1.0 * sw + 0.05;
+      b.foreL.rotation.x = wind > 0 || this.swingT > 0 ? -0.5 : -0.2 - Math.max(0, -b.armL.rotation.x) * 0.4;
+      b.foreR.rotation.x = this.def.ai === 'ranged' && this.aggro ? 0 : wind > 0 || this.swingT > 0 ? -0.5 : -0.2 - Math.max(0, -b.armR.rotation.x) * 0.4;
+      if (this.state === 'leap') { b.shinL.rotation.x = 1.0; b.shinR.rotation.x = 0.4; }
+    }
+    blinkRig(this.rig, this.game.time, this.id || 3);
     if (this.state === 'leap') { b.legL.rotation.x = -0.8; b.legR.rotation.x = 0.5; b.armL.rotation.x = b.armR.rotation.x = -2.6; }
     const frozen = this.st.frozenT > 0;
     const flash = this.flashT > 0 ? 0.7 : 0;

@@ -5,7 +5,7 @@
 // =============================================================================
 import * as THREE from 'three';
 import {
-  buildCharacter, buildWeapon, buildArmor, buildGadgetModel, buildMeeseeks, buildCar, buildTurret, buildStatic,
+  buildCharacter, blinkRig, buildWeapon, buildArmor, buildGadgetModel, buildMeeseeks, buildCar, buildTurret, buildStatic,
   G, toonMaterial, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU,
 } from './models.js';
 import { makePortal } from './world.js';
@@ -815,8 +815,23 @@ export class Player {
     b.armR.rotation.x = damp(b.armR.rotation.x, armR, 22, dt);
     b.armL.rotation.z = damp(b.armL.rotation.z, armLz, 14, dt);
     b.armR.rotation.z = damp(b.armR.rotation.z, armRz, 14, dt);
-    b.torso.position.y = Math.abs(Math.sin(ph)) * 0.05 * sw + Math.sin(this.game.time * 2.2) * 0.008;
+    // knees bend on the swing-through, elbows stay soft; both tuck in the air
+    let kneeL = Math.max(0, -Math.cos(ph)) * 1.1 * sw + 0.06, kneeR = Math.max(0, Math.cos(ph)) * 1.1 * sw + 0.06;
+    let elbL = -0.22 - Math.max(0, -armL) * 0.5, elbR = -0.22 - Math.max(0, -armR) * 0.5;
+    if (air) { kneeL = 0.9; kneeR = 0.35; elbL = elbR = -0.6; }
+    if (this.gliding || downedK) { kneeL = kneeR = 0.15; elbL = elbR = -0.1; }
+    if (this.aimHold > 0 && !meleeLike) elbR = 0;
+    if (w && w.twin && this.aimHold > 0) elbL = 0;
+    if (b.shinL) {
+      b.shinL.rotation.x = damp(b.shinL.rotation.x, kneeL, 18, dt); b.shinR.rotation.x = damp(b.shinR.rotation.x, kneeR, 18, dt);
+      b.foreL.rotation.x = damp(b.foreL.rotation.x, elbL, 16, dt); b.foreR.rotation.x = damp(b.foreR.rotation.x, elbR, 22, dt);
+    }
+    const breathe = Math.sin(this.game.time * 2.2);
+    b.torso.position.y = Math.abs(Math.sin(ph)) * 0.05 * sw + breathe * 0.008;
+    b.torso.scale.set(1 + breathe * 0.008 * (1 - sw), 1, 1 + breathe * 0.012 * (1 - sw));
     b.torso.rotation.y = Math.sin(ph) * 0.12 * sw;
+    b.torso.rotation.x = damp(b.torso.rotation.x, sw * 0.08, 6, dt);
+    blinkRig(this.rig, this.game.time, this.netId ? String(this.netId).length * 3 : 1);
     b.head.rotation.x = damp(b.head.rotation.x, this.aimHold > 0 ? -aimPitch * 0.5 : 0, 8, dt);
     // panic sweat / hit flash / rage glow
     const flash = this.flashT > 0 ? 0.6 : 0;
