@@ -36,6 +36,16 @@ All asset paths are relative, so the site works from a project sub-path. The `.n
 
 On Pages, co-op works out of the box between tabs or windows of the same browser (**Same device** mode). Cross-device co-op over the internet needs the relay hosted somewhere that supports secure WebSockets: run `node server/relay.js` behind HTTPS on any Node host. Then, in the game's Co-op menu, choose **WebSocket relay** and enter `wss://your-relay-host/ws`.
 
+## Install as an app
+
+The game is an installable web app with its own icon (`icons/`, `manifest.webmanifest`, `sw.js`).
+
+- **iPhone / iPad (Safari):** Share → **Add to Home Screen**.
+- **Android (Chrome):** menu ⋮ → **Install app** / **Add to Home screen**.
+- **PC (Chrome / Edge):** click the install icon in the address bar.
+
+It then launches full screen from its icon. The service worker caches nothing, so the newest version always loads.
+
 ## How to play
 
 You start in **Rick's Garage** (the hub). Walk up to a station and press interact:

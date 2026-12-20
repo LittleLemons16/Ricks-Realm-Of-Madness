@@ -962,3 +962,7 @@ try {
   console.error(e);
   showBootError(e.stack || e.message);
 }
+// Installable app (Add to Home Screen / Install): register the pass-through service worker.
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
