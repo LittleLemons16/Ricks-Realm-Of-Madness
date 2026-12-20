@@ -18,8 +18,8 @@
   font-size: clamp(12px, 1.05vw + 6px, 16px);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #07121a; color: var(--text); font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: none; }
-canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+html, body { margin: 0; height: var(--app-h, 100%); width: var(--app-w, 100%); position: fixed; inset: 0; overflow: hidden; background: #07121a; color: var(--text); font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: none; }
+canvas#game { position: fixed; left: 0; top: 0; width: var(--app-w, 100vw); height: var(--app-h, 100vh); display: block; outline: none; }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .small { font-size: 0.82em; }
@@ -379,7 +379,7 @@ table.controls th { color: var(--portal); }
   .t-hint { display: none; }
   #toasts { bottom: 90px; }
   .big-panel { max-height: 96vh; }
-  #t-actions { transform: scale(0.84); }
+  #t-actions { transform: scale(min(0.9, calc(var(--ui-scale, 1) * 0.9))); }
 }
 /* touch: on-screen buttons carry the ability icons + cooldowns, so the desktop ability/weapon bar is hidden */
 body[data-device="touch"] #bottom-right { display: none; }
@@ -398,3 +398,13 @@ button.save:hover, button.save.focused { background: #2a6390; }
 #save-flash.show { animation: saveFlash 2s ease-out; }
 @keyframes saveFlash { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
 #screen-title.open ~ #toasts { left: auto; right: max(14px, env(safe-area-inset-right)); bottom: 24px; }
+
+/* portrait phones: the game is built for landscape, but keep the HUD from overlapping */
+@media (orientation: portrait) and (max-width: 600px) {
+  #player-frame { width: 52vw; }
+  #top-center { top: 84px; width: 92vw; }
+  #top-right { top: 14px; width: 40vw; }
+  #currencies { font-size: 0.78em; padding: 5px 6px; }
+  #t-top { top: 70px; }
+  #dim-label { display: none; }
+}
