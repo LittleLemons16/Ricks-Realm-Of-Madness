@@ -209,7 +209,7 @@ export const G = {
   },
   /** Organic noise-displaced sphere (boulders, flesh, canopies). */
   blob(r = 1, amp = 0.2, seed = 1, freq = 1.6, w = 40, h = 28) {
-    const g = new THREE.SphereGeometry(r, w, h);
+    const g = new THREE.SphereGeometry(r, sd(w, 12), sd(h, 8));
     const p = g.attributes.position; const v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
@@ -825,63 +825,164 @@ const ENEMY_BUILDERS = {
     legLen: 0.8, legR: 0.08, torsoLen: 0.6, torsoR: 0.19, shoulderW: 0.26, armLen: 0.62, armR: 0.06, headR: 0.25, headScale: [1.05, 0.95, 1.15],
     skin: 0x9cc5c9, shirt: 0x2b3f73, pants: 0x22325c, shoes: 0x111622, noEyes: true, belt: 0xd4af37,
   }, ({ P, surf, hc, d }) => {
+    const GOLD = 0xd4af37, NAVY2 = 0x34508c;
     for (const sx of [1, -1]) {
-      P.head.add(G.sphere(0.12, 28, 20), 0x2a0e1a, { pos: surf([0.55 * sx, 0.15, 0.75], 0.92), scale: [0.9, 1.15, 0.85] });
+      // faceted compound eyes: dark dome studded with tiny lenses
+      const ec = surf([0.55 * sx, 0.15, 0.75], 0.92);
+      P.head.add(G.sphere(0.12, 36, 26), 0x2a0e1a, { pos: ec, scale: [0.9, 1.15, 0.85] });
+      for (let i = 0; i < 22; i++) {
+        const u = (i % 5 - 2) * 0.32, v = (Math.floor(i / 5) - 2) * 0.3 + (i % 2) * 0.1;
+        const n = new THREE.Vector3(0.55 * sx + u * 0.5 * sx, 0.15 + v * 0.6, 0.75).normalize();
+        const p0 = [ec[0] + n.x * 0.1, ec[1] + n.y * 0.125, ec[2] + n.z * 0.09];
+        P.head.add(G.sphere(0.018, 8, 6), i % 3 ? 0x4a1a2e : 0x6a2440, { pos: p0, scale: [1, 1, 0.5] });
+      }
       P.head.glowAdd(G.sphere(0.025, 10, 8), 0xff5e7a, { pos: surf([0.5 * sx, 0.3, 0.92], 1.08) });
-      P.head.add(G.cyl(0.012, 0.012, 0.35, 8), 0x7fa9ad, { pos: surf([0.25 * sx, 1, 0.2], 1.05), rot: [0.3, 0, -0.4 * sx] });
-      P.head.add(G.sphere(0.035, 12, 10), 0x7fa9ad, { pos: [0.33 * sx, hc[1] + d.headR * 1.25, 0.12] });
-      P.head.add(G.cone(0.025, 0.12, 10), 0x6a8f93, { pos: surf([0.2 * sx, -0.8, 0.7], 1.0), dir: [0.2 * sx, -1, 0.5] });
-      P.back.add(G.sphere(0.3, 24, 16), 0xcfe8ef, { pos: [0.2 * sx, 0.05, -0.05], rot: [0.2, 0.3 * sx, -0.6 * sx], scale: [0.4, 1, 0.06] });
+      // antennae with glowing tips
+      P.head.add(G.cyl(0.012, 0.009, 0.35, 10), 0x7fa9ad, { pos: surf([0.25 * sx, 1, 0.2], 1.05), rot: [0.3, 0, -0.4 * sx] });
+      P.head.glowAdd(G.sphere(0.03, 12, 10), 0xa0f0ff, { pos: [0.33 * sx, hc[1] + d.headR * 1.25, 0.12] });
+      // mandibles
+      P.head.add(G.cone(0.025, 0.14, 14), 0x6a8f93, { pos: surf([0.2 * sx, -0.8, 0.7], 1.0), dir: [0.3 * sx, -1, 0.6] });
+      P.head.add(G.cone(0.014, 0.08, 10), 0x4f6e72, { pos: surf([0.1 * sx, -0.85, 0.8], 1.02), dir: [-0.2 * sx, -1, 0.4] });
+      // wings with veins
+      P.back.add(G.sphere(0.3, 30, 20), 0xcfe8ef, { pos: [0.2 * sx, 0.05, -0.05], rot: [0.2, 0.3 * sx, -0.6 * sx], scale: [0.4, 1, 0.06] });
+      for (let v = 0; v < 3; v++) P.back.add(G.capsule(0.006, 0.4 - v * 0.08, 4, 6), 0x8fb0b8, { pos: [(0.2 + v * 0.03) * sx, 0.05 - v * 0.05, -0.08], rot: [0.2, 0.3 * sx, -0.6 * sx - (v - 1) * 0.35 * sx] });
+      // gold-trimmed shoulder pads and arm stripes
+      P['arm' + (sx > 0 ? 'L' : 'R')].add(G.sphere(d.armR * 1.75, 24, 14), NAVY2, { pos: [0, 0.03, 0], scale: [1.15, 0.6, 1.1] });
+      P['arm' + (sx > 0 ? 'L' : 'R')].add(G.torus(d.armR * 1.55, 0.008, 6, 28), GOLD, { pos: [0, 0.0, 0], rot: [Math.PI / 2, 0, 0], scale: [1.15, 1.1, 1] });
+      P['fore' + (sx > 0 ? 'L' : 'R')].add(G.torus(d.armR * 0.95, 0.012, 6, 24), GOLD, { pos: [0, -d.armLen * 0.25, 0], rot: [Math.PI / 2, 0, 0] });
+      P['shin' + (sx > 0 ? 'L' : 'R')].add(G.roundBox(d.legR * 1.6, 0.16, d.legR * 0.8, 0.03, 10), NAVY2, { pos: [0, -0.02, d.legR * 0.7] });
     }
-    P.torso.add(G.torus(0.09, 0.02, 8, 24), 0xd4af37, { pos: [0, 0.45, 0.17] });
-    P.handR.add(G.roundBox(0.08, 0.1, 0.32, 0.03), 0x3a3f4a, { pos: [0, 0, 0.12] });
-    P.handR.glowAdd(G.sphere(0.03, 10, 8), 0xff3a5a, { pos: [0, 0, 0.3] });
+    // chest: insignia medallion, collar, piping
+    P.torso.add(G.torus(0.09, 0.02, 10, 32), GOLD, { pos: [0, 0.45, 0.17] });
+    P.torso.add(G.cyl(0.07, 0.07, 0.02, 24), 0x1a2448, { pos: [0, 0.45, 0.17], rot: [Math.PI / 2, 0, 0] });
+    P.torso.add(G.torus(d.torsoR * 0.62, 0.025, 8, 32), GOLD, { pos: [0, d.torsoLen + 0.01, 0], rot: [Math.PI / 2, 0, 0], scale: [1.1, 0.9, 1] });
+    for (const sx of [1, -1]) P.torso.add(G.capsule(0.008, d.torsoLen * 0.55, 4, 8), GOLD, { pos: [sx * d.torsoR * 0.55, d.torsoLen * 0.45, d.torsoR * 0.78] });
+    // blaster: body, barrel, grip, glowing charge strip
+    P.handR.add(G.roundBox(0.08, 0.1, 0.3, 0.03), 0x3a3f4a, { pos: [0, 0, 0.13] });
+    P.handR.add(G.cyl(0.022, 0.026, 0.14, 16), 0x23262e, { pos: [0, 0.01, 0.33], rot: [Math.PI / 2, 0, 0] });
+    P.handR.add(G.roundBox(0.05, 0.1, 0.06, 0.015, 8), 0x23262e, { pos: [0, -0.07, 0.06], rot: [0.3, 0, 0] });
+    P.handR.glowAdd(G.roundBox(0.012, 0.02, 0.2, 0.006, 6), 0xff3a5a, { pos: [0.042, 0.02, 0.13] });
+    P.handR.glowAdd(G.sphere(0.03, 12, 10), 0xff3a5a, { pos: [0, 0.01, 0.41] });
   }),
   cronenberg: () => humanoid('cronenberg', {
     legLen: 0.6, legR: 0.14, hipW: 0.2, torsoLen: 0.55, torsoR: 0.3, shoulderW: 0.5, armLen: 0.8, armR: 0.1, headR: 0.3,
     skin: 0xe3a0a6, shirt: 0xe3a0a6, pants: 0xc67b86, shoes: 0xb35e6b, sleeves: false, noEyes: true, noTorso: true, neck: -0.05,
   }, ({ P, hc, d }) => {
-    P.torso.add(G.blob(0.62, 0.22, 3, 1.8), 0xe3a0a6, { pos: [0, 0.35, 0], scale: [1.1, 0.95, 0.95] });
-    P.torso.add(G.blob(0.3, 0.3, 7, 2.2), 0xb35e6b, { pos: [0.35, 0.65, 0.3] });
-    P.torso.add(G.blob(0.25, 0.3, 9, 2.2), 0xc67b86, { pos: [-0.4, 0.2, 0.35] });
+    const FLESH = 0xe3a0a6, DARK = 0xb35e6b, MID = 0xc67b86, VEIN = 0x9a3a5a;
+    P.torso.add(G.blob(0.62, 0.22, 3, 1.8, 64, 44), FLESH, { pos: [0, 0.35, 0], scale: [1.1, 0.95, 0.95] });
+    P.torso.add(G.blob(0.3, 0.3, 7, 2.2, 40, 28), DARK, { pos: [0.35, 0.65, 0.3] });
+    P.torso.add(G.blob(0.25, 0.3, 9, 2.2, 40, 28), MID, { pos: [-0.4, 0.2, 0.35] });
+    P.torso.add(G.blob(0.2, 0.35, 17, 2.4, 32, 22), 0xf0b4b8, { pos: [-0.2, 0.75, -0.35] });
+    P.torso.add(G.blob(0.16, 0.35, 19, 2.4, 32, 22), DARK, { pos: [0.45, 0.15, -0.3] });
     const rr = makeRng(42);
-    for (let i = 0; i < 6; i++) {
+    // bulging veins over the mass
+    for (let i = 0; i < 7; i++) {
+      const a0 = rr.range(-2.6, 2.6), y0 = rr.range(0.05, 0.75), a1 = a0 + rr.range(-0.8, 0.8), y1 = y0 + rr.range(-0.3, 0.3);
+      const pt = (a, y, k) => [Math.sin(a) * 0.66 * k, y, Math.cos(a) * 0.6 * k];
+      P.torso.add(G.tube([pt(a0, y0, 1), pt((a0 + a1) / 2, (y0 + y1) / 2 + 0.05, 1.05), pt(a1, y1, 1)], 0.014, 16, 6), VEIN);
+    }
+    // eyes of different sizes, each with iris, pupil and a glint
+    for (let i = 0; i < 7; i++) {
       const a = rr.range(-1.2, 1.2), y = rr.range(0.1, 0.8);
       const pos = [Math.sin(a) * 0.62, y, Math.cos(a) * 0.55];
-      const s = rr.range(0.06, 0.11);
-      P.torso.add(G.sphere(s, 18, 12), 0xffffff, { pos });
-      P.torso.add(G.sphere(s * 0.4, 10, 8), 0x101010, { pos: [pos[0] * 1.06, pos[1], pos[2] * 1.12] });
+      const s = rr.range(0.06, 0.12);
+      const out = [Math.sin(a), 0, Math.cos(a)];
+      P.torso.add(G.sphere(s * 1.15, 22, 16), DARK, { pos: [pos[0] - out[0] * s * 0.2, pos[1], pos[2] - out[2] * s * 0.2] });
+      P.torso.add(G.sphere(s, 24, 18), 0xfffaf0, { pos });
+      const f = (k) => [pos[0] + out[0] * s * k, pos[1], pos[2] + out[2] * s * k];
+      P.torso.add(G.sphere(s * 0.5, 16, 12), [0x5a8a3a, 0x3a6ab8, 0x8a5a2a][i % 3], { pos: f(0.62), scale: [1, 1, 0.6] });
+      P.torso.add(G.sphere(s * 0.26, 12, 10), 0x101010, { pos: f(0.82), scale: [1, 1, 0.6] });
+      P.torso.add(G.sphere(s * 0.1, 8, 6), 0xffffff, { pos: [f(0.9)[0] + s * 0.15, pos[1] + s * 0.18, f(0.9)[2]] });
     }
-    P.head.add(G.blob(0.36, 0.25, 5), 0xe3a0a6, { pos: [0, hc[1], 0.05] });
-    P.head.add(G.torus(0.14, 0.05, 10, 24), 0x7a2a3a, { pos: [0, hc[1] - 0.05, 0.32], scale: [1.3, 0.8, 1] });
-    for (let i = 0; i < 7; i++) {
-      const a = -0.9 + (i / 6) * 1.8;
-      P.head.add(G.cone(0.025, 0.09, 10), 0xfff6e0, { pos: [Math.sin(a) * 0.16, hc[1] + 0.03, 0.33 + Math.cos(a) * 0.02], dir: [0, -1, 0.2] });
+    // warts
+    for (let i = 0; i < 12; i++) { const a = rr.range(-3, 3), y = rr.range(0, 0.85); P.torso.add(G.sphere(rr.range(0.025, 0.05), 12, 8), MID, { pos: [Math.sin(a) * 0.66, y, Math.cos(a) * 0.6] }); }
+    // gaping mouth: lips, gum, teeth, tongue
+    P.head.add(G.blob(0.36, 0.25, 5, 1.6, 48, 32), FLESH, { pos: [0, hc[1], 0.05] });
+    P.head.add(G.sphere(0.15, 28, 20), 0x3a0a18, { pos: [0, hc[1] - 0.05, 0.3], scale: [1.25, 0.75, 0.5] });
+    P.head.add(G.torus(0.14, 0.05, 14, 36), 0x7a2a3a, { pos: [0, hc[1] - 0.05, 0.32], scale: [1.3, 0.8, 1] });
+    P.head.add(G.sphere(0.08, 20, 14), 0xd05a7a, { pos: [0, hc[1] - 0.1, 0.33], scale: [1.4, 0.5, 0.8] });
+    for (let i = 0; i < 9; i++) {
+      const a = -1.0 + (i / 8) * 2.0;
+      P.head.add(G.cone(0.022 + (i % 2) * 0.008, 0.1 + (i % 3) * 0.02, 12), 0xfff6e0, { pos: [Math.sin(a) * 0.17, hc[1] + 0.035, 0.33 + Math.cos(a) * 0.02], dir: [0, -1, 0.2] });
+      if (i % 2) P.head.add(G.cone(0.02, 0.07, 10), 0xf0e6c8, { pos: [Math.sin(a) * 0.15, hc[1] - 0.13, 0.33 + Math.cos(a) * 0.02], dir: [0, 1, 0.2] });
     }
-    P.handL.add(G.blob(0.16, 0.3, 11), 0xb35e6b, { pos: [0.05, 0.05, 0.05] });
-    P.handR.add(G.blob(0.2, 0.3, 13), 0xb35e6b, { pos: [-0.05, 0.05, 0.05] });
+    // drool
+    P.head.glowAdd(G.capsule(0.012, 0.12, 6, 8), 0xd8f4ff, { pos: [0.08, hc[1] - 0.2, 0.36] });
+    // lumpy fists with knuckle bumps
+    for (const [h, r, seed] of [['handL', 0.16, 11], ['handR', 0.2, 13]]) {
+      P[h].add(G.blob(r, 0.3, seed, 1.6, 36, 24), DARK, { pos: [0, 0.05, 0.05] });
+      for (let k = 0; k < 3; k++) P[h].add(G.sphere(r * 0.28, 14, 10), MID, { pos: [(k - 1) * r * 0.55, -r * 0.55, r * 0.6] });
+    }
   }),
   gear: () => humanoid('gearperson', {
     legLen: 0.82, legR: 0.09, torsoLen: 0.62, torsoR: 0.21, shoulderW: 0.3, armLen: 0.64, armR: 0.07, headR: 0.22,
     skin: 0xa8b0b8, shirt: 0x7d8792, pants: 0x5a6470, shoes: 0x3a4048, sleeves: true, noEyes: true, belt: 0x8a7448,
-  }, ({ P, hc }) => {
-    P.head.add(G.gear(0.32, 0.14, 10), 0xb8a070, { pos: [0, hc[1] + 0.02, 0] });
-    P.head.glowAdd(G.sphere(0.07, 16, 12), 0xffb030, { pos: [0, hc[1] + 0.02, 0.12] });
-    P.torso.add(G.gear(0.16, 0.06, 8), 0xb8a070, { pos: [0, 0.4, 0.2] });
-    for (const s of ['L', 'R']) P['arm' + s].add(G.torus(0.09, 0.03, 10, 24), 0xb8a070, { rot: [Math.PI / 2, 0, 0] });
+  }, ({ P, hc, d }) => {
+    const BRASS = 0xb8a070, DBRASS = 0x8a7448, STEEL = 0x5a6470, BOLT = 0xd8d0b0;
+    P.head.add(G.gear(0.32, 0.14, 10), BRASS, { pos: [0, hc[1] + 0.02, 0] });
+    P.head.add(G.gear(0.14, 0.08, 8), DBRASS, { pos: [0.24, hc[1] + 0.22, -0.06], rot: [0, 0, 0.3] });
+    // eye lens with bezel and bolts
+    P.head.add(G.torus(0.085, 0.022, 10, 32), DBRASS, { pos: [0, hc[1] + 0.02, 0.12] });
+    P.head.glowAdd(G.sphere(0.07, 20, 14), 0xffb030, { pos: [0, hc[1] + 0.02, 0.12] });
+    P.head.add(G.sphere(0.028, 12, 10), 0x3a1a00, { pos: [0, hc[1] + 0.02, 0.185] });
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; P.head.add(G.sphere(0.012, 8, 6), BOLT, { pos: [Math.cos(a) * 0.12, hc[1] + 0.02 + Math.sin(a) * 0.12, 0.13] }); }
+    // chest plate with rivets, gear and steam pipes
+    P.torso.add(G.roundBox(d.torsoR * 1.7, d.torsoLen * 0.55, 0.05, 0.02, 12), STEEL, { pos: [0, d.torsoLen * 0.6, d.torsoR * 0.78] });
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.torso.add(G.sphere(0.014, 8, 6), BOLT, { pos: [x * d.torsoR * 0.75, d.torsoLen * 0.6 + y * d.torsoLen * 0.23, d.torsoR * 0.78 + 0.028] });
+    P.torso.add(G.gear(0.16, 0.06, 8), BRASS, { pos: [0, 0.4, d.torsoR * 0.78 + 0.04] });
+    P.torso.add(G.cyl(0.03, 0.03, 0.03, 16), BOLT, { pos: [0, 0.4, d.torsoR * 0.78 + 0.08], rot: [Math.PI / 2, 0, 0] });
+    for (const sx of [1, -1]) {
+      P.back.add(G.cyl(0.035, 0.035, 0.42, 16), DBRASS, { pos: [sx * 0.08, 0.02, -0.03] });
+      P.back.add(G.cyl(0.045, 0.04, 0.05, 16), BRASS, { pos: [sx * 0.08, 0.25, -0.03] });
+    }
+    // geared joints at shoulders, elbows and knees
+    for (const s of ['L', 'R']) {
+      P['arm' + s].add(G.torus(0.09, 0.03, 10, 28), BRASS, { rot: [Math.PI / 2, 0, 0] });
+      P['fore' + s].add(G.gear(0.075, 0.04, 7), BRASS, { pos: [(s === 'L' ? 1 : -1) * d.armR * 0.95, 0, 0], rot: [0, Math.PI / 2, 0] });
+      P['shin' + s].add(G.gear(0.09, 0.04, 8), BRASS, { pos: [0, 0, d.legR * 0.95] });
+      P['shin' + s].add(G.cyl(0.02, 0.02, 0.06, 12), BOLT, { pos: [0, 0, d.legR * 0.95 + 0.03], rot: [Math.PI / 2, 0, 0] });
+    }
   }),
   gazorpazorpian: () => humanoid('gazorpazorpian', {
     legLen: 0.95, legR: 0.15, hipW: 0.2, torsoLen: 0.82, torsoR: 0.36, torsoScale: [1.3, 1, 0.95], shoulderW: 0.58, armLen: 0.9, armR: 0.14,
     headR: 0.28, headScale: [1.1, 0.95, 1.25], skin: 0xb4472e, shirt: 0xb4472e, pants: 0x5c2015, shoes: 0x3a140c, sleeves: false, eyeWhite: 0xffd23a, pupil: 0x330000, eyeScale: 0.8,
+    brows: 0x7a2a18, browTilt: -0.45, hands: 0xa03d28, belt: 0x3a2412,
   }, ({ P, surf, hc, d }) => {
-    P.head.add(G.sphere(0.16, 24, 16), 0xa03d28, { pos: surf([0, -0.35, 1], 1.0), scale: [1.3, 0.9, 1.2] });
+    const HIDE = 0xa03d28, DARKH = 0x8a3020, BONE = 0xf0e6c8, LEATHER = 0x6b4a2a;
+    // snout with nostrils, heavy brow ridge, tusks and teeth
+    P.head.add(G.sphere(0.16, 32, 22), HIDE, { pos: surf([0, -0.35, 1], 1.0), scale: [1.3, 0.9, 1.2] });
+    for (const sx of [1, -1]) P.head.add(G.sphere(0.03, 12, 10), 0x2a0806, { pos: surf([0.18 * sx, -0.22, 1.25], 1.0), scale: [1, 0.7, 0.6] });
+    P.head.add(G.capsule(0.06, 0.32, 8, 16), DARKH, { pos: surf([0, 0.35, 0.95], 0.98), rot: [0, 0, Math.PI / 2], scale: [1, 1, 0.8] });
+    for (const sx of [1, -1]) P.head.add(G.cone(0.035, 0.18, 16), BONE, { pos: surf([0.42 * sx, -0.65, 0.9], 1.0), dir: [0.25 * sx, 1, 0.3] });
     for (let i = 0; i < 6; i++) {
       const sx = i % 2 ? 1 : -1;
-      P.head.add(G.cone(0.02, 0.09, 10), 0xf0e6c8, { pos: surf([0.18 * sx * (1 + (i >> 1) * 0.4), -0.6, 1.05], 1.05), dir: [0, -1, 0] });
+      P.head.add(G.cone(0.02, 0.09, 10), BONE, { pos: surf([0.18 * sx * (1 + (i >> 1) * 0.4), -0.6, 1.05], 1.05), dir: [0, -1, 0] });
     }
-    for (let i = 0; i < 4; i++) P.torso.add(G.cone(0.07, 0.3, 18), 0xf0e6c8, { pos: [0, d.torsoLen * (0.95 - i * 0.2), -d.torsoR * 0.85], dir: [0, 0.5, -1] });
-    for (const sx of [1, -1]) P.torso.add(G.sphere(0.24, 24, 16), 0x9a3a24, { pos: [d.shoulderW * 0.85 * sx, d.torsoLen * 0.92, 0], scale: [1.2, 0.9, 1] });
-    P.hips.add(G.cyl(0.42, 0.5, 0.35, 32, 1, true), 0x6b4a2a, { pos: [0, -0.1, 0] });
+    // horns
+    for (const sx of [1, -1]) {
+      P.head.add(G.cone(0.06, 0.3, 18), 0x3a2a20, { pos: surf([0.6 * sx, 0.75, -0.1], 0.9), dir: [0.6 * sx, 1, -0.4] });
+      P.head.add(G.torus(0.055, 0.012, 6, 18), 0x5a4030, { pos: surf([0.6 * sx, 0.75, -0.1], 0.95), dir: [0.6 * sx, 1, -0.4], rot: [Math.PI / 2, 0, 0] });
+    }
+    // back spikes, shoulder plates with studs, pecs and abs
+    for (let i = 0; i < 5; i++) P.torso.add(G.cone(0.07 - i * 0.006, 0.32 - i * 0.03, 18), BONE, { pos: [0, d.torsoLen * (0.98 - i * 0.18), -d.torsoR * 0.85], dir: [0, 0.5, -1] });
+    for (const sx of [1, -1]) {
+      P.torso.add(G.sphere(0.24, 30, 20), 0x9a3a24, { pos: [d.shoulderW * 0.85 * sx, d.torsoLen * 0.92, 0], scale: [1.2, 0.9, 1] });
+      P.torso.add(G.hemi(0.27, 1.2, 28, 14), 0x4a3020, { pos: [d.shoulderW * 0.85 * sx, d.torsoLen * 0.95, 0], scale: [1.2, 0.7, 1.05] });
+      for (let k = 0; k < 3; k++) P.torso.add(G.cone(0.03, 0.1, 10), 0xd8d0c0, { pos: [d.shoulderW * 0.85 * sx + (k - 1) * 0.1, d.torsoLen * 0.95 + 0.17, 0], dir: [sx * 0.3, 1, 0] });
+      P.torso.add(G.sphere(0.17, 26, 18), DARKH, { pos: [sx * 0.17, d.torsoLen * 0.72, d.torsoR * 0.72], scale: [1.2, 0.8, 0.5] });
+      for (let k = 0; k < 2; k++) P.torso.add(G.sphere(0.07, 16, 12), DARKH, { pos: [sx * 0.08, d.torsoLen * (0.45 - k * 0.15), d.torsoR * 0.86], scale: [1.1, 0.8, 0.45] });
+      // spiked bracers and claws
+      const S = sx > 0 ? 'L' : 'R';
+      P['fore' + S].add(G.cyl(d.armR * 1.05, d.armR * 1.15, 0.22, 24), LEATHER, { pos: [0, -d.armLen * 0.3, 0] });
+      for (let k = 0; k < 4; k++) { const a = (k / 4) * TAU; P['fore' + S].add(G.cone(0.025, 0.08, 10), 0xd8d0c0, { pos: [Math.cos(a) * d.armR * 1.15, -d.armLen * 0.3, Math.sin(a) * d.armR * 1.15], dir: [Math.cos(a), 0, Math.sin(a)] }); }
+      for (let k = 0; k < 3; k++) P['hand' + S].add(G.cone(0.025, 0.12, 12), BONE, { pos: [(k - 1) * d.armR * 0.55, -d.armR * 1.55, d.armR * 0.55], dir: [0, -0.6, 1] });
+      // knee guards
+      P['shin' + S].add(G.hemi(d.legR * 1.2, 1.3, 24, 10), LEATHER, { pos: [0, 0, d.legR * 0.5], rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.6] });
+    }
+    // loincloth with armoured plates
+    P.hips.add(G.cyl(0.42, 0.5, 0.35, 40, 1, true), LEATHER, { pos: [0, -0.1, 0] });
+    for (let k = 0; k < 5; k++) { const a = -0.8 + (k / 4) * 1.6; P.hips.add(G.roundBox(0.14, 0.2, 0.03, 0.02, 10), 0x5a5048, { pos: [Math.sin(a) * 0.5, -0.12, Math.cos(a) * 0.48], rot: [0.12, a, 0] }); }
+    P.hips.add(G.sphere(0.06, 16, 12), BONE, { pos: [0, 0.07, 0.5], scale: [1, 1.2, 0.5] });
   }),
   meeseeks: () => buildMeeseeks(true),
 };
@@ -898,22 +999,56 @@ export function buildBoss(type) {
     case 'tammy': return humanoid('tammy', {
       legLen: 0.82, legR: 0.09, torsoLen: 0.56, torsoR: 0.18, shoulderW: 0.24, armLen: 0.6, armR: 0.06, headR: 0.24,
       skin: 0xf6d2b0, shirt: 0xff7ab8, pants: 0x3a5aa0, shoes: 0xffffff, sleeves: false, ears: true, brows: 0xc8a840, lids: 1, nose: 0.7, iris: 0x4a7ac8,
-    }, ({ P, hc, d }) => {
-      P.head.add(G.hemi(d.headR * 1.06, 1.7, 36, 20), 0xf7dd6a, { pos: [hc[0], hc[1] + 0.02, hc[2] - 0.05], rot: [-0.6, 0, 0], scale: [1.05, 1.08, 1.1] });
-      P.head.add(G.capsule(0.11, 0.36, 8, 16), 0xf7dd6a, { pos: [0, hc[1] - 0.18, -d.headR * 0.85] });
-      P.handR.add(G.roundBox(0.08, 0.1, 0.3, 0.03), 0xe9eef5, { pos: [0, 0, 0.12] });
-      P.handR.glowAdd(G.sphere(0.03, 10, 8), 0x4fa8ff, { pos: [0, 0, 0.3] });
+    }, ({ P, hc, d, surf }) => {
+      const HAIR = 0xf7dd6a;
+      P.head.add(G.hemi(d.headR * 1.06, 1.7, 48, 26), HAIR, { pos: [hc[0], hc[1] + 0.02, hc[2] - 0.05], rot: [-0.6, 0, 0], scale: [1.05, 1.08, 1.1] });
+      P.head.add(G.capsule(0.11, 0.36, 12, 20), HAIR, { pos: [0, hc[1] - 0.18, -d.headR * 0.85] });
+      P.head.add(G.torus(0.1, 0.022, 8, 24), 0xff7ab8, { pos: [0, hc[1] + 0.02, -d.headR * 0.88], rot: [Math.PI / 2, 0, 0] });
+      P.head.add(G.sphere(d.headR * 0.5, 28, 16), HAIR, { pos: surf([-0.3, 0.7, 0.62], 0.93), scale: [1.6, 0.4, 0.75], rot: [0.5, 0, 0.3] });
+      for (const sx of [1, -1]) {
+        P.head.add(G.capsule(0.045, 0.16, 8, 12), HAIR, { pos: surf([0.92 * sx, -0.1, 0.15], 1.0) });
+        P.head.add(G.torus(0.022, 0.006, 6, 16), 0xffd040, { pos: surf([1, -0.38, 0.05], 1.02).map((v, i) => (i === 0 ? v * sx : v)), rot: [0, Math.PI / 2, 0] });
+      }
+      P.head.add(G.torus(0.045, 0.012, 8, 20, Math.PI), 0xc0405a, { pos: surf([0, -0.42, 0.9], 0.99), rot: [0, 0, Math.PI] });
+      P.torso.add(G.torus(d.torsoR * 1.0, 0.012, 6, 36), 0xffffff, { pos: [0, d.torsoLen * 0.02, 0], rot: [Math.PI / 2, 0, 0], scale: [d.torsoScale[0], d.torsoScale[2], 1] });
+      for (const s of ['L', 'R']) P['fore' + s].add(G.torus(d.armR * 0.95, 0.015, 6, 20), 0xff7ab8, { pos: [0, -d.armLen * 0.38, 0], rot: [Math.PI / 2, 0, 0] });
+      // Federation blaster
+      P.handR.add(G.roundBox(0.08, 0.1, 0.3, 0.03), 0xe9eef5, { pos: [0, 0, 0.13] });
+      P.handR.add(G.cyl(0.024, 0.028, 0.14, 16), 0x9aa6b4, { pos: [0, 0.01, 0.33], rot: [Math.PI / 2, 0, 0] });
+      P.handR.add(G.roundBox(0.05, 0.1, 0.06, 0.015, 8), 0x2f5fb8, { pos: [0, -0.07, 0.06], rot: [0.3, 0, 0] });
+      P.handR.glowAdd(G.roundBox(0.012, 0.02, 0.2, 0.006, 6), 0x4fa8ff, { pos: [0.042, 0.02, 0.13] });
+      P.handR.glowAdd(G.sphere(0.03, 12, 10), 0x4fa8ff, { pos: [0, 0.01, 0.41] });
     });
     case 'devil': return humanoid('devil', {
       legLen: 0.9, legR: 0.1, torsoLen: 0.68, torsoR: 0.23, shoulderW: 0.3, armLen: 0.68, headR: 0.24, headScale: [0.95, 1.12, 1],
       skin: 0xd8826a, shirt: 0x1d1a24, pants: 0x1d1a24, shoes: 0x0c0c0c, eyeWhite: 0xfff2a0, pupil: 0xb00000, ears: true, brows: 0x2a0a0a, browTilt: -0.35, lids: 2, nose: 1.2,
     }, ({ P, surf, hc, d }) => {
-      for (const sx of [1, -1]) P.head.add(G.cone(0.055, 0.28, 20), 0x2a0a0a, { pos: surf([0.45 * sx, 0.85, 0.2], 0.85), dir: [0.45 * sx, 1, 0.15] });
-      P.head.add(G.cone(0.07, 0.22, 20), 0x4a3a3a, { pos: surf([0, -0.95, 0.4], 1.02), dir: [0, -1, 0.3] });
-      P.head.add(G.hemi(d.headR * 1.03, 1.35, 30, 16), 0xd8d8d8, { pos: [hc[0], hc[1] + 0.03, hc[2] - 0.04], rot: [-0.55, 0, 0] });
-      P.torso.add(G.cone(0.05, 0.4, 12), 0xb01010, { pos: [0, d.torsoLen * 0.62, d.torsoR * 0.85], dir: [0, -1, 0.1] });
-      P.handR.add(G.cyl(0.018, 0.018, 1.0, 12), 0x2a1a0a, { pos: [0, -0.45, 0.04] });
-      P.handR.glowAdd(G.sphere(0.06, 16, 12), 0xff3010, { pos: [0, 0.07, 0.04] });
+      const GOLD = 0xd4af37;
+      for (const sx of [1, -1]) {
+        // ridged horns, pointed ear tips
+        const hb = surf([0.45 * sx, 0.85, 0.2], 0.85), hd = [0.45 * sx, 1, 0.15];
+        P.head.add(G.cone(0.055, 0.3, 28), 0x2a0a0a, { pos: hb, dir: hd });
+        for (let k = 0; k < 3; k++) P.head.add(G.torus(0.05 - k * 0.012, 0.007, 6, 18), 0x4a1a1a, { pos: [hb[0] + hd[0] * 0.07 * (k - 1.2), hb[1] + 0.07 * (k - 1.2), hb[2] + hd[2] * 0.07 * (k - 1.2)], dir: hd, rot: [Math.PI / 2, 0, 0] });
+        P.head.add(G.cone(0.035, 0.1, 14), d.skin, { pos: surf([1, 0.25, 0.0], 1.0).map((v, i) => (i === 0 ? v * sx : v)), dir: [sx, 0.8, -0.2] });
+        // slicked side hair
+        P.head.add(G.capsule(0.03, 0.14, 8, 12), 0xd8d8d8, { pos: surf([0.95 * sx, 0.3, -0.2], 1.0), rot: [0.4, 0, 0] });
+      }
+      P.head.add(G.cone(0.07, 0.22, 24), 0x4a3a3a, { pos: surf([0, -0.95, 0.4], 1.02), dir: [0, -1, 0.3] });
+      P.head.add(G.capsule(0.012, 0.11, 6, 10), 0x4a3a3a, { pos: surf([0, -0.38, 0.92], 1.0), rot: [0, 0, Math.PI / 2] });
+      P.head.add(G.hemi(d.headR * 1.03, 1.35, 44, 22), 0xd8d8d8, { pos: [hc[0], hc[1] + 0.03, hc[2] - 0.04], rot: [-0.55, 0, 0] });
+      P.head.add(G.torus(0.05, 0.01, 8, 20, Math.PI * 0.8), 0x5a1a1a, { pos: surf([0, -0.5, 0.88], 1.0), rot: [0, 0, Math.PI * 1.1] });
+      // suit: white shirt front, lapels, red tie with knot, pocket square, cufflinks
+      P.torso.add(G.roundBox(0.1, d.torsoLen * 0.3, 0.02, 0.01, 10), 0xd8d4cc, { pos: [0, d.torsoLen * 0.8, d.torsoR * 0.84] });
+      P.torso.add(G.sphere(0.035, 14, 10), 0xb01010, { pos: [0, d.torsoLen * 0.95, d.torsoR * 0.92], scale: [1, 0.8, 0.6] });
+      P.torso.add(G.cone(0.05, 0.4, 16), 0xb01010, { pos: [0, d.torsoLen * 0.72, d.torsoR * 0.94], dir: [0, -1, 0.1] });
+      P.torso.add(G.roundBox(0.06, 0.03, 0.015, 0.006, 6), 0xb01010, { pos: [-0.14, d.torsoLen * 0.76, d.torsoR * 0.88], rot: [0, -0.3, 0] });
+      for (const s of ['L', 'R']) P['fore' + s].add(G.sphere(0.018, 10, 8), GOLD, { pos: [0, -d.armLen * 0.42, d.armR * 0.85] });
+      // cane: shaft, gold collar, glowing orb
+      P.handR.add(G.cyl(0.018, 0.016, 1.0, 16), 0x2a1a0a, { pos: [0, -0.45, 0.04] });
+      P.handR.add(G.cyl(0.026, 0.022, 0.05, 16), GOLD, { pos: [0, 0.03, 0.04] });
+      P.handR.add(G.cyl(0.024, 0.024, 0.03, 12), GOLD, { pos: [0, -0.95, 0.04] });
+      P.handR.glowAdd(G.sphere(0.06, 24, 16), 0xff3010, { pos: [0, 0.1, 0.04] });
+      P.handR.add(G.torus(0.062, 0.008, 6, 24), GOLD, { pos: [0, 0.1, 0.04], rot: [Math.PI / 2, 0, 0] });
       P.hips.add(G.tube([[0, 0, -0.18], [0, -0.3, -0.5], [0, -0.5, -0.6], [0.1, -0.55, -0.85]], 0.025, 24, 8), 0xb01010);
     });
     case 'evilmorty': return buildCharacter('morty', 'evil');
@@ -948,8 +1083,44 @@ export function buildBoss(type) {
       P.head.glowAdd(G.hemi(0.88, Math.PI / 2, 40, 16), 0x9ee6ff, { pos: [0, 0.12, 0] });
       P.head.add(G.sphere(0.32, 28, 20), 0xb06f4a, { pos: [0, 0.45, 0] });
       P.head.add(G.hemi(0.33, 1.3, 24, 12), 0x2a1a10, { pos: [0, 0.5, -0.02] });
-      P.head.add(G.sphere(0.06, 12, 10), 0xffffff, { pos: [0.12, 0.5, 0.27] });
-      P.head.add(G.sphere(0.06, 12, 10), 0xffffff, { pos: [-0.12, 0.5, 0.27] });
+      for (const sx of [1, -1]) {
+        P.head.add(G.sphere(0.06, 16, 12), 0xffffff, { pos: [0.12 * sx, 0.5, 0.27] });
+        P.head.add(G.sphere(0.028, 12, 10), 0x101010, { pos: [0.12 * sx, 0.5, 0.32] });
+        P.head.add(G.capsule(0.015, 0.07, 6, 8), 0x2a1a10, { pos: [0.12 * sx, 0.6, 0.27], rot: [0, 0, Math.PI / 2 + sx * 0.3] });
+      }
+      // cockpit frame, antenna, panel seams, bolts
+      P.head.add(G.torus(0.9, 0.06, 10, 48), ACC, { pos: [0, 0.12, 0], rot: [Math.PI / 2, 0, 0] });
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; P.head.add(G.capsule(0.03, 0.75, 6, 8), M1, { pos: [Math.cos(a) * 0.62, 0.42, Math.sin(a) * 0.62], rot: [Math.sin(a) * 0.75, 0, -Math.cos(a) * 0.75] }); }
+      P.head.add(G.cyl(0.03, 0.02, 0.8, 10), M2, { pos: [0.6, 0.6, -0.4] });
+      P.head.glowAdd(G.sphere(0.07, 14, 10), 0xff3040, { pos: [0.6, 1.02, -0.4] });
+      const SEAM = 0x2e3640, BOLT = 0xc8ccd0, GLOW = 0x40e0ff;
+      for (const y of [0.55, 1.65]) P.torso.add(G.roundBox(2.62, 0.03, 1.82, 0.015, 8), SEAM, { pos: [0, y, 0] });
+      for (const sx of [1, -1]) {
+        P.torso.add(G.roundBox(0.03, 1.5, 0.04, 0.012, 6), SEAM, { pos: [sx * 0.75, 1.1, 0.9] });
+        for (const y of [0.4, 1.8]) for (const x of [0.45, 1.05]) P.torso.add(G.cyl(0.05, 0.05, 0.04, 12), BOLT, { pos: [sx * x, y, 0.91], rot: [Math.PI / 2, 0, 0] });
+        // side vents
+        for (let k = 0; k < 4; k++) P.torso.add(G.roundBox(0.06, 0.08, 0.9, 0.02, 6), SEAM, { pos: [sx * 1.31, 0.75 + k * 0.18, 0] });
+        // exhaust stacks on the back
+        P.torso.add(G.cyl(0.16, 0.2, 0.9, 24), M2, { pos: [sx * 0.6, 2.0, -0.95] });
+        P.torso.add(G.torus(0.17, 0.035, 8, 24), ACC, { pos: [sx * 0.6, 2.45, -0.95], rot: [Math.PI / 2, 0, 0] });
+        P.torso.glowAdd(G.cyl(0.11, 0.11, 0.02, 16), 0xff7a30, { pos: [sx * 0.6, 2.46, -0.95] });
+      }
+      P.torso.add(G.torus(0.3, 0.05, 10, 36), ACC, { pos: [0, 1.15, 1.09] });
+      for (let k = 0; k < 3; k++) P.torso.glowAdd(G.roundBox(0.5, 0.04, 0.02, 0.01, 6), GLOW, { pos: [0, 0.82 - k * 0.1, 1.08] });
+      for (const s of ['L', 'R']) {
+        const sx = s === 'L' ? 1 : -1;
+        // shoulder armour with warning stripe, elbow piston, cannon ring
+        P['arm' + s].add(G.hemi(0.62, 1.4, 32, 16), M1, { pos: [0, 0.08, 0], scale: [1.1, 0.8, 1.05] });
+        P['arm' + s].add(G.torus(0.6, 0.04, 8, 36), ACC, { pos: [0, 0.05, 0], rot: [Math.PI / 2, 0, 0], scale: [1.1, 1.05, 1] });
+        P['arm' + s].add(G.cyl(0.07, 0.07, 0.9, 14), 0xb0b8c0, { pos: [-0.3 * sx, -0.75, 0.25], rot: [0.15, 0, 0] });
+        P['hand' + s].add(G.torus(0.36, 0.05, 10, 32), ACC, { pos: [0, 0, 0.42] });
+        P['hand' + s].add(G.torus(0.33, 0.04, 10, 32), SEAM, { pos: [0, 0, -0.42] });
+        // knee plate, shin piston, toes
+        P['leg' + s].add(G.roundBox(0.6, 0.5, 0.25, 0.1, 12), M2, { pos: [0, -1.5, 0.42] });
+        P['leg' + s].add(G.cyl(0.09, 0.09, 0.8, 14), 0xb0b8c0, { pos: [0.3 * sx, -1.95, -0.25] });
+        for (let t = 0; t < 3; t++) P['leg' + s].add(G.roundBox(0.24, 0.24, 0.4, 0.08, 10), M1, { pos: [(t - 1) * 0.3, -2.45, 0.95] });
+        P['leg' + s].glowAdd(G.roundBox(0.05, 0.4, 0.02, 0.01, 6), GLOW, { pos: [0, -0.9, 0.42] });
+      }
       return { bones, parts: P, dims: { height: 6.2, torsoLen: 2, headR: 0.9, torsoR: 1.2 } };
     });
     case 'cromulon': return buildRig('cromulon_head', () => {
@@ -964,13 +1135,28 @@ export function buildBoss(type) {
       }
       P.head.add(G.sphere(R * 0.17, 32, 24), 0xe8a870, { pos: [0, -R * 0.02, R * 0.98], scale: [0.9, 1.3, 1] });
       for (const s of ['L', 'R']) {
-        P['eye' + s].add(G.sphere(R * 0.24, 36, 28), 0xffffff, { scale: [1, 1.18, 0.6] });
-        P['eye' + s].add(G.sphere(R * 0.1, 24, 18), 0x101010, { pos: [0, -R * 0.02, R * 0.12] });
-        P['eye' + s].glowAdd(G.sphere(R * 0.03, 12, 10), 0xffffff, { pos: [R * 0.03, R * 0.02, R * 0.2] });
+        P['eye' + s].add(G.sphere(R * 0.24, 48, 36), 0xffffff, { scale: [1, 1.18, 0.6] });
+        P['eye' + s].add(G.sphere(R * 0.12, 32, 24), 0x7a4a24, { pos: [0, -R * 0.02, R * 0.1], scale: [1, 1, 0.5] });
+        P['eye' + s].add(G.sphere(R * 0.075, 24, 18), 0x101010, { pos: [0, -R * 0.02, R * 0.13], scale: [1, 1, 0.5] });
+        P['eye' + s].glowAdd(G.sphere(R * 0.03, 12, 10), 0xffffff, { pos: [R * 0.04, R * 0.03, R * 0.16] });
+        P['eye' + s].glowAdd(G.sphere(R * 0.014, 10, 8), 0xffffff, { pos: [-R * 0.03, -R * 0.05, R * 0.15] });
+        // heavy upper lid + lower lid crease
+        P['eye' + s].add(G.hemi(R * 0.255, 1.0, 40, 14), 0xe6ae78, { pos: [0, R * 0.01, -R * 0.01], rot: [0.55, 0, 0], scale: [1, 1.18, 0.66] });
+        P['eye' + s].add(G.torus(R * 0.24, R * 0.012, 8, 40, Math.PI * 0.7), 0xc08858, { pos: [0, -R * 0.03, R * 0.06], rot: [0.3, 0, Math.PI * 1.15], scale: [1, 1.15, 1] });
       }
-      P.head.add(G.torus(R * 0.24, R * 0.07, 16, 48), 0xd8707a, { pos: [0, -R * 0.4, R * 0.9], scale: [1.5, 0.6, 1] });
-      P.jaw.add(G.sphere(R * 0.3, 32, 20), 0x5a1a2a, { pos: [0, 0, R * 0.25], scale: [1.4, 0.55, 0.3] });
-      P.jaw.add(G.sphere(R * 0.18, 24, 16), 0xe06a7a, { pos: [0, -R * 0.08, R * 0.28], scale: [1.4, 0.4, 0.4] });
+      // forehead wrinkles, nostrils, cheek bulges, ear canals
+      for (let k = 0; k < 3; k++) { const e = 0.62 + k * 0.1; P.head.add(G.capsule(R * 0.014, R * (0.42 - k * 0.06), 6, 10), 0xd8a070, { pos: [0, R * 1.12 * Math.sin(e) * 1.005, R * 0.96 * Math.cos(e) * 1.005], rot: [-e, 0, Math.PI / 2] }); }
+      for (const sx of [1, -1]) {
+        P.head.add(G.sphere(R * 0.04, 16, 12), 0x8a4a2a, { pos: [sx * R * 0.07, -R * 0.2, R * 1.08], scale: [1, 0.6, 0.6] });
+        P.head.add(G.sphere(R * 0.2, 32, 22), 0xf4c894, { pos: [sx * R * 0.48, -R * 0.2, R * 0.78], scale: [1, 0.8, 0.6] });
+        P.head.add(G.sphere(R * 0.09, 18, 12), 0xb07848, { pos: [sx * R * 1.08, 0, R * 0.02], scale: [0.4, 1, 0.7] });
+      }
+      // lips, upper teeth, gums; jaw with lower teeth and tongue
+      P.head.add(G.torus(R * 0.24, R * 0.07, 20, 64), 0xd8707a, { pos: [0, -R * 0.4, R * 0.9], scale: [1.5, 0.6, 1] });
+      for (let k = 0; k < 6; k++) P.head.add(G.roundBox(R * 0.07, R * 0.08, R * 0.03, R * 0.012, 8), 0xfff8ec, { pos: [(k - 2.5) * R * 0.075, -R * 0.4, R * 0.93] });
+      P.jaw.add(G.sphere(R * 0.3, 40, 26), 0x5a1a2a, { pos: [0, 0, R * 0.25], scale: [1.4, 0.55, 0.3] });
+      P.jaw.add(G.sphere(R * 0.18, 32, 20), 0xe06a7a, { pos: [0, -R * 0.08, R * 0.28], scale: [1.4, 0.4, 0.4] });
+      for (let k = 0; k < 6; k++) P.jaw.add(G.roundBox(R * 0.065, R * 0.06, R * 0.03, R * 0.012, 8), 0xf4ecdc, { pos: [(k - 2.5) * R * 0.072, R * 0.08, R * 0.33] });
       return { bones, parts: P, dims: { height: R * 2.2, headR: R } };
     });
     default: return buildEnemy('gromflomite');
