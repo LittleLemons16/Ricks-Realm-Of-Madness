@@ -11,6 +11,7 @@ import { EnemyManager } from './enemies.js';
 import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY } from './story_multiplayer.js';
 import { UI } from './ui.js';
 import { TouchLayout } from './touch_layout.js';
+import { settingDefaults } from './settings_schema.js';
 import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
 
 /* ----------------------------------------------------------------------------
@@ -30,7 +31,7 @@ export class SaveManager {
       stash: [pistol, box], loadout: { weapons: [pistol.uid], gadget: box.uid, armor: null },
       story: { chapter: 0, keycards: [], rescued: [], complete: false },
       stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
-      settings: { soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
+      settings: { ...settingDefaults(), soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
     };
   }
   load() {
@@ -102,6 +103,7 @@ class Game {
     this.buildPreviewScene();
 
     this.touchLayout = new TouchLayout(this); this.touchLayout.apply();
+    this.applyAllSettings();
     this.input.onDevice(() => this.ui.refreshGlyphs());
     this.input.onLockLost = () => { if (this.state === 'play' && !this.ui.stack.length) { this.ui.openScreen('pause'); this.blockBackUntil = performance.now() + 350; } };
     window.addEventListener('resize', () => this.resize());
@@ -115,7 +117,7 @@ class Game {
     for (const ev of ['pointerup', 'touchend', 'keydown']) window.addEventListener(ev, goFullscreen, { passive: true });
     window.addEventListener('pointerdown', unlockAudio); window.addEventListener('keydown', unlockAudio); window.addEventListener('gamepadconnected', unlockAudio);
     const autoSave = () => { if (this.state !== 'play') return; this.suspendRun(); this.save.save(); };
-    setInterval(() => { if (this.state === 'play' && !this.ui.stack.length) { autoSave(); this.ui.savedFlash('Auto-saved'); } }, 30000);
+    setInterval(() => { if (this.save.data.settings.autosave !== false && this.state === 'play' && !this.ui.stack.length) { autoSave(); this.ui.savedFlash('Auto-saved'); } }, 30000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) autoSave(); });
     window.addEventListener('pagehide', autoSave);
     window.addEventListener('beforeunload', () => { autoSave(); this.coop.disconnect(); });
@@ -138,7 +140,7 @@ class Game {
   }
   applyQuality() {
     const q = this.save.data.settings.quality;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'low' ? 1 : 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'low' ? 1 : 2) * (this.save.data.settings.resolution ?? 1));
   }
   resize() {
     // Use the *visible* viewport: on phones innerHeight/100vh can include browser bars that hide part of the screen.
@@ -580,6 +582,7 @@ class Game {
   shake(a, pos = null) {
     let k = a;
     if (pos && this.localPlayer) k *= 1 / (1 + Math.pow(this.localPlayer.pos.distanceTo(pos) / 18, 2));
+    k *= this.save.data.settings.shake ?? 1;
     this.shakeAmt = Math.min(1.5, Math.max(this.shakeAmt, k));
   }
 
@@ -718,14 +721,18 @@ class Game {
       case 'genRoom': s.settings.coopRoom = 'rick-' + Math.random().toString(36).slice(2, 7); this.save.save(); ui.render('coop'); break;
       case 'botsMinus': s.settings.bots = clamp(s.settings.bots - 1, 0, 3); this.save.save(); this.refreshBotsIfPlaying(); ui.render(ui.top()); break;
       case 'botsPlus': s.settings.bots = clamp(s.settings.bots + 1, 0, 3); this.save.save(); this.refreshBotsIfPlaying(); ui.render(ui.top()); break;
+      case 'settingsTab': ui.setSettingsTab(arg); break;
+      case 'resetSettings': { const keep = ['playerName', 'coopMode', 'coopUrl', 'coopRoom', 'coopRtc', 'soloDefault', 'bots', 'touchLayout']; const d = this.save.defaults().settings, cur = this.save.data.settings; for (const k of Object.keys(d)) if (!keep.includes(k)) cur[k] = d[k]; this.applyAllSettings(); this.save.save(); ui.render('settings'); this.toast('Settings reset to defaults.', '#6cff4c'); break; }
+      case 'exportSave': this.exportSave(); break;
+      case 'importSave': document.getElementById('import-file').click(); break;
       case 'editLayout': ui.closeAll(); this.touchLayout.enter(); break;
-      case 'quality': s.settings.quality = s.settings.quality === 'low' ? 'high' : 'low'; this.applyQuality(); this.save.save(); ui.render('settings'); break;
+      case 'quality': s.settings.quality = s.settings.quality === 'low' ? 'high' : 'low'; this.applyQuality(); this.applyAllSettings(); this.save.save(); ui.render('settings'); break;
       case 'resetSave':
         if (el && el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Press again to ERASE everything'; return; }
         this.save.reset(); location.reload(); break;
       case 'phoenixContinue': case 'victoryContinue': ui.closeAll(); if (cmd === 'victoryContinue' && this.run.active) this.returnToHub({ banked: true }); break;
       case 'setting': this.applySetting(arg, el); break;
-      case 'tab': break;
+      case 'tab': if (ui.top() === 'settings') ui.cycleSettingsTab(arg); break;
     }
   }
   /** Snapshot the current run (dimension seed, depth, backpack, gear) so it can be continued later. */
@@ -777,18 +784,49 @@ class Game {
   refreshBotsIfPlaying() { if (this.state === 'play' && this.localPlayer) { this.refreshBots(); for (const b of this.party.filter((m) => m.isBot)) { b.pos.copy(this.localPlayer.pos).add(new THREE.Vector3(Math.random() * 4 - 2, 0, Math.random() * 4 - 2)); b.pos.y = this.world.heightAt(b.pos.x, b.pos.z); } } }
   applySetting(key, el) {
     const s = this.save.data.settings;
-    if (key === 'master' || key === 'music' || key === 'sens') { s[key] = parseFloat(el.value); document.getElementById('val-' + key).textContent = Math.round(s[key] * 100) + '%'; }
-    if (key === 'invert') s.invertY = el.checked;
-    if (key === 'fps') s.showFps = el.checked;
-    if (key === 'fullscreen') { s.fullscreen = el.checked; if (s.fullscreen) this.enterFullscreen(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
-    if (key === 'shadows') { s.shadows = el.checked; this.renderer.shadowMap.enabled = s.shadows; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
-    if (key === 'coopUrl') s.coopUrl = el.value.trim();
-    if (key === 'coopRoom') s.coopRoom = el.value.trim() || 'garage';
-    if (key === 'playerName') s.playerName = el.value.trim().slice(0, 18) || 'Player';
-    if (key === 'coopRtc') s.coopRtc = el.checked;
-    this.audio.setVolumes({ master: s.master, music: s.music });
-    this.input.sensitivity = s.sens; this.input.invertY = s.invertY;
+    if (el.type === 'range') s[key] = parseFloat(el.value);
+    else if (el.type === 'checkbox') s[key] = el.checked;
+    else if (key === 'coopUrl') s.coopUrl = el.value.trim();
+    else if (key === 'coopRoom') s.coopRoom = el.value.trim() || 'garage';
+    else if (key === 'playerName') s.playerName = el.value.trim().slice(0, 18) || 'Player';
+    if (key === 'fullscreen') { if (s.fullscreen) this.enterFullscreen(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+    this.applyAllSettings();
+    this.ui.syncSettingValues?.();
     this.save.saveSoon();
+  }
+  /** Push every saved setting into the live game (audio, camera, HUD, input, rendering). */
+  applyAllSettings() {
+    const s = this.save.data.settings, root = document.documentElement.style, cl = document.body.classList;
+    this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx ?? 0.9 });
+    this.input.sensitivity = s.sens; this.input.invertY = s.invertY;
+    this.input.touchSens = s.touchSens ?? 1; this.input.stickScale = s.stickSize ?? 1;
+    root.setProperty('--stick-scale', String(s.stickSize ?? 1));
+    root.setProperty('--hud-scale', String(s.hudScale ?? 1));
+    root.setProperty('--xh-scale', String(s.crosshairSize ?? 1));
+    cl.toggle('no-compass', s.compass === false);
+    cl.toggle('no-quest', s.questTracker === false);
+    cl.toggle('no-hints', s.hints === false);
+    cl.toggle('no-crosshair', s.crosshair === false);
+    if (this.camera && Math.abs(this.camera.fov - s.fov) > 0.01) { this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); }
+    if (this.renderer) {
+      if (this.renderer.shadowMap.enabled !== s.shadows) { this.renderer.shadowMap.enabled = s.shadows; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
+      const pr = Math.min(devicePixelRatio || 1, s.quality === 'low' ? 1 : 2) * (s.resolution ?? 1);
+      if (Math.abs(this.renderer.getPixelRatio() - pr) > 0.01) { this.renderer.setPixelRatio(pr); this.resize(); }
+    }
+  }
+  exportSave() {
+    this.suspendRun?.(); this.save.save();
+    const blob = new Blob([localStorage.getItem('rrom_save_v1') || JSON.stringify(this.save.data)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'realm-of-madness-save.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    this.toast('Save exported.', '#6cff4c');
+  }
+  async importSave(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || typeof data !== 'object' || !data.settings || !data.story) throw new Error('not a Realm of Madness save');
+      localStorage.setItem('rrom_save_v1', JSON.stringify(data)); location.reload();
+    } catch (e) { this.toast('Import failed: ' + e.message, '#ff6a6a'); }
   }
   async connectCoop() {
     const s = this.save.data.settings;
@@ -917,7 +955,7 @@ class Game {
     }
     // camera rig
     const sc = p.squanchT > 0 ? 1.5 : p.carT > 0 ? 1.3 : 1;
-    const dist = (this.world.kind === 'hub' ? 5.2 : 6.6) * sc;
+    const dist = (this.world.kind === 'hub' ? 5.2 : 6.6) * sc * (this.save.data.settings.camDist ?? 1);
     const f = this._dir.set(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
     const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
     const target = new THREE.Vector3(p.pos.x, p.pos.y + 1.6 * sc, p.pos.z).addScaledVector(right, 0.85);

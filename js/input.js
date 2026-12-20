@@ -157,7 +157,7 @@ export class InputManager {
       if (!isTouch(e)) return;
       const s = this.touch.stick, l = this.touch.look;
       if (s && s.id === e.pointerId) {
-        const R = 56;
+        const R = 56 * (this.stickScale || 1);
         let dx = e.clientX - s.ox, dy = e.clientY - s.oy;
         const m = Math.hypot(dx, dy);
         if (m > R) { dx *= R / m; dy *= R / m; }
@@ -240,7 +240,8 @@ export class InputManager {
     if (te.has('jump')) s.jump = true; if (te.has('dodge')) s.dodge = true; if (te.has('interact')) s.interact = true;
     if (te.has('special')) s.special = true; if (te.has('alt')) s.alt = true; if (te.has('gadget')) s.gadget = true;
     if (te.has('swap')) s.swap = 1; if (te.has('inventory')) s.inventory = true; if (te.has('pause')) s.pause = true;
-    s.look.x += this.touch.lookDx * 0.0062 * sens; s.look.y += this.touch.lookDy * 0.0062 * sens;
+    const tsens = sens * (this.touchSens ?? 1);
+    s.look.x += this.touch.lookDx * 0.0062 * tsens; s.look.y += this.touch.lookDy * 0.0062 * tsens;
     // gamepad
     const gp = this.pollGamepad();
     if (gp) {

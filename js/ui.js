@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { CHARACTERS, CHARACTER_ORDER, WEAPONS, GADGETS, ARMORS, RARITIES, itemDef, itemName, scrapValue } from './combat.js';
 import { STORY } from './story_multiplayer.js';
 import { BOSS_TYPES } from './enemies.js';
+import { SETTING_TABS, SETTING_DEFS } from './settings_schema.js';
 
 export const GLYPHS = {
   keyboard: { attack: 'LMB', gadget: 'RMB', dodge: 'Shift', jump: 'Space', interact: 'E', special: 'Q', alt: 'R', inventory: 'Tab', pause: 'Esc', swap: '1-4', confirm: 'Enter', back: 'Esc', tabs: '[ ]', move: 'WASD', look: 'Mouse' },
@@ -258,12 +259,49 @@ export class UI {
       ? `<b class="ok">Connected</b> to room <b>${esc(net.room)}</b> as ${net.isHost ? '<b>HOST</b>' : 'client'} via ${net.mode === 'websocket' ? 'WebSocket relay' : 'BroadcastChannel'}.<ul>${peers.map((p) => `<li>${esc(p.name)} ${p.host ? '👑' : ''} ${p.p2p ? '<span class="ok">P2P</span>' : '<span class="muted">relay</span>'}</li>`).join('') || '<li class="muted">Waiting for players… open another tab/device with the same room.</li>'}</ul>`
       : '<span class="muted">Offline — single player. Up to 4 players can join one room.</span>';
   }
-  render_settings() {
+  /* ---- settings screen: built from settings_schema.js ---- */
+  buildSettings() {
+    if (this._setBuilt) return;
+    this._setBuilt = true;
+    this.setTab = this.setTab || 'video';
+    this.$('settings-tabs').innerHTML = SETTING_TABS.map((t) => `<button class="focusable seg set-tab" data-cmd="settingsTab" data-arg="${t.id}" data-tab="${t.id}">${t.label}</button>`).join('');
+    const panes = SETTING_TABS.map((t) => {
+      const rows = SETTING_DEFS.filter((d) => d.tab === t.id).map((d) => {
+        if (d.type === 'heading') return `<h3 class="set-h">${d.label}</h3>`;
+        if (d.type === 'note') return `<p class="muted small">${d.text}</p>`;
+        const hint = d.hint ? `<small class="hint">${d.hint}</small>` : '';
+        const label = `<span class="lbl">${d.label}${hint}</span>`;
+        if (d.type === 'range') return `<div class="row set-row">${label}<input id="set-${d.key}" class="focusable" type="range" min="${d.min}" max="${d.max}" step="${d.step}" data-setting="${d.key}" /><b id="val-${d.key}" class="num"></b></div>`;
+        if (d.type === 'toggle') return `<div class="row set-row">${label}<input id="set-${d.key}" class="focusable" type="checkbox" data-setting="${d.key}" /></div>`;
+        if (d.type === 'bots') return `<div class="row set-row">${label}<button class="focusable" data-cmd="botsMinus">−</button><b id="set-bots" class="num">0</b><button class="focusable" data-cmd="botsPlus">+</button></div>`;
+        if (d.type === 'button') return `<div class="row set-row">${label}<button id="setbtn-${d.cmd}" class="focusable ${d.danger ? 'danger' : ''}" data-cmd="${d.cmd}"></button></div>`;
+        return '';
+      }).join('');
+      return `<div class="set-pane" data-pane="${t.id}">${rows}</div>`;
+    }).join('');
+    this.$('settings-body').innerHTML = panes;
+    this.$('import-file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) this.game.importSave(f); });
+  }
+  setSettingsTab(id) {
+    this.setTab = id;
+    for (const b of document.querySelectorAll('#settings-tabs .set-tab')) b.classList.toggle('active', b.dataset.tab === id);
+    for (const p of document.querySelectorAll('#settings-body .set-pane')) p.classList.toggle('hidden', p.dataset.pane !== id);
+    this.$('settings-body').scrollTop = 0;
+  }
+  cycleSettingsTab(dir) { const ids = SETTING_TABS.map((t) => t.id); this.setSettingsTab(ids[(ids.indexOf(this.setTab) + (dir > 0 ? 1 : -1) + ids.length) % ids.length]); }
+  syncSettingValues() {
     const s = this.game.save.data.settings;
-    for (const [k, v] of Object.entries({ master: s.master, music: s.music, sens: s.sens })) { const el = this.$('set-' + k); if (el) { el.value = v; this.$('val-' + k).textContent = Math.round(v * 100) + '%'; } }
-    this.$('set-invert').checked = s.invertY; this.$('set-fps').checked = s.showFps; this.$('set-shadows').checked = s.shadows; this.$('set-fullscreen').checked = s.fullscreen !== false;
-    this.$('set-bots').textContent = s.bots;
-    this.$('set-quality').textContent = s.quality === 'low' ? 'Performance' : 'High Detail';
+    for (const d of SETTING_DEFS) {
+      if (d.type === 'range') { const el = this.$('set-' + d.key); if (el) { const v = s[d.key] ?? d.def; el.value = v; this.$('val-' + d.key).textContent = d.fmt(+v); } }
+      else if (d.type === 'toggle') { const el = this.$('set-' + d.key); if (el) el.checked = (s[d.key] ?? d.def) !== false; }
+      else if (d.type === 'button') { const el = this.$('setbtn-' + d.cmd); if (el) el.textContent = d.text(s); }
+    }
+    const bots = this.$('set-bots'); if (bots) bots.textContent = s.bots;
+  }
+  render_settings() {
+    this.buildSettings();
+    this.syncSettingValues();
+    this.setSettingsTab(this.setTab || 'video');
   }
   render_controls() {}
   render_quests() {
@@ -285,7 +323,10 @@ export class UI {
   set(id, value, prop = 'textContent') { if (this.cache[id + prop] === value) return; this.cache[id + prop] = value; const el = this.$(id); if (el) el[prop] = value; }
   setStyle(id, prop, value) { const k = id + '.' + prop; if (this.cache[k] === value) return; this.cache[k] = value; const el = this.$(id); if (el) { if (prop.startsWith('--')) el.style.setProperty(prop, value); else el.style[prop] = value; } }
   weaponChanged() { this.cache.weapons = null; }
-  hurtFlash(k) { const v = this.$('hurt-vignette'); v.style.opacity = Math.min(0.85, 0.25 + k * 2.5); clearTimeout(this._hv); this._hv = setTimeout(() => { v.style.opacity = 0; }, 140); }
+  hurtFlash(k) {
+    const st = this.game.save.data.settings;
+    if (st.haptics !== false && navigator.vibrate) { try { navigator.vibrate(Math.min(120, 25 + k * 300)); } catch {} }
+    if (st.hurtFlash === false) return; const v = this.$('hurt-vignette'); v.style.opacity = Math.min(0.85, 0.25 + k * 2.5); clearTimeout(this._hv); this._hv = setTimeout(() => { v.style.opacity = 0; }, 140); }
   update(dt) {
     const g = this.game, p = g.localPlayer;
     this.updateWorldText(dt);
@@ -450,6 +491,7 @@ export class UI {
 
   /* ---------------- world-anchored text ---------------- */
   number(pos, amount, o = {}) {
+    if (this.game.save.data.settings.damageNumbers === false) return;
     if (this.numbers.length > 40) { const old = this.numbers.shift(); old.el.remove(); }
     const el = document.createElement('div');
     el.className = 'dmg-num' + (o.crit ? ' crit' : '') + (o.big ? ' big' : '');

@@ -424,3 +424,30 @@ body.editing-layout #touch-ui { background: rgba(0, 0, 0, 0.28); background-imag
 body.editing-layout #touch-ui .tbtn { opacity: 1; outline: 2px dashed rgba(255, 255, 255, 0.7); outline-offset: 3px; cursor: grab; }
 body.editing-layout #touch-ui .tbtn.selected { outline: 3px solid var(--portal); box-shadow: 0 0 18px var(--portal); }
 body.editing-layout #stick-base, body.editing-layout .t-hint { display: none; }
+
+/* ---------------------------------------------------------------- settings screen */
+.settings-panel { display: flex; flex-direction: column; max-height: min(92vh, 720px); padding-bottom: 12px; }
+.set-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 8px; margin: 0 -4px; scrollbar-width: thin; }
+.set-tabs .seg { flex: none; white-space: nowrap; padding: 7px 12px; font-size: 0.92rem; }
+.set-tabs .seg.active { background: var(--portal-dim); border-color: var(--portal); color: #fff; box-shadow: 0 0 12px rgba(108, 255, 76, 0.35); }
+.set-body { overflow-y: auto; flex: 1; min-height: 120px; padding-right: 6px; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.set-h { margin: 16px 0 4px; font-size: 0.82rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--portal); border-bottom: 1px solid rgba(108, 255, 76, 0.25); padding-bottom: 3px; }
+.set-h:first-child { margin-top: 4px; }
+.set-row { padding: 6px 4px; border-radius: 10px; flex-wrap: nowrap; }
+.set-row:hover { background: rgba(255, 255, 255, 0.04); }
+.set-row .lbl { flex: 1 1 45%; min-width: 0; color: var(--text); font-weight: 700; display: flex; flex-direction: column; gap: 1px; }
+.set-row .hint { color: var(--muted); font-weight: 500; font-size: 0.74rem; line-height: 1.25; }
+.set-row input[type=range] { flex: 1 1 40%; }
+.set-row .num { min-width: 3.4em; text-align: right; color: var(--gold); }
+.set-row button { white-space: nowrap; }
+@media (max-width: 560px), (max-height: 520px) { .set-row .lbl { flex-basis: 40%; } .set-row .hint { display: none; } .set-tabs .seg { padding: 6px 9px; font-size: 0.82rem; } }
+
+/* ---- applied display settings */
+#hud { font-size: calc(1rem * var(--hud-scale, 1)); }
+#crosshair { scale: var(--xh-scale, 1); }
+body.no-crosshair #crosshair { display: none; }
+body.no-compass #compass { display: none; }
+body.no-quest #quest-tracker { display: none; }
+body.no-hints #hint-row { display: none; }
+#stick-base { scale: var(--stick-scale, 1); }
+@media (min-width: 561px) and (min-height: 521px) { .set-tabs { flex-wrap: wrap; overflow: visible; } }
