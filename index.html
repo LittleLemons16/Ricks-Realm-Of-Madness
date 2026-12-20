@@ -221,10 +221,19 @@
       <div class="row"><span class="lbl">Shadows</span><input id="set-shadows" class="focusable" type="checkbox" data-setting="shadows" /></div>
       <div class="row"><span class="lbl">Render quality</span><button id="set-quality" class="focusable" data-cmd="quality">High</button></div>
       <div class="row"><span class="lbl">AI teammates (0 = solo)</span><button class="focusable" data-cmd="botsMinus">−</button><b id="set-bots" class="num">0</b><button class="focusable" data-cmd="botsPlus">+</button></div>
+      <div class="row"><span class="lbl">On-screen buttons</span><button class="focusable" data-cmd="editLayout">🎛 Customize buttons</button></div>
       <div class="row"><span class="lbl">Save data</span><button class="focusable danger" data-cmd="resetSave">Erase save</button></div>
       <p class="muted small">Progress (Schmeckles, Mega Seeds, unlocks, upgrades, stash, story) saves automatically to this browser.</p>
     </div>
   </section>
+
+  <div id="layout-bar" class="hidden">
+    <b class="lay-title">Customize buttons — drag a button to move it, tap it to select</b>
+    <label>All sizes <input id="lay-scale" type="range" min="0.6" max="1.6" step="0.05" /></label>
+    <label>Opacity <input id="lay-opacity" type="range" min="0.25" max="1" step="0.05" /></label>
+    <label id="lay-one-row" class="hidden">Selected: <b id="lay-sel">none</b> <input id="lay-one" type="range" min="0.5" max="2" step="0.05" /></label>
+    <span class="lay-btns"><button id="lay-reset" type="button">Reset</button><button id="lay-done" type="button" class="primary">Done</button></span>
+  </div>
 
   <section id="screen-controls" class="screen">
     <div class="panel big-panel">
