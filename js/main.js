@@ -469,7 +469,7 @@ class Game {
     if (loot.megaseed) this.world.spawnPickup('megaseed', pos, loot.megaseed);
   }
   openChest(chest, remote = false) {
-    this.addXp(10);
+    if (!remote) this.addXp(10);
     if (chest.opened) return;
     this.world.openChestVisual(chest);
     this.audio.play('chest', { pos: chest.pos });

@@ -410,27 +410,27 @@ export class Enemy {
  * ------------------------------------------------------------------------- */
 export const BOSS_TYPES = {
   tammy: {
-    name: 'Tammy & Phoenixperson', title: 'The Federation strikes back', hp: 1800,
+    name: 'Tammy & Phoenixperson', title: 'The Federation strikes back', hp: 2200,
     parts: [{ model: 'phoenixperson', scale: 2.3, share: 0.6, fly: 4.5, radius: 1.3, name: 'Phoenixperson' }, { model: 'tammy', scale: 1.55, share: 0.4, radius: 0.8, name: 'Tammy' }],
     phases: [1, 0.6, 0.25], quotes: ['Federation protocol engaged.', 'Phoenixperson, burn them!', 'Wedding\'s over, losers.'],
   },
   zeep: {
-    name: 'Zeep Xanflorp', title: 'in his Microverse Mech', hp: 2300,
+    name: 'Zeep Xanflorp', title: 'in his Microverse Mech', hp: 2700,
     parts: [{ model: 'zeep', scale: 1.15, share: 1, radius: 2.2, name: 'Zeep Mech' }],
     phases: [1, 0.6, 0.3], quotes: ['You stole our power, Rick!', 'Microverse, ATTACK!', 'Overdrive engaged!'],
   },
   devil: {
-    name: 'The Devil', title: 'Mr. Needful', hp: 1700,
+    name: 'The Devil', title: 'Mr. Needful', hp: 2100,
     parts: [{ model: 'devil', scale: 1.9, share: 1, radius: 0.9, name: 'Mr. Needful' }],
     phases: [1, 0.6, 0.3], quotes: ['Every item has a price.', 'Rise, my cursed children!', 'Let\'s make a deal... with DEATH!'],
   },
   evilmorty: {
-    name: 'Evil Morty', title: 'President of the Citadel', hp: 2700,
+    name: 'Evil Morty', title: 'President of the Citadel', hp: 3000,
     parts: [{ model: 'evilmorty', scale: 1.8, share: 1, radius: 0.85, name: 'Evil Morty' }],
     phases: [1, 0.6, 0.3], quotes: ['The Citadel is mine.', 'Guards! Mortys! Now!', 'Time to leave the Central Finite Curve.'],
   },
   cromulon: {
-    name: 'Giant Cromulon', title: 'SHOW ME WHAT YOU GOT', hp: 2800,
+    name: 'Giant Cromulon', title: 'SHOW ME WHAT YOU GOT', hp: 3100,
     parts: [{ model: 'cromulon', scale: 1, share: 1, fly: 10, radius: 5.2, name: 'Cromulon', hoverBase: -5.8, heightOverride: 11.6 }],
     phases: [1, 0.66, 0.33], rhythmPhases: [1, 2], quotes: ['SHOW ME WHAT YOU GOT!', 'SHOW ME WHAT YOU GOT!!', 'DISQUALIFIED?'],
   },

@@ -182,6 +182,8 @@ export function addOutline(mesh) {
 /** Mesh detail level (1 = full HD). Set once at startup: phones / Performance mode build lighter meshes. */
 let DETAIL = 1;
 export function setModelDetail(k) { DETAIL = clamp(k, 0.4, 1); }
+/** Scenery is built at lower segment counts than characters: there are hundreds of props on screen. */
+export function withDetail(k, fn) { const prev = DETAIL; DETAIL = clamp(prev * k, 0.12, 1); try { return fn(); } finally { DETAIL = prev; } }
 const sd = (n, min = 3) => Math.max(min, Math.round(n * DETAIL));
 export const G = {
   sphere: (r = 1, w = 32, h = 24) => new THREE.SphereGeometry(r, sd(w, 8), sd(h, 6)),
@@ -191,11 +193,11 @@ export const G = {
   cone: (r, h, rad = 28) => new THREE.ConeGeometry(r, h, sd(rad, 6), 4),
   torus: (R, r, rs = 16, ts = 48, arc = TAU) => new THREE.TorusGeometry(R, r, sd(rs, 5), sd(ts, 10), arc),
   lathe: (pts, seg = 40, phiStart = 0, phiLen = TAU) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), sd(seg, 8), phiStart, phiLen),
-  tube: (pts, r = 0.05, seg = 48, rad = 12) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, rad, false),
+  tube: (pts, r = 0.05, seg = 48, rad = 12) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), sd(seg, 8), r, sd(rad, 5), false),
   /** Rounded box built by inflating a sphere around an inner box: perfectly smooth normals. */
   roundBox(w, h, d, r = 0.06, seg = 28) {
     r = Math.min(r, w / 2, h / 2, d / 2);
-    const g = new THREE.SphereGeometry(1, seg, Math.max(8, seg >> 1));
+    const sg = sd(seg, 10); const g = new THREE.SphereGeometry(1, sg, Math.max(6, sg >> 1));
     const p = g.attributes.position, n = g.attributes.normal;
     const hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r;
     const sgn = (v) => (v > 1e-6 ? 1 : v < -1e-6 ? -1 : 0);
@@ -1166,7 +1168,8 @@ export function buildBoss(type) {
 /* ----------------------------------------------------------------------------
  * Props (world objects) — returned as static groups
  * ------------------------------------------------------------------------- */
-export function buildProp(type, variant = 0, palette = {}) {
+export function buildProp(type, variant = 0, palette = {}) { return withDetail(0.3, () => _buildProp(type, variant, palette)); }
+function _buildProp(type, variant = 0, palette = {}) {
   const key = `prop_${type}_${variant}_${palette.key || ''}`;
   return buildStatic(key, (p) => {
     const rr = makeRng(variant * 7919 + type.length * 31);
