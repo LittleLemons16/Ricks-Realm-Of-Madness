@@ -254,14 +254,14 @@ export class Music {
  * 2. STORY CAMPAIGN + QUEST TRACKER
  * ========================================================================= */
 export const STORY = [
-  { id: 'ch1', title: 'Chapter 1 — Raising Gazorpazorp', dim: 'gazorpazorp', boss: 'tammy', keycard: 'Red Citadel Keycard',
-    intro: 'Rick needs a Citadel keycard to stop Evil Morty. The first is stashed in a Federation outpost on Gazorpazorp, guarded by Tammy and Phoenixperson. Crash the party.' },
-  { id: 'ch2', title: 'Chapter 2 — Something Ricked This Way Comes', dim: 'cronenberg', boss: 'devil', keycard: 'Orange Citadel Keycard',
-    intro: 'The Cronenberg Wasteland is what is left after one bad Rick Potion. Mr. Needful has set up shop in the ruins, and the second keycard is the price of a "free" item.' },
-  { id: 'ch3', title: 'Chapter 3 — Get Schwifty', dim: 'froopy', boss: 'cromulon', keycard: 'Blue Citadel Keycard',
-    intro: 'A giant head has appeared over Froopyland and wants a show. The third keycard is the prize — get schwifty, or get disqualified.' },
-  { id: 'ch4', title: 'Chapter 4 — The Ricks Must Be Crazy', dim: 'gear', boss: 'zeep', keycard: 'Gold Citadel Keycard',
-    intro: 'Rick\'s car battery universe powers a whole civilization on Gear World. Zeep Xanflorp traded the last keycard for it and now wants his battery back. Tough.' },
+  { id: 'ch1', title: 'Chapter 1 — The Outpost', dim: 'gazorpazorp', boss: 'tammy', keycard: 'Red Citadel Keycard',
+    intro: 'Evil Morty has locked the Citadel behind four keycards. The first is stashed in a Federation outpost, guarded by Tammy and Phoenixperson. Start there.' },
+  { id: 'ch2', title: 'Chapter 2 — The Price of a Deal', dim: 'cronenberg', boss: 'devil', keycard: 'Orange Citadel Keycard',
+    intro: 'The Cronenberg Wasteland is what is left after one very bad experiment. Mr. Needful has set up shop in the ruins, and the second keycard is the price of a "free" item.' },
+  { id: 'ch3', title: 'Chapter 3 — The Talent Show', dim: 'froopy', boss: 'cromulon', keycard: 'Blue Citadel Keycard',
+    intro: 'A giant floating head has appeared over Froopyland and demands a show. The third keycard is the prize — impress it, or get disqualified.' },
+  { id: 'ch4', title: 'Chapter 4 — Power Struggle', dim: 'gear', boss: 'zeep', keycard: 'Gold Citadel Keycard',
+    intro: 'A stolen battery powers all of Gear World. Zeep Xanflorp traded the last keycard for it and now wants it back. Tough.' },
   { id: 'ch5', title: 'Finale — Infiltrate the Citadel', dim: 'citadel', boss: 'evilmorty', cells: ['birdperson', 'squanchy', 'poopybutthole'], requires: 4,
     intro: 'All four keycards. The Citadel doors are open. Rescue Birdperson, Squanchy and Mr. Poopybutthole, then stop Evil Morty.' },
 ];
