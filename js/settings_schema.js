@@ -19,7 +19,7 @@ export const SETTING_TABS = [
 export const SETTING_DEFS = [
   // ---- video
   { tab: 'video', type: 'heading', label: 'Camera' },
-  { tab: 'video', key: 'fov', type: 'range', label: 'Field of view', hint: 'Wider shows more of the world around you (60–120°).', min: 60, max: 120, step: 1, def: 62, fmt: deg },
+  { tab: 'video', key: 'fov', type: 'range', label: 'Field of view', hint: 'Wider shows more of the world around you (60–120°).', min: 60, max: 120, step: 1, def: 72, fmt: deg },
   { tab: 'video', key: 'camDist', type: 'range', label: 'Camera distance', hint: 'How far the camera sits behind your character.', min: 0.6, max: 1.7, step: 0.05, def: 1, fmt: mult },
   { tab: 'video', key: 'shake', type: 'range', label: 'Screen shake', hint: 'Set to 0% if explosions make you dizzy.', min: 0, max: 1.5, step: 0.05, def: 1, fmt: pct },
   { tab: 'video', type: 'heading', label: 'Quality' },
@@ -32,7 +32,7 @@ export const SETTING_DEFS = [
 
   // ---- interface
   { tab: 'interface', type: 'heading', label: 'HUD' },
-  { tab: 'interface', key: 'hudScale', type: 'range', label: 'HUD size', hint: 'Scales health, abilities, quest tracker and more.', min: 0.7, max: 1.4, step: 0.05, def: 1, fmt: pct },
+  { tab: 'interface', key: 'hudScale', type: 'range', label: 'HUD size', hint: 'Scales health, abilities, quest tracker and more.', min: 0.5, max: 1.4, step: 0.05, def: 0.8, fmt: pct },
   { tab: 'interface', key: 'compass', type: 'toggle', label: 'Compass bar', def: true },
   { tab: 'interface', key: 'questTracker', type: 'toggle', label: 'Quest tracker', def: true },
   { tab: 'interface', key: 'hints', type: 'toggle', label: 'Control hints', hint: 'Key hints under the ability bar.', def: true },

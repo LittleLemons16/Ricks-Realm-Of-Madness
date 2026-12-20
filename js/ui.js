@@ -319,7 +319,7 @@ export class UI {
 
   /* ---------------- HUD ---------------- */
   show(el, on) { const e = typeof el === 'string' ? this.$(el) : el; e.classList.toggle('hidden', !on); }
-  setHudVisible(on) { this.show('hud', on); this.updateTouchVisibility(); }
+  setHudVisible(on) { document.body.classList.toggle('playing', !!on); this.show('hud', on); this.updateTouchVisibility(); }
   set(id, value, prop = 'textContent') { if (this.cache[id + prop] === value) return; this.cache[id + prop] = value; const el = this.$(id); if (el) el[prop] = value; }
   setStyle(id, prop, value) { const k = id + '.' + prop; if (this.cache[k] === value) return; this.cache[k] = value; const el = this.$(id); if (el) { if (prop.startsWith('--')) el.style.setProperty(prop, value); else el.style[prop] = value; } }
   weaponChanged() { this.cache.weapons = null; }
@@ -360,6 +360,8 @@ export class UI {
     for (const [key, icon, name, cd, max] of ab) {
       const ic = ICONS[icon] || '•', k = Math.max(0, Math.min(1, cd / Math.max(0.01, max)));
       const kStr = k.toFixed(3), tStr = cd > 0 ? cd.toFixed(cd < 3 ? 1 : 0) : '';
+      const locked = !g.abilityUnlocked(key);
+      for (const el of [this.$(`ab-${key}`), this.$(`tb-${key}-cd`)?.parentElement]) if (el && el.classList.contains('locked') !== locked) el.classList.toggle('locked', locked);
       const empty = key === 'gadget' && !p.gadget;
       this.set(`ab-${key}-icon`, ic);
       this.set(`ab-${key}-name`, name);

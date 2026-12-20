@@ -18,17 +18,17 @@ import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, m
  * localStorage save manager
  * ------------------------------------------------------------------------- */
 const SAVE_KEY = 'rrom_save_v1';
+export const ABILITY_UNLOCKS = { dodge: 0, alt: 8, special: 20, gadget: 35 };
 export class SaveManager {
   constructor() { this.data = this.load(); this._t = null; }
   defaults() {
     const pistol = makeItem('weapon', 'plasma_pistol', 0);
-    const box = makeItem('gadget', 'meeseeks_box', 0);
     const defaultWs = location.protocol === 'https:' ? `wss://${location.host}/ws` : `ws://${location.hostname || 'localhost'}:8787/ws`;
     return {
       version: 1, schmeckles: 0, megaSeeds: 0, parts: 0,
       unlocked: { rick: true, morty: true }, selectedChar: 'rick',
       upgrades: { hp: 0, damage: 0, cooldown: 0, luck: 0, weapons: {} },
-      stash: [pistol, box], loadout: { weapons: [pistol.uid], gadget: box.uid, armor: null },
+      stash: [pistol], loadout: { weapons: [pistol.uid], gadget: null, armor: null },
       story: { chapter: 0, keycards: [], rescued: [], complete: false },
       stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
       settings: { ...settingDefaults(), soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
@@ -43,6 +43,7 @@ export class SaveManager {
       const merge = (base, over) => { for (const k in over) { if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object') merge(base[k], over[k]); else if (over[k] !== undefined) base[k] = over[k]; } return base; };
       const out = merge(d, s);
       if (!(s.settings && s.settings.soloDefault)) { out.settings.bots = 0; out.settings.soloDefault = true; }
+      if ((s.settings?.uiv || 0) < 2) { out.settings.uiv = 2; out.settings.hudScale = 0.8; out.settings.crosshairSize = 1; if (out.settings.fov === 62) out.settings.fov = 72; }
       return out;
     } catch (e) { return d; }
   }
@@ -70,7 +71,7 @@ class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.applyQuality();
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1400);
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1400);
     this.scene.add(this.camera);
     // lighting (cel-shaded via MeshToonMaterial gradient ramps)
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.5);
@@ -159,7 +160,7 @@ class Game {
   difficulty() {
     const size = this.party.filter((p) => !p.isBot).length + this.party.filter((p) => p.isBot).length * 0.5;
     const d = this.run.difficulty(Math.max(1, size));
-    if (this.party.length === 1) { d.hp *= 0.85; d.dmg *= 0.85; } // solo: no one can revive you
+    if (this.party.length === 1) { d.hp *= 0.9; d.dmg *= 0.8; } // solo: no one can revive you
     return d;
   }
   sceneKey() { return this.world.kind === 'dimension' ? 'd' + this.run.seed : 'hub'; }
@@ -494,8 +495,25 @@ class Game {
     this.run.stats.props++;
     if (byLocal && this.coop.active) this.coop.send('prop', { id: prop.id, seed: this.run.seed });
   }
+  /** Abilities are earned: the dodge is yours from the start, the rest unlock after a few fights. */
+  abilityUnlocked(key) { return (this.save.data.stats.kills || 0) >= (ABILITY_UNLOCKS[key] || 0); }
+  checkAbilityUnlocks(prev, now) {
+    for (const [key, need] of Object.entries(ABILITY_UNLOCKS)) {
+      if (!need || prev >= need || now < need) continue;
+      const p = this.localPlayer; if (!p) continue;
+      const names = { alt: p.def.alt.name, special: p.def.special.name, gadget: 'Meeseeks Box' };
+      if (key === 'gadget') {
+        const s = this.save.data;
+        if (!p.gadget && !s.stash.some((i) => i.kind === 'gadget')) {
+          const box = makeItem('gadget', 'meeseeks_box', 0); s.stash.push(box); s.loadout.gadget = box.uid; p.setLoadout({ gadget: box });
+        }
+      }
+      this.ui.announce(`New ability: ${names[key]}!`, key === 'gadget' ? 'Found a Meeseeks Box — press the gadget key' : 'Check the ability buttons');
+      this.audio.play('keycard'); this.save.save();
+    }
+  }
   onEnemyKilled(e, killer) {
-    this.save.data.stats.kills++; this.run.stats.kills++;
+    const kPrev = this.save.data.stats.kills++; this.run.stats.kills++; this.checkAbilityUnlocks(kPrev, kPrev + 1);
     this.world.dropLoot(e.pos, e.def.drops);
     if (Math.random() < 0.025 * (this.localPlayer?.stats.luck || 1) * (e.elite ? 4 : 1)) {
       const loot = rollLoot(makeRng(Math.floor(Math.random() * 1e9)), { luck: this.localPlayer.stats.luck, depth: this.run.depth, items: 1 });
@@ -650,11 +668,11 @@ class Game {
   upgradeList() {
     const up = this.save.data.upgrades;
     const base = [
-      { key: 'hp', name: 'Plumbus-Infused Vitality', desc: '+10% max health', max: 10, c: 60 },
-      { key: 'damage', name: 'Kalaxian Crystal Amplifier', desc: '+8% damage with everything', max: 10, c: 75 },
-      { key: 'cooldown', name: 'Microverse Battery', desc: '-5% ability & gadget cooldowns', max: 8, c: 90 },
-      { key: 'luck', name: 'Lucky Mr. Poopybutthole Charm', desc: '+0.15 luck (better loot, bigger magnet)', max: 6, c: 110 },
-    ].map((u) => ({ ...u, level: up[u.key], cost: Math.round(u.c * Math.pow(up[u.key] + 1, 1.35)), parts: Math.floor(up[u.key] / 2) }));
+      { key: 'hp', name: 'Plumbus-Infused Vitality', desc: '+10% max health', max: 10, c: 40 },
+      { key: 'damage', name: 'Kalaxian Crystal Amplifier', desc: '+8% damage with everything', max: 10, c: 50 },
+      { key: 'cooldown', name: 'Microverse Battery', desc: '-5% ability & gadget cooldowns', max: 8, c: 65 },
+      { key: 'luck', name: 'Lucky Mr. Poopybutthole Charm', desc: '+0.15 luck (better loot, bigger magnet)', max: 6, c: 80 },
+    ].map((u) => ({ ...u, level: up[u.key], cost: Math.round(u.c * Math.pow(up[u.key] + 1, 1.25)), parts: Math.floor(up[u.key] / 2) }));
     const weapons = LOOT_WEAPONS.map((id) => { const lvl = up.weapons[id] || 0; return { key: 'w:' + id, name: `Workbench: ${id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}`, desc: '+10% damage for this weapon type', max: 5, level: lvl, cost: 80 * (lvl + 1), parts: 2 * (lvl + 1) }; });
     return [...base, ...weapons];
   }
@@ -801,7 +819,7 @@ class Game {
     this.input.sensitivity = s.sens; this.input.invertY = s.invertY;
     this.input.touchSens = s.touchSens ?? 1; this.input.stickScale = s.stickSize ?? 1;
     root.setProperty('--stick-scale', String(s.stickSize ?? 1));
-    root.setProperty('--hud-scale', String(s.hudScale ?? 1));
+    root.setProperty('--hud-scale', String((s.hudScale ?? 0.8) * (matchMedia('(pointer: coarse)').matches ? 0.8 : 1)));
     root.setProperty('--xh-scale', String(s.crosshairSize ?? 1));
     cl.toggle('no-compass', s.compass === false);
     cl.toggle('no-quest', s.questTracker === false);
@@ -951,7 +969,7 @@ class Game {
     // camera look
     if (s) {
       this.camYaw -= s.look.x;
-      this.camPitch = clamp(this.camPitch + s.look.y, -0.45, 1.15);
+      this.camPitch = clamp(this.camPitch + s.look.y, -0.6, 1.15);
     }
     // camera rig
     const sc = p.squanchT > 0 ? 1.5 : p.carT > 0 ? 1.3 : 1;
@@ -959,12 +977,15 @@ class Game {
     const f = this._dir.set(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
     const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
     const target = new THREE.Vector3(p.pos.x, p.pos.y + 1.6 * sc, p.pos.z).addScaledVector(right, 0.85);
-    const camPos = target.clone().addScaledVector(f, -dist * Math.cos(this.camPitch)).add(new THREE.Vector3(0, dist * Math.sin(this.camPitch), 0));
+    // looking up never drops the camera below the character: the rig stays level-ish behind the shoulder and the view tilts up instead
+    const rigPitch = Math.max(this.camPitch, 0.1);
+    const camPos = target.clone().addScaledVector(f, -dist * Math.cos(rigPitch)).add(new THREE.Vector3(0, dist * Math.sin(rigPitch), 0));
     this.world.constrainCamera(camPos, p.pos);
     if (this.shakeAmt > 0.001) { camPos.x += (Math.random() - 0.5) * this.shakeAmt * 0.6; camPos.y += (Math.random() - 0.5) * this.shakeAmt * 0.6; this.shakeAmt *= Math.exp(-7 * dt); }
     this.camera.position.copy(camPos);
     const look = target.clone().addScaledVector(f, 3);
-    look.y -= Math.sin(this.camPitch) * 1.2;
+    look.y -= Math.sin(Math.max(this.camPitch, 0.1)) * 1.2;
+    if (this.camPitch < 0.1) look.y += Math.tan(0.1 - this.camPitch) * 8;
     this.camera.lookAt(look);
     const aimDir = look.clone().sub(camPos).normalize();
     // local actions (camera-relative movement)

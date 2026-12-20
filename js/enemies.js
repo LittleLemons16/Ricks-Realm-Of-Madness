@@ -7,11 +7,11 @@ import * as THREE from 'three';
 import { buildEnemy, blinkRig, buildBoss, G, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU } from './models.js';
 
 export const ENEMY_TYPES = {
-  gromflomite: { name: 'Gromflomite', hp: 55, speed: 4.6, dmg: 9, ai: 'ranged', radius: 0.5, range: 16, rate: 1.5, projSpeed: 30, color: 0xff3a5a, drops: { schmeckles: [3, 7], health: 0.12, parts: 0.15 } },
-  cronenberg: { name: 'Cronenberg Mutant', hp: 150, speed: 3.0, dmg: 18, ai: 'melee', radius: 0.95, range: 2.5, rate: 1.4, windup: 0.55, drops: { schmeckles: [5, 10], health: 0.25, parts: 0.1 } },
-  gear: { name: 'Gear Person', hp: 90, speed: 3.7, dmg: 12, ai: 'thrower', radius: 0.55, range: 13, rate: 1.9, projSpeed: 18, color: 0xb8a070, drops: { schmeckles: [4, 8], parts: 0.5 } },
-  gazorpazorpian: { name: 'Gazorpazorpian Warrior', hp: 190, speed: 5.4, dmg: 22, ai: 'brute', radius: 0.85, range: 2.9, rate: 1.3, windup: 0.45, drops: { schmeckles: [7, 14], health: 0.2, parts: 0.2 } },
-  meeseeks: { name: 'Rogue Mr. Meeseeks', hp: 38, speed: 7.2, dmg: 7, ai: 'swarm', radius: 0.45, range: 1.8, rate: 0.75, windup: 0.2, drops: { schmeckles: [1, 4], health: 0.06 } },
+  gromflomite: { name: 'Gromflomite', hp: 42, speed: 4.6, dmg: 9, ai: 'ranged', radius: 0.5, range: 16, rate: 1.5, projSpeed: 30, color: 0xff3a5a, drops: { schmeckles: [3, 7], health: 0.12, parts: 0.15 } },
+  cronenberg: { name: 'Cronenberg Mutant', hp: 105, speed: 3.0, dmg: 18, ai: 'melee', radius: 0.95, range: 2.5, rate: 1.4, windup: 0.55, drops: { schmeckles: [5, 10], health: 0.25, parts: 0.1 } },
+  gear: { name: 'Gear Person', hp: 66, speed: 3.7, dmg: 12, ai: 'thrower', radius: 0.55, range: 13, rate: 1.9, projSpeed: 18, color: 0xb8a070, drops: { schmeckles: [4, 8], parts: 0.5 } },
+  gazorpazorpian: { name: 'Gazorpazorpian Warrior', hp: 135, speed: 5.4, dmg: 22, ai: 'brute', radius: 0.85, range: 2.9, rate: 1.3, windup: 0.45, drops: { schmeckles: [7, 14], health: 0.2, parts: 0.2 } },
+  meeseeks: { name: 'Rogue Mr. Meeseeks', hp: 28, speed: 7.2, dmg: 7, ai: 'swarm', radius: 0.45, range: 1.8, rate: 0.75, windup: 0.2, drops: { schmeckles: [1, 4], health: 0.06 } },
 };
 export const ENEMY_IDS = Object.keys(ENEMY_TYPES);
 
@@ -410,27 +410,27 @@ export class Enemy {
  * ------------------------------------------------------------------------- */
 export const BOSS_TYPES = {
   tammy: {
-    name: 'Tammy & Phoenixperson', title: 'The Federation strikes back', hp: 2700,
+    name: 'Tammy & Phoenixperson', title: 'The Federation strikes back', hp: 1800,
     parts: [{ model: 'phoenixperson', scale: 2.3, share: 0.6, fly: 4.5, radius: 1.3, name: 'Phoenixperson' }, { model: 'tammy', scale: 1.55, share: 0.4, radius: 0.8, name: 'Tammy' }],
     phases: [1, 0.6, 0.25], quotes: ['Federation protocol engaged.', 'Phoenixperson, burn them!', 'Wedding\'s over, losers.'],
   },
   zeep: {
-    name: 'Zeep Xanflorp', title: 'in his Microverse Mech', hp: 3300,
+    name: 'Zeep Xanflorp', title: 'in his Microverse Mech', hp: 2300,
     parts: [{ model: 'zeep', scale: 1.15, share: 1, radius: 2.2, name: 'Zeep Mech' }],
     phases: [1, 0.6, 0.3], quotes: ['You stole our power, Rick!', 'Microverse, ATTACK!', 'Overdrive engaged!'],
   },
   devil: {
-    name: 'The Devil', title: 'Mr. Needful', hp: 2500,
+    name: 'The Devil', title: 'Mr. Needful', hp: 1700,
     parts: [{ model: 'devil', scale: 1.9, share: 1, radius: 0.9, name: 'Mr. Needful' }],
     phases: [1, 0.6, 0.3], quotes: ['Every item has a price.', 'Rise, my cursed children!', 'Let\'s make a deal... with DEATH!'],
   },
   evilmorty: {
-    name: 'Evil Morty', title: 'President of the Citadel', hp: 3500,
+    name: 'Evil Morty', title: 'President of the Citadel', hp: 2700,
     parts: [{ model: 'evilmorty', scale: 1.8, share: 1, radius: 0.85, name: 'Evil Morty' }],
     phases: [1, 0.6, 0.3], quotes: ['The Citadel is mine.', 'Guards! Mortys! Now!', 'Time to leave the Central Finite Curve.'],
   },
   cromulon: {
-    name: 'Giant Cromulon', title: 'SHOW ME WHAT YOU GOT', hp: 3700,
+    name: 'Giant Cromulon', title: 'SHOW ME WHAT YOU GOT', hp: 2800,
     parts: [{ model: 'cromulon', scale: 1, share: 1, fly: 10, radius: 5.2, name: 'Cromulon', hoverBase: -5.8, heightOverride: 11.6 }],
     phases: [1, 0.66, 0.33], rhythmPhases: [1, 2], quotes: ['SHOW ME WHAT YOU GOT!', 'SHOW ME WHAT YOU GOT!!', 'DISQUALIFIED?'],
   },

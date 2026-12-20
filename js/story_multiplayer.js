@@ -254,14 +254,14 @@ export class Music {
  * 2. STORY CAMPAIGN + QUEST TRACKER
  * ========================================================================= */
 export const STORY = [
-  { id: 'ch1', title: 'Chapter 1 — Flesh & Bone', dim: 'cronenberg', boss: 'devil', keycard: 'Red Citadel Keycard',
-    intro: 'Evil Morty has seized the Citadel of Ricks and locked it behind four Citadel Keycards. Mr. Needful is hoarding the first one in the Cronenberg Wasteland.' },
-  { id: 'ch2', title: 'Chapter 2 — Gazorpazorp Ambush', dim: 'gazorpazorp', boss: 'tammy', keycard: 'Orange Citadel Keycard',
-    intro: 'Tammy and Phoenixperson are guarding a Federation keycard shipment on Gazorpazorp. Crash the party.' },
-  { id: 'ch3', title: 'Chapter 3 — Power Struggle', dim: 'gear', boss: 'zeep', keycard: 'Blue Citadel Keycard',
-    intro: 'Zeep Xanflorp traded a keycard for Gear World mech parts. He wants his battery back. Tough.' },
-  { id: 'ch4', title: 'Chapter 4 — Show Me What You Got', dim: 'froopy', boss: 'cromulon', keycard: 'Gold Citadel Keycard',
-    intro: 'The last keycard is the prize in a Cromulon talent show over Froopyland. Get schwifty — or get disqualified.' },
+  { id: 'ch1', title: 'Chapter 1 — Raising Gazorpazorp', dim: 'gazorpazorp', boss: 'tammy', keycard: 'Red Citadel Keycard',
+    intro: 'Rick needs a Citadel keycard to stop Evil Morty. The first is stashed in a Federation outpost on Gazorpazorp, guarded by Tammy and Phoenixperson. Crash the party.' },
+  { id: 'ch2', title: 'Chapter 2 — Something Ricked This Way Comes', dim: 'cronenberg', boss: 'devil', keycard: 'Orange Citadel Keycard',
+    intro: 'The Cronenberg Wasteland is what is left after one bad Rick Potion. Mr. Needful has set up shop in the ruins, and the second keycard is the price of a "free" item.' },
+  { id: 'ch3', title: 'Chapter 3 — Get Schwifty', dim: 'froopy', boss: 'cromulon', keycard: 'Blue Citadel Keycard',
+    intro: 'A giant head has appeared over Froopyland and wants a show. The third keycard is the prize — get schwifty, or get disqualified.' },
+  { id: 'ch4', title: 'Chapter 4 — The Ricks Must Be Crazy', dim: 'gear', boss: 'zeep', keycard: 'Gold Citadel Keycard',
+    intro: 'Rick\'s car battery universe powers a whole civilization on Gear World. Zeep Xanflorp traded the last keycard for it and now wants his battery back. Tough.' },
   { id: 'ch5', title: 'Finale — Infiltrate the Citadel', dim: 'citadel', boss: 'evilmorty', cells: ['birdperson', 'squanchy', 'poopybutthole'], requires: 4,
     intro: 'All four keycards. The Citadel doors are open. Rescue Birdperson, Squanchy and Mr. Poopybutthole, then stop Evil Morty.' },
 ];
@@ -366,8 +366,10 @@ export class RunManager {
   advance() { this.depth++; return this.rollDimension(); }
   difficulty(partySize = 1) {
     const d = this.active ? this.depth : 1;
-    const chapterBoost = this.mode === 'story' ? this.chapter * 0.22 : 0;
-    return { hp: (1 + (d - 1) * 0.2 + chapterBoost) * (1 + (partySize - 1) * 0.45), dmg: 1 + (d - 1) * 0.12 + chapterBoost * 0.6 };
+    // gentle on-ramp: the first chapter is easy and each one after ramps up; endless mode starts mild and grows with depth
+    const chapterBoost = this.mode === 'story' ? this.chapter * 0.2 : 0;
+    const ease = this.mode === 'story' ? [0.7, 0.85, 0.95, 1.05, 1.15][Math.min(4, this.chapter)] : Math.min(1, 0.8 + (d - 1) * 0.07);
+    return { hp: ease * (1 + (d - 1) * 0.16 + chapterBoost) * (1 + (partySize - 1) * 0.45), dmg: Math.min(1, ease + 0.1) * (1 + (d - 1) * 0.1 + chapterBoost * 0.5) };
   }
 }
 

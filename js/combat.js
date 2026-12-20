@@ -67,7 +67,7 @@ export const CHARACTERS = {
 export const CHARACTER_ORDER = ['rick', 'morty', 'summer', 'birdperson', 'squanchy', 'poopybutthole'];
 
 export const WEAPONS = {
-  plasma_pistol: { name: 'Plasma Pistol', type: 'projectile', dmg: 14, rate: 0.19, speed: 70, color: 0x5dff7a, tech: true, spread: 0.012, sound: 'plasma', range: 60, desc: 'Reliable rapid-fire plasma bolts.' },
+  plasma_pistol: { name: 'Plasma Pistol', type: 'projectile', dmg: 18, rate: 0.19, speed: 70, color: 0x5dff7a, tech: true, spread: 0.012, sound: 'plasma', range: 60, desc: 'Reliable rapid-fire plasma bolts.' },
   twin_plasma: { name: 'Twin Plasma Rifles', type: 'projectile', dmg: 11, rate: 0.11, speed: 75, color: 0xffb347, tech: true, spread: 0.02, twin: true, sound: 'plasma', range: 60, signatureOnly: true, desc: "Birdperson's signature dual rifles." },
   neutrino_bomb: { name: 'Neutrino Bomb', type: 'bomb', dmg: 190, rate: 3.4, speed: 17, radius: 11, fuse: 2.6, color: 0x4cffd2, tech: true, sound: 'throw', range: 26, desc: 'Massive AoE timer bomb. Get clear!' },
   particle_beam: { name: 'Particle Beam Wristwatch', type: 'beam', dps: 52, rate: 0.1, range: 32, color: 0xff4fd8, tech: true, sound: 'beam', desc: 'Continuous particle beam that melts enemies.' },
@@ -340,9 +340,10 @@ export class Player {
 
     // abilities
     if (act.dodge && this.cd.dodge <= 0 && this.carT <= 0) this.doDodge(mv);
-    if (act.special && this.cd.special <= 0) this.doSpecial();
-    if (act.alt && this.cd.alt <= 0) this.doAlt();
-    if (act.gadget && this.gadget && this.cd.gadget <= 0) this.useGadget();
+    const gate = this.kind === 'local' ? (k) => this.game.abilityUnlocked(k) : () => true;
+    if (act.special && this.cd.special <= 0 && gate('special')) this.doSpecial();
+    if (act.alt && this.cd.alt <= 0 && gate('alt')) this.doAlt();
+    if (act.gadget && this.gadget && this.cd.gadget <= 0 && gate('gadget')) this.useGadget();
     if (act.attack && this.carT <= 0) this.fire(dt); else this.stopBeam();
     if (act.interactHeld) this.tryRevive(dt);
 
