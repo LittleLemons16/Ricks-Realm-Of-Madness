@@ -114,6 +114,18 @@ export class InputManager {
   setGameplayLock(want) { this.wantLock = want; if (!want) this.releaseLock(); }
 
   /* ---------------- touch ---------------- */
+  releaseStick() {
+    this.touch.stick = null;
+    const els = this.stickEls;
+    if (els) { els.stickBase.classList.remove('active'); els.knob.style.transform = 'translate(-50%,-50%)'; }
+  }
+  /** Drop every active touch (stick, look drag, held buttons). */
+  resetTouch() {
+    this.releaseStick();
+    this.touch.look = null;
+    this.touch.held.clear();
+    if (this.touch.btnPointers) { for (const { btn } of this.touch.btnPointers.values()) btn.classList.remove('pressed'); this.touch.btnPointers.clear(); }
+  }
   bindTouch() {
     const root = this.touchRoot;
     if (!root) return;
@@ -160,11 +172,21 @@ export class InputManager {
       if (!isTouch(e)) return;
       const bp = this.touch.btnPointers?.get(e.pointerId);
       if (bp) { this.touch.held.delete(bp.a); bp.btn.classList.remove('pressed'); this.touch.btnPointers.delete(e.pointerId); }
-      if (this.touch.stick && this.touch.stick.id === e.pointerId) { this.touch.stick = null; stickBase.classList.remove('active'); }
+      if (this.touch.stick && this.touch.stick.id === e.pointerId) this.releaseStick();
       if (this.touch.look && this.touch.look.id === e.pointerId) this.touch.look = null;
     };
     root.addEventListener('pointerup', end);
     root.addEventListener('pointercancel', end);
+    root.addEventListener('lostpointercapture', end);
+    // Safety nets: a finger lifted while the overlay was hidden (menu/dialog opened mid-drag), an app switch,
+    // or a browser gesture can swallow pointerup. Without these the stick stays stuck in its last direction.
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    const allUp = (e) => { if (!e.touches || e.touches.length === 0) this.resetTouch(); };
+    window.addEventListener('touchend', allUp, { passive: true });
+    window.addEventListener('touchcancel', allUp, { passive: true });
+    window.addEventListener('blur', () => this.resetTouch());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetTouch(); });
     window.addEventListener('touchstart', () => this.setDevice('touch'), { passive: true });
   }
 
