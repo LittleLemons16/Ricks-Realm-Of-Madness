@@ -155,7 +155,7 @@ export function makePortal(radius = 2, colorA = 0x6cff4c, colorB = 0x0f6a1a) {
 function makeSky(top, bottom, stars) {
   const group = new THREE.Group();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { top: { value: new THREE.Color(top) }, bottom: { value: new THREE.Color(bottom) }, time: SHARED_TIME },
+    uniforms: { top: { value: new THREE.Color(top).lerp(new THREE.Color(bottom), 0.55) }, bottom: { value: new THREE.Color(bottom) }, time: SHARED_TIME },
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform float time; varying vec3 vP;
       void main(){ float h = clamp(vP.y * 0.5 + 0.5, 0.0, 1.0);
@@ -727,7 +727,8 @@ export class World {
       for (const c of this.colliders) if (Math.hypot(x - c.x, z - c.z) < c.r + r + pad) return false;
       return true;
     };
-    for (const [type, count] of d.structures) {
+    for (const [type, count0] of d.structures) {
+      const count = Math.ceil(count0 * 1.6);
       for (let i = 0, tries = 0; i < count && tries < 400; tries++) {
         const a = rng() * TAU, r = rng.range(24, this.edge - 10);
         const x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -736,7 +737,7 @@ export class World {
       }
     }
     // destructible props
-    const propCount = 95 + (opts.depth || 1) * 3;
+    const propCount = 140 + (opts.depth || 1) * 4;
     const weights = d.props;
     for (let i = 0, tries = 0; i < propCount && tries < 2000; tries++) {
       const a = rng() * TAU, r = rng.range(15, this.edge - 6);
@@ -744,6 +745,21 @@ export class World {
       const type = rng.weighted(weights);
       if (!okSpot(x, z, PROP_TYPES[type].r)) continue;
       place(type, x, z, rng() * TAU, i % 6); i++;
+    }
+    // scattered clusters of scenery so the wasteland never feels empty
+    for (let k = 0, ctries = 0; k < 16 && ctries < 200; ctries++) {
+      const a = rng() * TAU, r = rng.range(20, this.edge - 14);
+      const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+      if (!okSpot(cx, cz, 2, 4)) continue;
+      const n = 4 + Math.floor(rng() * 5);
+      for (let j = 0, tr = 0; j < n && tr < 40; tr++) {
+        const aa = rng() * TAU, rr = 1.5 + rng() * 6;
+        const x = cx + Math.cos(aa) * rr, z = cz + Math.sin(aa) * rr;
+        const type = rng.weighted(weights);
+        if (!okSpot(x, z, PROP_TYPES[type].r, 1)) continue;
+        place(type, x, z, rng() * TAU, (k + j) % 6); j++;
+      }
+      k++;
     }
     // camps: ring of barricades/crates (enemy barricades)
     zones.filter((z) => z.kind === 'camp').forEach((zn, ci) => {
@@ -795,7 +811,7 @@ export class World {
     }
 
     // loot chests
-    const chestCount = 6 + Math.min(6, opts.depth || 1);
+    const chestCount = 9 + Math.min(6, opts.depth || 1);
     for (let i = 0, tries = 0; i < chestCount && tries < 600; tries++) {
       const a = rng() * TAU, r = rng.range(18, this.edge - 12);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -964,7 +980,7 @@ export class World {
     if (!drops) return;
     const L = luck ?? (this.game.localPlayer ? this.game.localPlayer.stats.luck : 1);
     if (drops.schmeckles) {
-      const amt = Math.round(lerp(drops.schmeckles[0], drops.schmeckles[1], Math.random()) * (0.8 + L * 0.2));
+      const amt = Math.round(lerp(drops.schmeckles[0], drops.schmeckles[1], Math.random()) * (0.8 + L * 0.2) * 1.5);
       const coins = Math.min(6, Math.ceil(amt / 4));
       for (let i = 0; i < coins; i++) this.spawnPickup('schmeckles', pos, Math.ceil(amt / coins));
     }
