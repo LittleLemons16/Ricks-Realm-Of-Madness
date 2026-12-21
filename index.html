@@ -117,7 +117,7 @@
         <button id="title-continue" class="focusable primary hidden" data-cmd="continueRun">⏵ Continue Run</button>
         <button id="title-play" class="focusable default-focus primary" data-cmd="play">▶ Play — Enter the Garage</button>
         <button class="focusable" data-cmd="chars">Characters · <span id="title-char">Rick</span></button>
-        <button class="focusable" data-cmd="coop">Co-op · <span id="title-coop" class="small"></span></button>
+        <button class="focusable" data-cmd="mp">Multiplayer · <span id="title-coop" class="small"></span></button>
         <button class="focusable" data-cmd="quests">Quest Log</button>
         <button class="focusable" data-cmd="settings">Settings</button>
         <button class="focusable" data-cmd="controls">Controls</button>
@@ -163,7 +163,7 @@
         <button class="focusable save" data-cmd="saveQuit">💾 Save &amp; Quit</button>
         <button class="focusable" data-cmd="inventory">Inventory &amp; Gear</button>
         <button class="focusable" data-cmd="quests">Quest Log</button>
-        <button class="focusable" data-cmd="coop">Co-op</button>
+        <button class="focusable" data-cmd="mp">Party / Multiplayer</button>
         <button class="focusable" data-cmd="controls">Controls</button>
       </nav>
     </div>
@@ -183,6 +183,14 @@
       <div id="mission-list"></div>
     </div>
   </section>
+
+  <section id="screen-mp" class="screen">
+    <div class="panel big-panel">
+      <header><h2>Multiplayer Lobby</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <div id="mp-body"></div>
+    </div>
+  </section>
+  <div id="invite-pop" class="hidden"></div>
 
   <section id="screen-coop" class="screen">
     <div class="panel big-panel">

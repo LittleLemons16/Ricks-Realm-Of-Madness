@@ -507,3 +507,17 @@ body.editing-layout .tbtn.locked { display: block; opacity: 0.5; }
 .confirm-panel { width: min(420px, 92vw); text-align: center; }
 .confirm-panel p { margin: 8px 0 14px; line-height: 1.4; }
 .confirm-panel .btn-row button { padding: 10px 14px; font-size: 1.02rem; }
+
+/* multiplayer lobby */
+.mp-code { font-family: monospace; font-size: 1.6em; letter-spacing: 0.18em; color: var(--accent, #6cff4c); }
+.mp-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mp-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; background: rgba(0,0,0,0.25); border-radius: 8px; }
+.mp-list li > span:last-child { display: flex; gap: 6px; flex-shrink: 0; }
+.mp-list.inv li { outline: 2px solid #6cff4c; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #666; margin-right: 4px; }
+.dot.on { background: #6cff4c; box-shadow: 0 0 6px #6cff4c; }
+#screen-mp .panel h3 { margin: 0 0 6px; }
+#screen-mp input[type=text] { min-width: 0; flex: 1; }
+#invite-pop { position: fixed; z-index: 40; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: rgba(6, 20, 14, 0.95); border: 2px solid #6cff4c; border-radius: 12px; padding: 10px 14px; text-align: center; box-shadow: 0 6px 30px rgba(0,0,0,0.6); max-width: 92vw; }
+#invite-pop.hidden { display: none; }
+#invite-pop .row { justify-content: center; margin-top: 8px; }
