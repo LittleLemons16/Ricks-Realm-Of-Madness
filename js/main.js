@@ -10,6 +10,7 @@ import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, A
 import { EnemyManager } from './enemies.js';
 import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY, BOUNTIES } from './story_multiplayer.js';
 import { UI } from './ui.js';
+import { Multiplayer, makeCode, cleanCode } from './multiplayer.js';
 import { TouchLayout } from './touch_layout.js';
 import { settingDefaults } from './settings_schema.js';
 import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
@@ -20,7 +21,8 @@ import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, m
 const SAVE_KEY = 'rrom_save_v1';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export class SaveManager {
-  constructor() { this.data = this.load(); this._t = null; }
+  /** key: storage slot. Party slots borrow the solo settings object so options are shared but progress never is. */
+  constructor(key = SAVE_KEY, soloSettings = null) { this.key = key; this.soloSettings = soloSettings; this.data = this.load(); this._t = null; }
   defaults() {
     const pistol = makeItem('weapon', 'plasma_pistol', 0);
     const defaultWs = location.protocol === 'https:' ? `wss://${location.host}/ws` : `ws://${location.hostname || 'localhost'}:8787/ws`;
@@ -29,6 +31,7 @@ export class SaveManager {
       unlocked: { rick: true, morty: true }, selectedChar: 'rick',
       upgrades: { hp: 0, damage: 0, cooldown: 0, luck: 0, weapons: {} },
       stash: [pistol], loadout: { weapons: [pistol.uid], gadget: null, armor: null },
+      mp: { code: '', friends: [], parties: {} },
       level: 1, xp: 0, bounties: {}, story: { chapter: 0, keycards: [], rescued: [], complete: false },
       stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
       settings: { ...settingDefaults(), soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
@@ -37,18 +40,22 @@ export class SaveManager {
   load() {
     const d = this.defaults();
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return d;
+      const raw = localStorage.getItem(this.key);
+      if (!raw) return this.finish(d);
       const s = JSON.parse(raw);
       const merge = (base, over) => { for (const k in over) { if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object') merge(base[k], over[k]); else if (over[k] !== undefined) base[k] = over[k]; } return base; };
       const out = merge(d, s);
       if (!(s.settings && s.settings.soloDefault)) { out.settings.bots = 0; out.settings.soloDefault = true; }
       if (s.level === undefined) { const l = levelFromXp((s.stats?.kills || 0) * 9); out.level = l.level; out.xp = l.xp; }
       if ((s.settings?.uiv || 0) < 2) { out.settings.uiv = 2; out.settings.hudScale = 0.8; out.settings.crosshairSize = 1; if (out.settings.fov === 62) out.settings.fov = 72; }
-      return out;
-    } catch (e) { return d; }
+      return this.finish(out);
+    } catch (e) { return this.finish(d); }
   }
-  save() { clearTimeout(this._t); this._t = null; try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch (e) { /* storage full or disabled */ } }
+  finish(d) {
+    if (this.soloSettings) { d.settings = this.soloSettings; delete d.mp; } else if (!d.mp.code) { d.mp.code = makeCode(); }
+    return d;
+  }
+  save() { clearTimeout(this._t); this._t = null; try { localStorage.setItem(this.key, JSON.stringify(this.soloSettings ? { ...this.data, settings: undefined } : this.data)); } catch (e) { /* storage full or disabled */ } }
   saveSoon() { if (!this._t) this._t = setTimeout(() => this.save(), 1500); }
   reset() { this.data = this.defaults(); this.save(); }
 }
@@ -95,6 +102,7 @@ class Game {
     this.run = new RunManager(this);
     this.quests = new QuestManager(this);
     this.coop = new CoopSession(this);
+    this.mp = new Multiplayer(this);
     this.ui = new UI(this);
 
     this.party = []; this.localPlayer = null; this.brains = new Map(); this.remote = new Map();
@@ -124,7 +132,9 @@ class Game {
     window.addEventListener('pagehide', autoSave);
     window.addEventListener('beforeunload', () => { autoSave(); this.coop.disconnect(); });
     this.resize();
+    this.save.save(); // persists the friend code on first run
     this.toTitle();
+    this.checkJoinLink();
     requestAnimationFrame((t) => this.loop(t));
   }
   /** Request browser fullscreen (with webkit fallback) and lock phones to landscape. Safe to call often. */
@@ -215,6 +225,7 @@ class Game {
   /* ---------------- state transitions ---------------- */
   toTitle() {
     this.state = 'title';
+    this.onInvitesChanged();
     this.ui.closeAll(); this.ui.setHudVisible(false);
     this.ui.openScreen('title');
     this.input.setGameplayLock(false);
@@ -568,6 +579,47 @@ class Game {
     this.returnToHub({ banked: false, phoenix: true });
   }
 
+  /* ---------------- multiplayer parties (own save slot) ---------------- */
+  get solo() { return this._solo || this.save; }
+  /** The party starts: switch to its private save slot, link up and go to the Garage. */
+  beginPartySession(p) {
+    this.audio.init();
+    this.ui.closeAll();
+    this._solo = this.save; this._solo.save();
+    this.save = new SaveManager('rrom_party_' + p.id, this._solo.data.settings);
+    this.save.save();
+    this.dropLocalPlayer();
+    this.run.reset(); this.pendingMission = null;
+    this.coop.connect({ mode: 'peer', room: p.id, name: this.save.data.settings.playerName, rtc: false, transport: this.mp.transportFactory() })
+      .catch((e) => this.toast('Party link failed: ' + e.message, '#ff6a6a'))
+      .then(() => { this.enterHub(); this.toast(`Party "${p.name}" — progress here is saved only with this group.`, '#6cff4c'); });
+  }
+  endPartySession() {
+    if (this._solo) { this.save.save(); this.save = this._solo; this._solo = null; }
+    this.dropLocalPlayer();
+    this.removeRemoteParty();
+    this.run.reset(); this.combat.clear(); this.enemies.clear(); this.audio.stopAllLoops();
+    this.previewCharacter(this.save.data.selectedChar);
+    this.toTitle();
+  }
+  dropLocalPlayer() { if (this.localPlayer) { this.localPlayer.dispose(); this.party = this.party.filter((p) => p !== this.localPlayer); this.localPlayer = null; } for (const b of this.party.filter((m) => m.isBot && m.kind !== 'remote')) { b.dispose(); this.brains.delete(b); } this.party = this.party.filter((m) => !m.isBot || m.kind === 'remote'); }
+  onInvitesChanged() {
+    const el = document.getElementById('invite-pop'); if (!el) return;
+    const inv = this.mp.invites;
+    const show = inv.length > 0 && this.state === 'title';
+    el.classList.toggle('hidden', !show);
+    if (inv.length && this.state !== 'title') this.toast(`${inv[0].from} invited you to a party — open Multiplayer from the title screen.`, '#6cff4c');
+    if (show) el.innerHTML = `<b>${esc(inv[0].from)}</b> invited you to <b>${esc(inv[0].partyName || 'a party')}</b><div class="row"><button class="focusable primary" data-cmd="mpAccept">Join</button><button class="focusable" data-cmd="mpDecline">Decline</button></div>`;
+    if (this.ui.isOpen('mp')) this.ui.render('mp');
+  }
+  checkJoinLink() {
+    const code = cleanCode(new URLSearchParams(location.search).get('join'));
+    if (code.length !== 6) return;
+    history.replaceState(null, '', location.pathname);
+    this.openMultiplayer().then(() => { const err = this.mp.joinHost(code); if (err) this.toast(err, '#ffb030'); });
+  }
+  async openMultiplayer() { this.ui.openScreen('mp'); await this.mp.start(); }
+
   /* ---------------- co-op glue ---------------- */
   ownedPartyStates() { return this.party.filter((p) => p.kind !== 'remote').map((p) => p.getNetState()); }
   applyRemoteParty(peer, d) {
@@ -736,11 +788,28 @@ class Game {
       case 'play': this.audio.init(); this.enterHub(); break;
       case 'chars': ui.openScreen('chars'); break;
       case 'coop': ui.openScreen('coop'); break;
+      case 'mp': if (this.state === 'play' && !this.mp.inParty) { this.toast('Save & Quit to the title screen to start multiplayer.', '#ffb030'); break; } this.openMultiplayer(); break;
+      case 'mpRetry': this.mp.status = 'off'; this.mp.start(); break;
+      case 'mpCreate': { const e = this.mp.createParty(); if (e) this.toast(e, '#ffb030'); break; }
+      case 'mpContinue': { const e = this.mp.createParty({ partyId: arg, name: this.solo.data.mp.parties[arg]?.name }); if (e) this.toast(e, '#ffb030'); break; }
+      case 'mpForget': delete this.solo.data.mp.parties[arg]; this.solo.save(); ui.render('mp'); break;
+      case 'mpAdd': { const v = document.getElementById('mp-add'); const e = this.mp.addFriend(v.value); if (e) this.toast(e, '#ffb030'); else { v.value = ''; ui.render('mp'); } break; }
+      case 'mpRemove': this.mp.removeFriend(arg); ui.render('mp'); break;
+      case 'mpInvite': this.mp.invite(arg); break;
+      case 'mpJoinFriend': { const e = this.mp.joinHost(arg); if (e) this.toast(e, '#ffb030'); break; }
+      case 'mpJoin': { const e = this.mp.joinHost(document.getElementById('mp-join').value); if (e) this.toast(e, '#ffb030'); break; }
+      case 'mpStart': this.mp.startParty(); break;
+      case 'mpLeave': this.mp.leave(); break;
+      case 'mpKick': this.mp.kick(arg); break;
+      case 'mpAccept': this.mp.acceptInvite(0); ui.openScreen('mp'); break;
+      case 'mpDecline': this.mp.declineInvite(0); break;
+      case 'mpCopy': navigator.clipboard?.writeText(this.mp.code).then(() => this.toast('Friend code copied', '#6cff4c'), () => this.toast('Your code: ' + this.mp.code, '#6cff4c')); break;
+      case 'mpLink': { const u = `${location.origin}${location.pathname}?join=${this.mp.code}`; navigator.clipboard?.writeText(u).then(() => this.toast('Join link copied — friends who open it join your lobby while you host.', '#6cff4c'), () => this.toast(u, '#6cff4c')); break; }
       case 'settings': ui.openScreen('settings'); break;
       case 'controls': ui.openScreen('controls'); break;
       case 'quests': ui.openScreen('quests'); break;
       case 'inventory': ui.openScreen('inventory'); break;
-      case 'back': if (performance.now() < this.blockBackUntil) return; if (ui.top() === 'title') return; ui.closeScreen(); break;
+      case 'back': if (performance.now() < this.blockBackUntil) return; if (ui.top() === 'title') return; if (ui.top() === 'mp' && this.mp.inParty && !this.mp.party.started) this.mp.leave(); ui.closeScreen(); break;
       case 'resume': ui.closeAll(); break;
       case 'home': this.goHome(el); break;
       case 'saveQuit': this.saveAndQuit(); break;
@@ -812,6 +881,7 @@ class Game {
     if (this.run.active) { this.loseRunLoot(); this.run.active = false; } // the run lives on in the save, not in the Garage
     this.combat.clear(); this.enemies.clear(); this.audio.stopAllLoops();
     this.save.save();
+    if (this.mp.inParty) this.mp.leave();
     this.toTitle();
     this.toast(kept ? 'Game saved — choose Continue Run to pick up where you left off.' : 'Game saved.', '#6cff4c');
   }

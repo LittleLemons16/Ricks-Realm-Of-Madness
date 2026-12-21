@@ -160,7 +160,7 @@ export class UI {
     if (sr) cont.textContent = `⏵ Continue Run — ${sr.dimName || 'Dimension'} · Depth ${sr.spec.depth}`;
     this.$('title-sub').textContent = save.story.complete ? `Level ${save.level || 1} · Multiverse saved. Endless madness awaits.` : `Level ${save.level || 1} · Story: ${STORY[Math.min(save.story.chapter, STORY.length - 1)].title}`;
     this.$('title-char').textContent = CHARACTERS[save.selectedChar].name;
-    this.$('title-coop').textContent = this.game.coop.connected ? `Co-op: ${this.game.coop.net.peers.size + 1} in room "${this.game.coop.net.room}"` : (this.game.save.data.settings.bots > 0 ? `Solo + ${this.game.save.data.settings.bots} AI teammate${this.game.save.data.settings.bots > 1 ? 's' : ''}` : 'Single player · up to 4 online');
+    { const mp = this.game.mp; this.$('title-coop').textContent = mp.inParty ? `${mp.party.members.length}/4 in lobby` : 'friends & private parties'; }
   }
   render_chars(data) {
     const save = this.game.save.data;
@@ -259,6 +259,43 @@ export class UI {
       return `<button class="mission focusable ${n ? 'done' : ''}" data-cmd="startBounty" data-arg="${i}" ${can ? '' : 'disabled'}><div class="m-title">${esc(b.title)} ${n ? `✓×${n}` : ''}</div><div class="muted small">${esc(b.intro)}</div><div class="m-boss">Boss: ${esc(BOSS_TYPES[b.boss].name)} · Reward: 🪙${b.schmeckles}${b.seeds ? ` 🌱${b.seeds}` : ''}${can ? '' : ` · 🔒 Level ${b.minLevel}`}</div></button>`;
     }).join('');
     this.$('mission-list').innerHTML = list + bounties + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Portal Run</div><div class="muted small">Randomised dimensions, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
+  }
+  render_mp() {
+    const g = this.game, mp = g.mp, d = mp.data, party = mp.party, host = mp.role === 'host';
+    const dot = (c) => { const p = mp.presence.get(c); return p?.online ? '<i class="dot on"></i>' : '<i class="dot"></i>'; };
+    const st = mp.status;
+    const net = st === 'ready' ? '<span class="ok">● Online</span>' : st === 'starting' ? '<span class="muted">Connecting…</span>' : st === 'error' ? `<span class="bad">● ${esc(mp.error)}</span> <button class="focusable" data-cmd="mpRetry">Retry</button>` : '<span class="muted">Offline</span>';
+    const ready = st === 'ready';
+    const started = !!party?.started;
+    const left = [];
+    left.push(`<div class="panel inset"><div class="row"><span class="lbl">Your friend code</span><b class="mp-code">${esc(d.code)}</b><button class="focusable" data-cmd="mpCopy">Copy</button><button class="focusable" data-cmd="mpLink">Copy join link</button></div>
+      <div class="row"><span class="lbl">Your name</span><input id="mp-name" class="focusable" type="text" data-setting="playerName" maxlength="18" value="${esc(g.save.data.settings.playerName)}" /></div><div class="row">${net}</div></div>`);
+    if (party) {
+      const rows = party.members.map((m) => `<li><span>${m.code === party.hostCode ? '👑 ' : ''}<b>${esc(m.name)}</b> <span class="muted small">${esc(m.code)}</span></span>${host && m.code !== d.code && !started ? `<button class="focusable ghost" data-cmd="mpKick" data-arg="${m.code}">Remove</button>` : ''}</li>`).join('');
+      left.push(`<div class="panel inset"><h3>${esc(party.name)} — ${party.members.length}/4</h3><ul class="mp-list">${rows || '<li class="muted">Connecting to the host…</li>'}</ul>
+        ${host ? `<div class="row"><button class="focusable primary default-focus" data-cmd="mpStart" ${started ? 'disabled' : ''}>▶ Play — go to Rick's Garage</button></div><p class="muted small">Progress in this party (levels, gear, story, bounties) is saved only with this group and never touches your single-player save.</p>` : '<p class="muted small">Waiting for the host to press Play…</p>'}
+        <div class="row"><button class="focusable" data-cmd="mpLeave">${started ? 'Leave party' : 'Leave lobby'}</button></div></div>`);
+    } else {
+      const saved = Object.entries(d.parties).sort((a, b) => b[1].last - a[1].last);
+      left.push(`<div class="panel inset"><div class="row"><button class="focusable primary default-focus" data-cmd="mpCreate" ${ready ? '' : 'disabled'}>＋ Create a lobby</button></div>
+        <div class="row"><span class="lbl">Join a code</span><input id="mp-join" class="focusable" type="text" maxlength="6" placeholder="FRIEND CODE" spellcheck="false" /><button class="focusable" data-cmd="mpJoin" ${ready ? '' : 'disabled'}>Join</button></div></div>`);
+      if (saved.length) left.push(`<div class="panel inset"><h3>Saved parties</h3><ul class="mp-list">${saved.map(([id, p]) => `<li><span><b>${esc(p.name)}</b> <span class="muted small">${p.members.map((m) => esc(m.name)).join(', ')}</span></span><span><button class="focusable" data-cmd="mpContinue" data-arg="${id}" ${ready ? '' : 'disabled'}>Continue</button><button class="focusable ghost" data-cmd="mpForget" data-arg="${id}">✕</button></span></li>`).join('')}</ul></div>`);
+    }
+    const inv = mp.invites.map((i, n) => `<li><span><b>${esc(i.from)}</b> invited you to ${esc(i.partyName || 'a party')}</span><span><button class="focusable primary" data-cmd="${n ? 'mpDecline' : 'mpAccept'}">Join</button><button class="focusable" data-cmd="mpDecline">✕</button></span></li>`).join('');
+    const fr = d.friends.map((f) => {
+      const p = mp.presence.get(f.code);
+      const canInvite = host && !started && !party.members.some((m) => m.code === f.code);
+      const canJoin = !party && p?.lobby;
+      return `<li><span>${dot(f.code)} <b>${esc(f.name)}</b> <span class="muted small">${esc(f.code)}${p?.online ? (p.lobby ? ' · hosting' : ' · online') : ''}</span></span><span>${canJoin ? `<button class="focusable primary" data-cmd="mpJoinFriend" data-arg="${f.code}">Join</button>` : ''}${canInvite ? `<button class="focusable" data-cmd="mpInvite" data-arg="${f.code}">Invite</button>` : ''}<button class="focusable ghost" data-cmd="mpRemove" data-arg="${f.code}">✕</button></span></li>`;
+    }).join('');
+    const ae = document.activeElement, keep = ae && ae.tagName === 'INPUT' && this.$('mp-body').contains(ae) && ae.id ? { id: ae.id, v: ae.value, a: ae.selectionStart } : null;
+    this.$('mp-body').innerHTML = `<div class="coop-grid"><div>${left.join('')}</div><div><div class="panel inset"><h3>Friends</h3>
+      ${inv ? `<ul class="mp-list inv">${inv}</ul>` : ''}
+      <div class="row"><input id="mp-add" class="focusable" type="text" maxlength="6" placeholder="FRIEND CODE" spellcheck="false" /><button class="focusable" data-cmd="mpAdd">Add friend</button></div>
+      <ul class="mp-list">${fr || '<li class="muted">No friends yet. Swap friend codes with someone, then add theirs here.</li>'}</ul>
+      <p class="muted small">Friends show as online while they have this Multiplayer screen open. Everyone needs the game open at the same time; there is no server.</p></div>
+      <div class="row"><button class="focusable ghost" data-cmd="coop">Advanced: same-device / relay co-op</button></div></div></div>`;
+    if (keep) { const el = this.$(keep.id); if (el) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.a, keep.a); } catch (e) { /* ignore */ } } }
   }
   render_coop() {
     const g = this.game, s = g.save.data.settings, net = g.coop.net;

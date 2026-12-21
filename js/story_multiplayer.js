@@ -440,11 +440,11 @@ export class CoopNetwork {
   }
   on(type, fn) { this.handlers.set(type, fn); }
   emit(type, data, from) { const h = this.handlers.get(type); if (h) h(data, from); const any = this.handlers.get('*'); if (any) any(type, data, from); }
-  async connect({ mode = 'local', url = '', room = 'garage', name = 'Player', rtc = true }) {
+  async connect({ mode = 'local', url = '', room = 'garage', name = 'Player', rtc = true, transport = null }) {
     this.disconnect();
-    this.mode = mode; this.room = room; this.name = name; this.useRTC = rtc && typeof RTCPeerConnection !== 'undefined'; this.joinedAt = Date.now();
+    this.mode = mode; this.room = room; this.name = name; this.useRTC = rtc && mode !== 'peer' && typeof RTCPeerConnection !== 'undefined'; this.joinedAt = Date.now();
     const onMsg = (m) => this.receive(m, 'relay');
-    this.transport = mode === 'websocket'
+    this.transport = mode === 'peer' ? transport(this.id, onMsg) : mode === 'websocket'
       ? new WSTransport(url, room, this.id, onMsg, () => { if (this.connected) { this.disconnect(); this.emit('closed', {}); } })
       : new LocalTransport(room, this.id, onMsg);
     await this.transport.open();
@@ -586,7 +586,7 @@ export class CoopSession {
   async connect(opts) {
     await this.net.connect(opts);
     this.wasHost = true;
-    this.game.toast(`Connected to room "${opts.room}" (${opts.mode === 'websocket' ? 'WebSocket relay' : 'same-device channel'})`, '#6cff4c');
+    this.game.toast(`Connected to room "${opts.room}" (${opts.mode === 'peer' ? 'party link' : opts.mode === 'websocket' ? 'WebSocket relay' : 'same-device channel'})`, '#6cff4c');
     this.game.onCoopChanged();
   }
   disconnect() { this.net.disconnect(); this.game.removeRemoteParty(); this.game.onCoopChanged(); }

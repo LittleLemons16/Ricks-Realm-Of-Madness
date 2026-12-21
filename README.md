@@ -101,7 +101,14 @@ Button prompts switch automatically to whichever device you used last. The touch
 
 Menus can be navigated with the arrow keys, WASD, the D-pad or the left stick. Confirm with Enter, Space or A; go back with Esc or B.
 
-## Co-op
+## Multiplayer (friends & private parties)
+
+Title screen → **Multiplayer**. Every player has a 6-character **friend code**; swap codes, add each other, then one player **creates a lobby** and invites friends (or shares the *join link*). Up to 4 players. When the host presses **Play**, everyone lands in Rick's Garage together.
+
+* Progress in a party (level, gear, story, bounties, currency) lives in its own save slot per party and is **never mixed with your single-player save**. Only the people in that party share it; each keeps their own copy on their device. Use **Saved parties → Continue** to pick it back up.
+* No game server: players connect peer-to-peer through PeerJS (loaded on demand from a CDN, free public broker). Friends show "online" while they have the Multiplayer screen open; everyone must be online at the same time.
+
+## Co-op (advanced: same-device tabs / WebSocket relay)
 
 Open the **Co-op** menu, pick a transport and a room name, then press **Connect**. Everyone who joins the same room plays together:
 
