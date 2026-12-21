@@ -51,6 +51,8 @@ b.num { min-width: 3.2em; text-align: center; display: inline-block; }
 #crosshair i:nth-child(3) { top: 7px; left: 0; height: 2px; width: 4px; }
 #crosshair i:nth-child(4) { top: 7px; right: 0; height: 2px; width: 4px; }
 #crosshair b { position: absolute; left: 6px; top: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--portal); box-shadow: 0 0 0 1px var(--ink); }
+#crosshair.ads { scale: calc(var(--xh-scale, 1) * 0.7); }
+#crosshair.ads b { background: #ff5a6a; }
 #crosshair.on-target i { background: #ff5a6a; }
 #crosshair.on-target { transform: translate(-50%, -50%) scale(0.85); }
 
@@ -212,6 +214,8 @@ b.num { min-width: 3.2em; text-align: center; display: inline-block; }
 .tbtn.small { position: static; width: 42px; height: 42px; --c: 200, 220, 235; }
 .tbtn.small .ti { font-size: 1.1em; }
 .tbtn.attack { --c: 255, 70, 90; right: 0; bottom: 0; }
+.tbtn.aim { --c: 255, 210, 90; right: 6px; bottom: 218px; width: 52px; height: 52px; }
+.tbtn.aim.pressed { background: radial-gradient(circle at 50% 30%, rgba(255,210,90,.6), rgba(10,20,28,.7) 70%); }
 .tbtn.jump { --c: 108, 255, 76; right: 98px; bottom: 2px; }
 .tbtn.dodge { --c: 120, 200, 255; right: 4px; bottom: 98px; }
 .tbtn.special { --c: 255, 200, 60; right: 86px; bottom: 82px; }

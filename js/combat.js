@@ -319,6 +319,7 @@ export class Player {
     const panic = this.charId === 'morty' && this.hp < this.stats.maxHp * 0.4;
     let spdMul = (this.buffs.speed ? 1.4 : 1) * (panic ? 1.3 : 1) * (this.carT > 0 ? 2.3 : 1) * (this.squanchT > 0 ? 1.12 : 1);
     if (this._beam) spdMul *= 0.7;
+    if (act.aiming && this.kind === 'local') spdMul *= 0.75;
 
     // weapon switching
     if (act.swap) this.switchWeapon(act.swap);
@@ -437,7 +438,8 @@ export class Player {
       this.combo++; this.comboT = 0.5;
       for (const off of shots) {
         const dir = this.aimDir.clone();
-        dir.x += (Math.random() - 0.5) * w.spread * 2; dir.y += (Math.random() - 0.5) * w.spread * 2; dir.z += (Math.random() - 0.5) * w.spread * 2;
+        const sp = w.spread * (this.kind === 'local' && this.game.aimK > 0.6 ? 0.4 : 1);
+        dir.x += (Math.random() - 0.5) * sp * 2; dir.y += (Math.random() - 0.5) * sp * 2; dir.z += (Math.random() - 0.5) * sp * 2;
         dir.normalize();
         const o = muzzle.clone(); if (off) o.add(_v1.set(-Math.cos(this.yaw) * off, 0, Math.sin(this.yaw) * off));
         const { amount, crit } = this.rollCrit(base);

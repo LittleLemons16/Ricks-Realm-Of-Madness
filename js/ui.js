@@ -11,10 +11,10 @@ import { BOSS_TYPES } from './enemies.js';
 import { SETTING_TABS, SETTING_DEFS } from './settings_schema.js';
 
 export const GLYPHS = {
-  keyboard: { attack: 'LMB', gadget: 'RMB', dodge: 'Shift', jump: 'Space', interact: 'E', special: 'Q', alt: 'R', inventory: 'Tab', pause: 'Esc', swap: '1-4', confirm: 'Enter', back: 'Esc', tabs: '[ ]', move: 'WASD', look: 'Mouse' },
-  xbox: { attack: 'RT', gadget: 'LT', dodge: 'B', jump: 'A', interact: 'X', special: 'Y', alt: 'RB', inventory: 'View', pause: 'Menu', swap: 'D-Pad', confirm: 'A', back: 'B', tabs: 'LB/RB', move: 'LS', look: 'RS' },
-  playstation: { attack: 'R2', gadget: 'L2', dodge: '○', jump: '✕', interact: '□', special: '△', alt: 'R1', inventory: 'Share', pause: 'Options', swap: 'D-Pad', confirm: '✕', back: '○', tabs: 'L1/R1', move: 'L', look: 'R' },
-  touch: { attack: 'FIRE', gadget: 'GADGET', dodge: 'DASH', jump: 'JUMP', interact: 'USE', special: 'SKILL', alt: 'ALT', inventory: 'BAG', pause: '❚❚', swap: 'SWAP', confirm: 'Tap', back: 'Back', tabs: 'Tabs', move: 'Stick', look: 'Drag' },
+  keyboard: { attack: 'LMB', aim: 'RMB', gadget: 'F', dodge: 'Shift', jump: 'Space', interact: 'E', special: 'Q', alt: 'R', inventory: 'Tab', pause: 'Esc', swap: '1-4', confirm: 'Enter', back: 'Esc', tabs: '[ ]', move: 'WASD', look: 'Mouse' },
+  xbox: { attack: 'RT', aim: 'LT', gadget: 'LB', dodge: 'B', jump: 'A', interact: 'X', special: 'Y', alt: 'RB', inventory: 'View', pause: 'Menu', swap: 'D-Pad', confirm: 'A', back: 'B', tabs: 'LB/RB', move: 'LS', look: 'RS' },
+  playstation: { attack: 'R2', aim: 'L2', gadget: 'L1', dodge: '○', jump: '✕', interact: '□', special: '△', alt: 'R1', inventory: 'Share', pause: 'Options', swap: 'D-Pad', confirm: '✕', back: '○', tabs: 'L1/R1', move: 'L', look: 'R' },
+  touch: { attack: 'FIRE', aim: 'AIM', gadget: 'GADGET', dodge: 'DASH', jump: 'JUMP', interact: 'USE', special: 'SKILL', alt: 'ALT', inventory: 'BAG', pause: '❚❚', swap: 'SWAP', confirm: 'Tap', back: 'Back', tabs: 'Tabs', move: 'Stick', look: 'Drag' },
 };
 const FACE = { xbox: { A: 'a', B: 'b', X: 'x', Y: 'y' }, playstation: { '✕': 'a', '○': 'b', '□': 'x', '△': 'y' } };
 export function glyphHTML(action, set) {

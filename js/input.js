@@ -228,7 +228,7 @@ export class InputManager {
     s.attack = this.mouse.left && (this.mouse.locked || !this.lockSupported || this.device === 'keyboard');
     s.jumpHeld = held('jump'); s.interactHeld = held('interact');
     s.jump = ke('jump'); s.dodge = ke('dodge'); s.interact = ke('interact'); s.special = ke('special'); s.alt = ke('alt');
-    s.gadget = ke('gadget') || this.mouse.rightEdge; s.inventory = ke('inventory'); s.pause = ke('pause');
+    s.gadget = ke('gadget'); if (this.mouse.right) s.aiming = true; s.inventory = ke('inventory'); s.pause = ke('pause');
     for (let i = 1; i <= 4; i++) if (ke('slot' + i)) s.slot = i - 1;
     if (this.mouse.wheel) { s.swap = this.mouse.wheel > 0 ? 1 : -1; }
     const sens = this.sensitivity;
@@ -241,7 +241,7 @@ export class InputManager {
     if (th.has('jump')) s.jumpHeld = true;
     if (th.has('interact')) s.interactHeld = true;
     if (te.has('jump')) s.jump = true; if (te.has('dodge')) s.dodge = true; if (te.has('interact')) s.interact = true;
-    if (te.has('special')) s.special = true; if (te.has('alt')) s.alt = true; if (te.has('gadget')) s.gadget = true;
+    if (th.has('aim')) s.aiming = true; if (te.has('special')) s.special = true; if (te.has('alt')) s.alt = true; if (te.has('gadget')) s.gadget = true;
     if (te.has('swap')) s.swap = 1; if (te.has('inventory')) s.inventory = true; if (te.has('pause')) s.pause = true;
     const tsens = sens * (this.touchSens ?? 1);
     s.look.x += this.touch.lookDx * 0.0062 * tsens; s.look.y += this.touch.lookDy * 0.0062 * tsens;
@@ -254,10 +254,10 @@ export class InputManager {
       if (b[PAD.RT]) s.attack = true;
       if (b[PAD.A]) s.jumpHeld = true;
       if (b[PAD.X]) s.interactHeld = true;
-      if (b[PAD.LT] || b[PAD.RT]) s.aiming = b[PAD.LT];
+      if (b[PAD.LT]) s.aiming = true;
       if (edge(PAD.A)) s.jump = true; if (edge(PAD.B)) s.dodge = true; if (edge(PAD.X)) s.interact = true; if (edge(PAD.Y)) s.special = true;
-      if (edge(PAD.RB)) s.alt = true; if (edge(PAD.LT)) s.gadget = true; if (edge(PAD.START)) s.pause = true; if (edge(PAD.BACK)) s.inventory = true;
-      if (edge(PAD.RIGHT) || edge(PAD.UP)) s.swap = 1; if (edge(PAD.LEFT) || edge(PAD.DOWN) || edge(PAD.LB)) s.swap = -1;
+      if (edge(PAD.RB)) s.alt = true; if (edge(PAD.LB)) s.gadget = true; if (edge(PAD.START)) s.pause = true; if (edge(PAD.BACK)) s.inventory = true;
+      if (edge(PAD.RIGHT) || edge(PAD.UP)) s.swap = 1; if (edge(PAD.LEFT) || edge(PAD.DOWN)) s.swap = -1;
       m.up ||= this.menuRepeat('up', b[PAD.UP] || ly < -0.6, dt); m.down ||= this.menuRepeat('down', b[PAD.DOWN] || ly > 0.6, dt);
       m.left ||= this.menuRepeat('left', b[PAD.LEFT] || lx < -0.6, dt); m.right ||= this.menuRepeat('right', b[PAD.RIGHT] || lx > 0.6, dt);
       m.confirm ||= edge(PAD.A); m.back ||= edge(PAD.B); m.tabL ||= edge(PAD.LB); m.tabR ||= edge(PAD.RB);
