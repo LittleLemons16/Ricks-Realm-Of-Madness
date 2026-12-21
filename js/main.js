@@ -853,7 +853,7 @@ class Game {
     cl.toggle('no-quest', s.questTracker === false);
     cl.toggle('no-hints', s.hints === false);
     cl.toggle('no-crosshair', s.crosshair === false);
-    if (this.camera && Math.abs(this.camera.fov - s.fov) > 0.01) { this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); }
+    this.baseFov = s.fov;
     if (this.renderer) {
       if (this.renderer.shadowMap.enabled !== s.shadows) { this.renderer.shadowMap.enabled = s.shadows; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
       const pr = Math.min(devicePixelRatio || 1, s.quality === 'low' ? 1 : 2) * (s.resolution ?? 1);
@@ -995,7 +995,14 @@ class Game {
     this.time += dt;
     const p = this.localPlayer;
     // camera look
+    // aim down sights: smoothly zoom in, slow the camera a little, pull the camera in and tighten the crosshair
+    this.aimK = damp(this.aimK || 0, s && s.aiming && this.state === 'play' ? 1 : 0, 11, dt);
+    const baseFov = this.baseFov || 72;
+    const wantFov = baseFov * (1 - 0.4 * this.aimK);
+    if (Math.abs(this.camera.fov - wantFov) > 0.02) { this.camera.fov = wantFov; this.camera.updateProjectionMatrix(); }
+    document.getElementById('crosshair').classList.toggle('ads', this.aimK > 0.5);
     if (s) {
+      s.look.x *= 1 - 0.45 * this.aimK; s.look.y *= 1 - 0.45 * this.aimK;
       this.camYaw -= s.look.x;
       this.camPitch = clamp(this.camPitch + s.look.y, -0.6, 1.15);
     }
@@ -1003,10 +1010,10 @@ class Game {
     const sc = p.squanchT > 0 ? 1.5 : p.carT > 0 ? 1.3 : 1;
     // looking up: the camera backs off and drops a little so the player's feet stay in view even when you look at the sky
     const upT = clamp((0.1 - this.camPitch) / 0.7, 0, 1);
-    const dist = (this.world.kind === 'hub' ? 5.2 : 6.6) * sc * (this.save.data.settings.camDist ?? 1) * (1 + 0.3 * upT);
+    const dist = (this.world.kind === 'hub' ? 5.2 : 6.6) * sc * (this.save.data.settings.camDist ?? 1) * (1 + 0.3 * upT) * (1 - 0.32 * this.aimK);
     const f = this._dir.set(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
     const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
-    const target = new THREE.Vector3(p.pos.x, p.pos.y + 1.6 * sc, p.pos.z).addScaledVector(right, 0.85);
+    const target = new THREE.Vector3(p.pos.x, p.pos.y + 1.6 * sc, p.pos.z).addScaledVector(right, 0.85 + 0.3 * this.aimK);
     // looking up never drops the camera below the character: the rig stays level-ish behind the shoulder and the view tilts up instead
     const rigPitch = Math.max(this.camPitch, 0.1) - 0.07 * upT;
     const camPos = target.clone().addScaledVector(f, -dist * Math.cos(rigPitch)).add(new THREE.Vector3(0, dist * Math.sin(rigPitch), 0));
