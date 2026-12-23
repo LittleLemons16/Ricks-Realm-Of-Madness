@@ -760,7 +760,7 @@ export class Boss {
       if (b.jaw) { const open = part.anim > 0 ? 1 : 0.15 + Math.sin(this.game.time * 2) * 0.1; b.jaw.position.y = -5.2 * 0.38 - open * 0.9; }
       if (b.eyeL) { b.eyeL.rotation.y = Math.sin(this.game.time) * 0.2; b.eyeR.rotation.y = b.eyeL.rotation.y; }
       const flash = part.flashT > 0 ? 0.6 : 0, inv = this.invulnerable ? 0.15 + Math.sin(this.game.time * 10) * 0.1 : 0;
-      part.rig.material.emissive.setRGB(flash + inv, flash * 0.5 + inv, flash * 0.5 + inv * 1.5);
+      part.rig.material.emissive.setRGB(flash + inv * 0.10, flash * 0.5 + inv * 0.16, flash * 0.5 + inv * 0.30);
       part.root.position.copy(part.pos); part.root.rotation.y = part.yaw;
     }
   }

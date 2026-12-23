@@ -8,6 +8,7 @@ import {
   fbm2, noise2, makeRng, clamp, lerp, smoothstep, TAU,
 } from './models.js';
 import { gfx, noiseTexture } from './gfx.js';
+import { wallMaterial, garageDecor, garageLights } from './stage.js';
 import { LOOKS, makeSky, makePlanet, makeSkyline, terrainMaterial, makeGrass, makeField, makeMotes } from './environment.js';
 
 /* ----------------------------------------------------------------------------
@@ -187,7 +188,7 @@ function stationModel(kind) {
       case 'pod':
         p.add(G.cyl(1.0, 1.15, 0.45, 40), 0x707a88, { pos: [0, 0.22, 0] });
         p.add(G.cyl(1.0, 1.0, 0.35, 40), 0x707a88, { pos: [0, 3.3, 0] });
-        p.glowAdd(G.cyl(0.85, 0.85, 2.7, 40, 1, true), 0x7affd0, { pos: [0, 1.8, 0] });
+        p.glowAdd(G.cyl(0.85, 0.85, 2.7, 40, 1, true), 0x2f8f78, { pos: [0, 1.8, 0] }); for (let i = 0; i < 9; i++) p.glowAdd(G.sphere(0.05 + (i % 3) * 0.03, 10, 8), 0xa8ffe4, { pos: [Math.sin(i * 2.4) * 0.8, 0.75 + i * 0.26, Math.cos(i * 2.4) * 0.8] });
         p.glowAdd(G.torus(0.95, 0.05, 8, 48), 0x6cff4c, { pos: [0, 0.5, 0], rot: [Math.PI / 2, 0, 0] });
         p.glowAdd(G.torus(0.95, 0.05, 8, 48), 0x6cff4c, { pos: [0, 3.1, 0], rot: [Math.PI / 2, 0, 0] });
         for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; p.add(G.cyl(0.05, 0.05, 2.8, 12), 0x9aa4b0, { pos: [Math.sin(a) * 0.98, 1.8, Math.cos(a) * 0.98] }); }
@@ -207,7 +208,7 @@ function stationModel(kind) {
         break;
       case 'cruiser':
         p.add(G.lathe([[0, -0.6], [1.3, -0.5], [1.7, 0], [1.5, 0.35], [0.9, 0.55], [0, 0.6]], 48), 0xc8ccd0, { pos: [0, 1.1, 0], scale: [1.0, 1, 1.6] });
-        p.glowAdd(G.hemi(0.9, Math.PI / 2, 40, 16), 0x9ee6ff, { pos: [0, 1.6, -0.2], scale: [1, 0.8, 1.3] });
+        p.add(G.hemi(0.9, Math.PI / 2, 40, 16), 0x5d9db4, { pos: [0, 1.6, -0.2], scale: [1, 0.8, 1.3] }); p.add(G.torus(0.9, 0.06, 8, 40), 0x5a6470, { pos: [0, 1.6, -0.2], rot: [Math.PI / 2, 0, 0], scale: [1, 1.3, 1] }); for (const a of [-0.5, 0.5]) p.glowAdd(G.sphere(0.09, 10, 8), 0xfff0c0, { pos: [a, 1.12, 2.62] });
         p.add(G.torus(1.6, 0.08, 10, 48), 0xc23b3b, { pos: [0, 1.1, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 1.6, 1] });
         for (const sx of [1, -1]) p.add(G.capsule(0.22, 0.8, 8, 16), 0x5a6470, { pos: [sx * 1.4, 0.6, -1.4], rot: [Math.PI / 2, 0, 0] });
         p.glowAdd(G.sphere(0.2, 16, 12), 0x40e0ff, { pos: [1.4, 0.6, -2.0] });
@@ -421,7 +422,7 @@ export class World {
     // garage shell (indestructible)
     const W = 14, D = 11, H = 7, T = 0.4;
     this.roomBox = { minX: -W, maxX: W, minZ: -D, maxZ: D, h: H };
-    const wallMat = toonMaterial({ color: 0xd8c8a8 });
+    const wallMat = wallMaterial(0xc9bb9e, 0x55676c, H);
     const wall = (w, h, d, x, y, z, color) => {
       const m = new THREE.Mesh(G.roundBox(w, h, d, 0.12, 20), color ? toonMaterial({ color }) : wallMat);
       m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; m.userData.disposable = true;
@@ -447,15 +448,18 @@ export class World {
     const oil = new THREE.Mesh(new THREE.CircleGeometry(1.4, 32), toonMaterial({ color: 0x6a6a64 }));
     oil.rotation.x = -Math.PI / 2; oil.position.set(-3, 0.04, 3); this.root.add(oil);
     const roof = new THREE.Mesh(G.roundBox(W * 2 + 1.5, 0.5, D * 2 + 1.5, 0.2, 20), toonMaterial({ color: 0x6a4a3a }));
-    roof.position.set(0, H + 0.25, 0); roof.userData.disposable = true; addOutline(roof);
+    roof.position.set(0, H + 0.25, 0); roof.userData.disposable = true; roof.castShadow = true; addOutline(roof);
     this.root.add(roof);
-    // fluorescent lights
-    for (const x of [-7, 0, 7]) {
-      const tube = new THREE.Mesh(G.capsule(0.12, 3.2, 6, 12), new THREE.MeshBasicMaterial({ color: 0xf4fff0 }));
-      tube.rotation.z = Math.PI / 2; tube.position.set(x, H - 0.4, 0); this.root.add(tube);
-      const light = new THREE.PointLight(0xf0fff0, 28, 22, 1.6);
-      light.position.set(x, H - 0.9, 0); this.root.add(light);
+    // fluorescent tubes (dimmed), plus pools of coloured light at each station
+    for (const x of [-7, 7]) {
+      const tube = new THREE.Mesh(G.capsule(0.07, 3.0, 6, 12), new THREE.MeshBasicMaterial({ color: 0xdff4ff }));
+      tube.rotation.z = Math.PI / 2; tube.position.set(x, H - 0.62, 5.5); this.root.add(tube);
     }
+    const mid = new THREE.PointLight(0xe8f2ff, 11, 24, 1.4); mid.position.set(0, H - 1.0, 5); this.root.add(mid);
+    for (const l of garageLights(H)) this.root.add(l);
+    this.root.add(garageDecor(W, D, H));
+    const dust = makeMotes(L, gfx.motes, { box: [26, 6.5, 20], fixed: new THREE.Vector3(0, 3.4, 0) });
+    if (dust) { this.root.add(dust); this.game.env.add(dust); }
 
     // Smith house next door + fence + trees
     const house = stationModel('house'); house.position.set(-27, 0, 2); this.root.add(house);

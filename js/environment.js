@@ -66,8 +66,16 @@ export const LOOKS = {
     grass: null, motes: { color: 0x70ff90, n: 0.7, size: 1.6, rise: 0.4, swirl: 0.4, glow: 3.0 },
     grade: { exposure: 1.1, contrast: 0.34, saturation: 1.14, shadowTint: [0.0, 0.004, 0.03], lightTint: [0.0, 0.01, 0.02], vignette: 0.4, bloom: 0.65 },
   },
+  title: { // an alien outcrop at dusk, lit by the portal
+    sun: [0.62, 0.10], sunColor: 0xffb27a, sunI: 2.0, haze: 0xff8a5a, hazeK: 0.75, hemi: [0x6a86c8, 0x243a34], hemiI: 1.25,
+    skyTop: 0x050a22, skyMid: 0x2a3a74, fog: 0x54567c, zenith: 0x1c2450, near: 30, far: 420, height: [0.16, 0.010, -2], maxHaze: 0.92,
+    cloudLit: 0xff9a78, cloudDark: 0x2a2450, cover: 0.50, cloudScale: 0.45, cloudSpeed: 0.004, cloudShadow: 0, stars: 1,
+    ground: [0x2c3440, 0x46505c, 0x6a7078], trail: 0x6a6a70, style: 4, skyline: 'mesa', skylineColor: 0x3a3a60,
+    grass: { root: 0x1d3a3a, tip: 0x5aa08a, h: 0.42, w: 0.030, density: 0.85, bend: 0.8 }, motes: { color: 0x8dff70, n: 1, size: 1.4, rise: 0.35, swirl: 0.5, glow: 3.0 },
+    grade: { exposure: 1.06, contrast: 0.36, saturation: 1.14, shadowTint: [0.0, 0.008, 0.026], lightTint: [0.012, 0.006, -0.004], vignette: 0.46, bloom: 0.6 },
+  },
   hub: {
-    sun: [2.5, 0.55], sunColor: 0xfff0d2, sunI: 2.6, haze: 0xfff0d0, hazeK: 0.4, hemi: [0xc4d8f0, 0x7a6a54], hemiI: 0.95,
+    sun: [2.5, 0.55], sunColor: 0xfff0d2, sunI: 2.6, haze: 0xfff0d0, hazeK: 0.4, hemi: [0xaec4e4, 0x5c5244], hemiI: 0.72,
     skyTop: 0x2f6ac8, skyMid: 0x9ccaf4, fog: 0xc4dcf4, zenith: 0x94bce8, near: 40, far: 420, height: [0.2, 0.0005, 0], maxHaze: 0.94,
     cloudLit: 0xffffff, cloudDark: 0xa8bcd8, cover: 0.52, cloudScale: 0.5, cloudSpeed: 0.006, cloudShadow: 0,
     ground: [0x4a8a3a, 0x5aa04a, 0x7ab85a], trail: 0x9a9a94, style: 6, skyline: 'suburb', skylineColor: 0x6a9a70,

@@ -101,6 +101,21 @@ Button prompts switch automatically to whichever device you used last. The touch
 
 Menus can be navigated with the arrow keys, WASD, the D-pad or the left stick. Confirm with Enter, Space or A; go back with Esc or B.
 
+### Graphics and cinematics
+
+**Settings → Video → Render quality** has four levels:
+
+| Level | What you get |
+|---|---|
+| **Performance** | Flat, fast rendering with no post-processing. For older phones. |
+| **Balanced** | Grass, volumetric-style haze, bloom and colour grading. The default on phones and tablets. |
+| **High** | Adds contact shadows, light shafts, sharper shadows and denser grass. The default on computers. |
+| **Ultra** | The highest resolution, shadow detail and grass density. For strong graphics cards. |
+
+- **Smooth frame rate** lowers the resolution for a moment when a fight gets heavy. If a device still can't keep up, the game steps down one level and tells you.
+- **Cinematics** turns the arrival fly-ins and boss introductions on or off. Any button skips a boss introduction, and simply moving skips a fly-in.
+- **Impact freeze** is the split-second pause on heavy hits. Both are solo only: co-op never pauses or slows time.
+
 ## Multiplayer (friends & private parties)
 
 Title screen → **Multiplayer**. Every player has a 6-character **friend code**; swap codes, add each other, then one player **creates a lobby** and invites friends (or shares the *join link*). Up to 4 players. When the host presses **Play**, everyone lands in Rick's Garage together.
@@ -127,14 +142,23 @@ How a session works:
 
 ```
 index.html               HUD, menus, touch overlay, import map (three → jsDelivr CDN)
-style.css                responsive cel-style HUD/menus, glyph chips, touch layout
-js/main.js               renderer, toon lighting, camera, game loop, state machine,
+style.css                responsive layout for the HUD, menus and touch controls
+ui.css                   the visual skin on top of it: typography, glass panels, title screen, HUD
+fonts/                   Saira (variable font), SIL Open Font License, see fonts/OFL.txt
+js/main.js               renderer, lighting, game loop, state machine,
                          interactions, loot/run flow, Operation Phoenix, localStorage saves
 js/input.js              keyboard/mouse + touch (virtual stick, buttons) + gamepad (standard mapping)
 js/models.js             procedural smooth high-segment characters, weapons, armor, bosses, props;
                          toon gradient material + inverted-hull ink outlines
+js/gfx.js                quality levels and the shared lighting/haze shader patches
+js/postfx.js             HDR post-processing: bloom, contact shadows, light shafts, grading, shockwaves
+js/environment.js        per-dimension looks: sky, planets, skyline, terrain material, grass, motes
+js/stage.js              title-screen scene and the garage's set dressing and lamps
+js/fx.js                 explosions, smoke, muzzle flashes, impacts, decals, dissolving bodies
+js/camera.js             follow camera with recoil and landing springs, cinematics, slow motion
+js/icons.js, thumbs.js   vector icons, and portraits/weapon pictures rendered from the 3D models
 js/world.js              terrain, Rick's Garage hub, Citadel, dimension generation, swirling
-                         portal shader, FX particles, selective destruction, pickups
+                         portal shader, selective destruction, pickups
 js/combat.js             characters, weapons, gadgets, armor, loot tables, player controller,
                          projectiles/beams, allies (Meeseeks, turrets, decoys), AI bot brain
 js/enemies.js            enemy types + AI, telegraphed hazards, multi-phase bosses

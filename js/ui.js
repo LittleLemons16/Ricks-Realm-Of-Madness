@@ -163,7 +163,7 @@ export class UI {
     if (sr) cont.textContent = `⏵ Continue Run — ${sr.dimName || 'Dimension'} · Depth ${sr.spec.depth}`;
     this.$('title-sub').textContent = save.story.complete ? `Level ${save.level || 1} · Multiverse saved. Endless madness awaits.` : `Level ${save.level || 1} · Story: ${STORY[Math.min(save.story.chapter, STORY.length - 1)].title}`;
     this.$('title-char').textContent = CHARACTERS[save.selectedChar].name;
-    { const mp = this.game.mp; this.$('title-coop').textContent = mp.inParty ? `${mp.party.members.length}/4 in lobby` : 'friends & private parties'; }
+    { const mp = this.game.mp; this.$('title-coop').textContent = mp.inParty ? `· ${mp.party.members.length}/4 in lobby` : '· friends & private parties'; }
   }
   render_chars(data) {
     const save = this.game.save.data;

@@ -183,13 +183,15 @@ export class Cinema {
     if (!this.on || g.coop.active || !part) return;
     const p = g.localPlayer; boss.introT = Math.max(boss.introT, 3.6); p.invuln = Math.max(p.invuln, 4.2);
     const n = boss.parts.length, c = new THREE.Vector3(); for (const q of boss.parts) c.addScaledVector(q.pos, 1 / n);
-    const h = Math.max(2, ...boss.parts.map((q) => q.height || 3)), width = n > 1 ? 7 : 0, away = Math.atan2(p.pos.x - c.x, p.pos.z - c.z), R = h * 1.35 + width + 2.5;
+    // frame everything from the ground to the highest head (some bosses hover), leaving room for the bars and the name card
+    const floor = w.heightAt(c.x, c.z), h = Math.max(2.4, ...boss.parts.map((q) => q.pos.y + (q.height || 3) - floor)), spread = Math.max(0, ...boss.parts.map((q) => Math.hypot(q.pos.x - c.x, q.pos.z - c.z)));
+    const away = Math.atan2(p.pos.x - c.x, p.pos.z - c.z), R = Math.max(h * 2.1, (spread + 2) * 2.4 / Math.min(1.6, g.camera.aspect)) + 1;
     this.play({
       dur: 3.4, lock: true, blend: 0.8, fov: 46,
       view: (k, pos, look, t) => {
-        const e = easeOut(k), a = away + lerp(0.75, 0.16, e), r = lerp(R * 1.75, R, e);
-        pos.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); pos.y = Math.max(w.heightAt(pos.x, pos.z) + 0.9, part.pos.y + h * lerp(0.10, 0.34, e));
-        look.set(c.x, part.pos.y + h * lerp(0.42, 0.62, e), c.z);
+        const e = easeOut(k), a = away + lerp(0.75, 0.16, e), r = lerp(R * 1.6, R, e);
+        pos.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); pos.y = Math.max(w.heightAt(pos.x, pos.z) + 0.9, floor + h * lerp(0.12, 0.38, e));
+        look.set(c.x, floor + h * 0.5 - r * 0.07, c.z);
         if (t > 0.75 && !boss._roared) { boss._roared = true; g.audio.play('roar', { pos: c, vol: 1 }); g.shake(1.1); g.post.shockwave(part.center(), 0.03, 0.8, 0.9); g.post.fx.aberration = 0.7; g.fx.ring(c.clone(), 16, 0xff4060, 0.8); }
       },
     });

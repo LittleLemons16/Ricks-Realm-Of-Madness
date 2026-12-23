@@ -52,10 +52,10 @@ void main(){
   float l = smoothstep(-0.35, 0.65, dot(nn, sv));
   vec3 c = vC.rgb * (skyC * 0.55 + sunC * (0.10 + 0.62 * l));
   // heat: white core -> orange -> deep red -> soot
-  float h = vC.a * clamp(life * 1.55 - 0.38 + (n - 0.5) * 1.3 - d * 0.30, 0.0, 1.0);
-  vec3 fire = mix(vec3(0.75, 0.05, 0.01), vec3(3.2, 0.95, 0.12), smoothstep(0.08, 0.45, h)); fire = mix(fire, vec3(6.0, 4.4, 2.4), smoothstep(0.5, 0.95, h));
+  float dens = vC.a < 0.0 ? -vC.a : 1.0; float h = max(vC.a, 0.0) * clamp(life * 1.55 - 0.38 + (n - 0.5) * 1.3 - d * 0.30, 0.0, 1.0);
+  vec3 fire = mix(vec3(0.42, 0.02, 0.002), vec3(1.35, 0.20, 0.012), smoothstep(0.06, 0.42, h)); fire = mix(fire, vec3(2.1, 0.78, 0.09), smoothstep(0.50, 0.88, h)); fire = mix(fire, vec3(3.0, 1.9, 0.55), smoothstep(0.92, 1.2, h));
   c = mix(c, fire, smoothstep(0.02, 0.22, h));
-  gl_FragColor = vec4(c, a * min(1.0, life * 3.2) * 0.92);
+  gl_FragColor = vec4(c, a * min(1.0, life * 3.2) * 0.92 * dens);
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
@@ -68,7 +68,7 @@ class SpritePool {
     const at = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.a = { pos: at('iPos', 3), data: at('iData', 4), col: at('iCol', 4), vel: at('iVel', 4) };
     g.instanceCount = 0; this.g = g;
-    this.mat = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), atmos: { value: ATMOS }, atmosV: { value: new THREE.Vector4() }, tNoise: { value: noiseTexture() }, ...uniforms }, vertexShader: SPRITE_VERT, fragmentShader: frag, transparent: true, depthWrite: false, toneMapped: false, ...opts });
+    this.mat = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), atmos: { value: ATMOS }, atmosV: { value: new THREE.Vector4() }, tNoise: { value: noiseTexture() }, ...uniforms }, vertexShader: SPRITE_VERT, fragmentShader: frag, transparent: true, depthWrite: false, toneMapped: false, blending: opts.blending ?? THREE.NormalBlending, fog: !!opts.fog });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = opts.renderOrder || 6; scene.add(this.mesh);
   }
 }
@@ -113,7 +113,7 @@ export class FX {
     if (pool.list.length >= pool.max) pool.list.shift();
     const p = {
       pos: o.pos.clone(), vel: o.vel ? o.vel.clone() : V(), life: o.life ?? 1, max: o.life ?? 1, size: o.size ?? 1, grow: o.grow ?? 0, gravity: o.gravity ?? 0, drag: o.drag ?? 0,
-      color: new THREE.Color(o.color ?? 0xffffff), heat: o.heat ?? 0, stretch: o.stretch ?? 0, seed: Math.random(), floor: o.floor, spin: o.spin ?? rnd(-0.6, 0.6), a: Math.random() * 6.28, rx: Math.random() * 6, ry: Math.random() * 6, trail: o.trail || 0, tt: 0,
+      color: new THREE.Color(o.color ?? 0xffffff), heat: o.heat || -(o.alpha ?? 0.5), stretch: o.stretch ?? 0, seed: Math.random(), floor: o.floor, spin: o.spin ?? rnd(-0.6, 0.6), a: Math.random() * 6.28, rx: Math.random() * 6, ry: Math.random() * 6, trail: o.trail || 0, tt: 0,
     };
     pool.list.push(p); return p;
   }
@@ -123,7 +123,7 @@ export class FX {
       const v = V(rnd(-1, 1), rnd(0.4, 1.8), rnd(-1, 1)).normalize().multiplyScalar(power * rnd(0.5, 1.2));
       this.emit('shard', { pos: V(pos.x + rnd(-0.5, 0.5), pos.y + Math.random(), pos.z + rnd(-0.5, 0.5)), vel: v, life: rnd(1.2, 2.2), size: rnd(0.5, 1.9), gravity: 22, drag: 0.4, color: colors[i % colors.length], spin: rnd(5, 14), floor });
     }
-    this.smoke(pos, Math.min(7, 2 + n / 5), 0xb8aca0, 0.8);
+    this.smoke(pos, Math.min(6, 1 + n / 6), 0xb8aca0, 0.6);
     this.sparks(V(pos.x, pos.y + 0.6, pos.z), colors[0], 8, 7);
   }
   sparks(pos, color = 0xffffff, n = 8, speed = 8, dir = null) {
@@ -147,12 +147,12 @@ export class FX {
   explosion(pos, radius = 4, color = 0xffa040, opts = {}) {
     const c = new THREE.Color(color), warm = c.r > 0.5 && c.b < 0.4, R = radius, q = gfx.post ? 1 : 0.6;
     this.emit('glow', { pos, life: 0.13, size: R * 0.95, color: warm ? 0xfff0c8 : color });
-    this.emit('glow', { pos, life: 0.34, size: R * 0.55, color });
-    this.light(V(pos.x, pos.y + 1.2, pos.z), color, 60 + R * 34, 0.42, R * 4.5);
+    this.emit('glow', { pos, life: 0.30, size: R * 0.4, color });
+    this.light(V(pos.x, pos.y + 1.2, pos.z), color, 30 + R * 16, 0.42, R * 4.5);
     const balls = Math.round((6 + R * 1.7) * q);
     for (let i = 0; i < balls; i++) {
       const v = V(rnd(-1, 1), rnd(-0.1, 1.15), rnd(-1, 1)).normalize().multiplyScalar(R * rnd(0.9, 3.0));
-      this.emit('smoke', { pos: V(pos.x + v.x * 0.06, pos.y + v.y * 0.06, pos.z + v.z * 0.06), vel: v, life: rnd(0.55, 1.35), size: R * rnd(0.16, 0.30), grow: 1.5, gravity: -2.2, drag: 3.6, color: warm ? 0x4a4038 : c.clone().lerp(new THREE.Color(0x505058), 0.6), heat: warm ? 1 : 0.0 });
+      this.emit('smoke', { pos: V(pos.x + v.x * 0.06, pos.y + v.y * 0.06, pos.z + v.z * 0.06), vel: v, life: rnd(0.55, 1.35), size: R * rnd(0.16, 0.30), grow: 1.5, gravity: -2.2, drag: 3.6, color: warm ? 0x4a4038 : c.clone().lerp(new THREE.Color(0x505058), 0.6), heat: warm ? 1 : 0, alpha: 0.85 });
     }
     if (!warm) this.burst(pos, color, Math.round((16 + R * 4) * q), R * 3.4, 1.7);
     for (let i = 0; i < Math.round((8 + R * 3) * q); i++) {
@@ -174,7 +174,7 @@ export class FX {
   muzzle(pos, dir, color, size = 1) {
     this.emit('glow', { pos, vel: dir.clone().multiplyScalar(9 * size), life: 0.07, size: 0.30 * size, color, stretch: 0.16 });
     this.emit('glow', { pos, life: 0.055, size: 0.52 * size, color });
-    this.light(pos, color, 12 * size, 0.09, 8);
+    this.light(V(pos.x + dir.x * 0.6, pos.y + 0.2, pos.z + dir.z * 0.6), color, 3.6 * size, 0.08, 7);
     for (let i = 0; i < 2 * size; i++) this.emit('glow', { pos, vel: dir.clone().multiplyScalar(rnd(6, 13)).add(V(rnd(-2.4, 2.4), rnd(-1, 3), rnd(-2.4, 2.4))), life: rnd(0.12, 0.28), size: 0.045, drag: 3, gravity: 8, color, stretch: 0.12 });
   }
   /** Bolt landing on something: sparks thrown back along the shot, a flash and (on ground/props) a puff of dust. */

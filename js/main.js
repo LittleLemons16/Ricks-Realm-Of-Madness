@@ -8,6 +8,7 @@ import { InputManager } from './input.js';
 import { World, DIMENSIONS, makePortal, SHARED_TIME } from './world.js';
 import { FX } from './fx.js';
 import { CameraRig, Cinema } from './camera.js';
+import { TitleStage } from './stage.js';
 import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, ARMORS, LOOT_WEAPONS, makeItem, rollLoot, itemName, scrapValue, RARITIES, vArr, itemReqLevel, ABILITY_UNLOCKS, MAX_LEVEL, xpToNext, levelFromXp } from './combat.js';
 import { EnemyManager } from './enemies.js';
 import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY, BOUNTIES } from './story_multiplayer.js';
@@ -178,6 +179,8 @@ class Game {
     const cur = this.post.enabled ? this.post.scale : (this._directScale || 1), target = this.coarse ? 1 / 45 : 1 / 55;
     let next = cur;
     if (this._ft > target * 1.12) next = cur - (this._ft > target * 1.6 ? 0.15 : 0.08); else if (this._ft < target * 0.8 || this._ft < 1 / 58) next = cur + 0.04;
+    if (next < cur) { this._cap = clamp(next, 0.55, 1); this._capT = this.time + 20; } // remember what was too much, so the picture does not keep pulsing between two sizes
+    else if (this.time < (this._capT || 0)) next = Math.min(next, this._cap);
     next = clamp(next, 0.55, 1);
     if (Math.abs(next - cur) > 0.01) {
       if (this.post.enabled) this.post.setScale(next); else { this._directScale = next; this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, gfx.pixelRatio) * (S.resolution ?? 1) * next); }
@@ -219,26 +222,21 @@ class Game {
     this.scene.background = null; // the sky dome covers the whole view
     this.hemi.color.set(L.hemi[0]); this.hemi.groundColor.set(L.hemi[1]); this.hemi.intensity = L.hemiI; this.ambient.intensity = 0.22;
     this.sun.color.set(L.sunColor); this.sun.intensity = L.sunI;
+    this.fx.setLook(L); this._atmos = null; this.useLook(L);
+  }
+  /** Point the shared haze, light direction and colour grade at a look (the world and the title stage each have one). */
+  useLook(L) {
+    if (this._atmos === L) return; this._atmos = L;
     const a = atmosState;
     a.sunDir.copy(sunVector(L.sun)); a.sunHaze.set(L.haze); a.zenithHaze.set(L.zenith); a.sunStrength = L.hazeK;
     [a.falloff, a.density, a.baseY] = L.height; a.maxHaze = L.maxHaze; a.cloudStrength = L.cloudShadow;
-    this.post.setGrade(L.grade, true); this.fx.setLook(L);
+    this.post.setGrade(L.grade, true);
   }
 
   /* ---------------- title / character preview scene ---------------- */
   buildPreviewScene() {
-    const s = new THREE.Scene();
-    s.background = new THREE.Color(0x07121a);
-    s.add(new THREE.HemisphereLight(0xcfffe0, 0x203040, 1.6));
-    const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 6, 5); s.add(key);
-    const rim = new THREE.DirectionalLight(0x6cff4c, 2.0); rim.position.set(-4, 3, -4); s.add(rim);
-    const portal = makePortal(3.4); portal.position.set(0, -0.6, -4.5); s.add(portal);
-    this.previewPortal = portal;
-    const ped = new THREE.Mesh(G.cyl(1.3, 1.5, 0.4, 48), toonMaterial({ color: 0x3a4450 })); ped.position.y = -0.2; s.add(ped);
-    const ring = new THREE.Mesh(G.torus(1.4, 0.05, 10, 64), new THREE.MeshBasicMaterial({ color: 0x6cff4c })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.02; s.add(ring);
-    this.previewScene = s;
-    this.previewCam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
-    this.previewCam.position.set(-1.6, 1.7, 6.2); this.previewCam.lookAt(-1.4, 1.1, 0);
+    this.stage = new TitleStage(makePortal);
+    this.previewScene = this.stage.scene; this.previewCam = this.stage.cam;
     this.previewCharacter(this.save.data.selectedChar);
   }
   previewCharacter(id) {
@@ -254,9 +252,11 @@ class Game {
   animatePreview(dt) {
     if (!this.previewRig) return;
     const r = this.previewRig, b = r.bones, t = this.time;
-    r.root.rotation.y = Math.sin(t * 0.6) * 0.6 + 0.3;
+    const inChars = this.ui.isOpen('chars');
+    this.stage.update(dt, t, inChars ? 'chars' : 'title');
+    r.root.rotation.y = (inChars ? 0.25 : -0.42) + Math.sin(t * 0.35) * 0.16;
     b.armL.rotation.z = 0.15 + Math.sin(t * 2) * 0.05; b.armR.rotation.z = -0.15 - Math.sin(t * 2) * 0.05;
-    b.armR.rotation.x = Math.sin(t * 1.3) * 0.2; b.head.rotation.y = Math.sin(t * 0.9) * 0.3;
+    b.armR.rotation.x = Math.sin(t * 1.3) * 0.2; b.head.rotation.y = Math.sin(t * 0.55) * 0.22; b.head.rotation.x = Math.sin(t * 0.4) * 0.06;
     b.torso.position.y = Math.sin(t * 2.2) * 0.015;
     if (b.foreL) { b.foreL.rotation.x = -0.2 - Math.sin(t * 1.7) * 0.06; b.foreR.rotation.x = -0.25 + Math.sin(t * 1.3) * 0.12; }
     blinkRig(r, t, 2);
@@ -480,7 +480,6 @@ class Game {
     this.world.bossArena && (this.world.bossArena.triggered = true);
     this.cinema.boss(boss);
     this.music.setIntensity(2);
-    this.toast(`Dimension Boss: ${boss.def.name}`, '#ff5a7a');
   }
   onBossDefeated(boss, remote = false) {
     if (this.bossHandled) return;
@@ -985,6 +984,7 @@ class Game {
     cl.toggle('no-hints', s.hints === false);
     cl.toggle('no-crosshair', s.crosshair === false);
     this.baseFov = s.fov;
+    if (this.camera && !this.cinema?.shot) { this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); } // so the slider previews while paused
     if (this.renderer) {
       if (this.renderer.shadowMap.enabled !== s.shadows) { this.renderer.shadowMap.enabled = s.shadows; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
       const pr = Math.min(devicePixelRatio || 1, gfx.pixelRatio) * (s.resolution ?? 1);
@@ -1128,11 +1128,12 @@ class Game {
     this.ui.update(dt);
   }
   renderWorld() {
+    this.useLook(this.look);
     syncAtmos(this.time, this.localPlayer?.pos, this.post.enabled);
     this.env.follow(this.camera);
     this.post.render(this.scene, this.camera, { sunDir: atmosState.sunDir, sunK: this.world.kind === 'hub' ? 0.5 : 1 });
   }
-  renderPreview() { syncAtmos(this.time, null, this.post.enabled); this.post.render(this.previewScene, this.previewCam, {}); }
+  renderPreview() { this.useLook(this.stage.look); syncAtmos(this.time, null, this.post.enabled); this.post.render(this.previewScene, this.previewCam, { sunDir: atmosState.sunDir, sunK: 0.8 }); }
   /** One step of the game. dt is game time (slowed by hit-stop / slow motion), rdt is real time for the camera. */
   simulate(dt, s, rdt = dt) {
     this.time += dt;
