@@ -1,5 +1,5 @@
 // Usage: node bake.mjs            bake every model (in parallel) and write ../../models/models.bin
-//        node bake.mjs rick ...   re-bake only these, reuse the rest from out/
+//        node bake.mjs prop_crate ...   re-bake only these, reuse the rest from out/
 //        node bake.mjs --pack     only rebuild the package from out/
 import { fork } from 'node:child_process';
 import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';

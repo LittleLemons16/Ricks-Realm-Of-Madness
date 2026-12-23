@@ -37,7 +37,7 @@ export class CameraRig {
   update(dt, p) {
     const g = this.game, { f, right, pos, look } = this, aimK = g.aimK, set = g.save.data.settings;
     this.t += dt;
-    const sc = p.squanchT > 0 ? 1.5 : p.carT > 0 ? 1.3 : 1;
+    const sc = p.bulkT > 0 ? 1.5 : p.carT > 0 ? 1.3 : 1;
     // looking up: the camera backs off and drops a little so the player's feet stay in view even when you look at the sky
     const upT = clamp((0.1 - g.camPitch) / 0.7, 0, 1);
     const speed = Math.hypot(p.vel.x, p.vel.z);

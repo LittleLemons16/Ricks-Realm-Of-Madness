@@ -111,7 +111,7 @@ function onMessage(c, payload) {
   try { m = JSON.parse(payload.toString('utf8')); } catch (e) { return; }
   if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
   if (m.type === 'join') {
-    const room = String(m.room || 'garage').slice(0, 64);
+    const room = String(m.room || 'lantern').slice(0, 64);
     leaveRoom(c);
     c.room = room; c.id = String(m.from || '').slice(0, 32) || ('anon' + Math.random().toString(36).slice(2, 8));
     if (!rooms.has(room)) rooms.set(room, new Set());

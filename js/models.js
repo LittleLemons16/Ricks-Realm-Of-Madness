@@ -305,13 +305,8 @@ function _buildProp(type, variant = 0, palette = {}) {
   const key = `prop_${type}_${variant}_${palette.key || ''}`;
   return buildStatic(key, (p) => {
     const rr = makeRng(variant * 7919 + type.length * 31);
-    const c1 = palette.c1 ?? 0x8a6a4a, c2 = palette.c2 ?? 0x5a4a3a, glow = palette.glow ?? 0x6cff4c;
+    const c1 = palette.c1 ?? 0x8a6a4a, c2 = palette.c2 ?? 0x5a4a3a, glow = palette.glow ?? 0xffb040;
     switch (type) {
-      case 'crate':
-        p.add(G.roundBox(1.3, 1.3, 1.3, 0.12), c1, { pos: [0, 0.65, 0] });
-        for (const y of [0.25, 1.05]) p.add(G.roundBox(1.36, 0.14, 1.36, 0.06), c2, { pos: [0, y, 0] });
-        p.glowAdd(G.roundBox(0.36, 0.36, 0.05, 0.08), glow, { pos: [0, 0.65, 0.66] });
-        break;
       case 'crystal': {
         const n = 3 + (variant % 3);
         for (let i = 0; i < n; i++) {
@@ -354,22 +349,6 @@ function _buildProp(type, variant = 0, palette = {}) {
         p.add(G.blob(1.2, 0.28, variant + 5, 1.3), c2, { pos: [0, 0.6, 0], scale: [1.2, 0.85, 1] });
         p.add(G.blob(0.6, 0.28, variant + 9, 1.3), c1, { pos: [0.9, 0.3, 0.3] });
         break;
-      case 'barricade':
-        for (let i = -1; i <= 1; i++) p.add(G.roundBox(0.9, 1.6, 0.35, 0.1), c1, { pos: [i * 0.95, 0.8, 0], rot: [0, 0, i * 0.05] });
-        p.add(G.roundBox(3.0, 0.22, 0.42, 0.08), c2, { pos: [0, 1.2, 0] });
-        for (const sx of [-1.2, 0, 1.2]) p.add(G.cone(0.08, 0.5, 14), 0xd8d8d8, { pos: [sx, 1.75, 0] });
-        p.glowAdd(G.sphere(0.1, 16, 12), 0xff3040, { pos: [0, 1.45, 0.2] });
-        break;
-      case 'chest':
-        p.add(G.roundBox(1.3, 0.7, 0.85, 0.12), 0x3a4a5a, { pos: [0, 0.35, 0] });
-        p.add(G.roundBox(1.36, 0.12, 0.9, 0.05), 0xd4af37, { pos: [0, 0.68, 0] });
-        p.glowAdd(G.roundBox(0.24, 0.24, 0.06, 0.06), 0x6cff4c, { pos: [0, 0.45, 0.44] });
-        break;
-      case 'chestLid':
-        p.add(G.lathe([[0.0, 0], [0.42, 0], [0.43, 0.05], [0.38, 0.22], [0.2, 0.33], [0, 0.35]], 32, 0, Math.PI), 0x3a4a5a, { rot: [0, 0, Math.PI / 2], scale: [1, 1.55, 1] });
-        p.add(G.torus(0.42, 0.04, 10, 32, Math.PI), 0xd4af37, { pos: [0.55, 0, 0], rot: [0, Math.PI / 2, 0] });
-        p.add(G.torus(0.42, 0.04, 10, 32, Math.PI), 0xd4af37, { pos: [-0.55, 0, 0], rot: [0, Math.PI / 2, 0] });
-        break;
       case 'pillar':
         p.add(G.cyl(0.9, 1.1, 8, 40), c1, { pos: [0, 4, 0] });
         p.add(G.torus(1.0, 0.18, 14, 40), c2, { pos: [0, 0.3, 0], rot: [Math.PI / 2, 0, 0] });
@@ -380,10 +359,13 @@ function _buildProp(type, variant = 0, palette = {}) {
         p.add(G.lathe([[2.0, 0], [1.6, 2], [1.0, 6], [0.6, 10], [0.2, 13], [0, 13.5]], 40), c2);
         p.add(G.blob(1.6, 0.3, variant + 4), c1, { pos: [0.8, 0.5, 0.5] });
         break;
-      case 'fleshpillar':
-        p.add(G.tube([[0, 0, 0], [0.6, 3, 0.4], [-0.4, 6, -0.3], [0.2, 9, 0.2]], 0.9, 48, 20), c1);
-        for (let i = 0; i < 4; i++) { const y = 1.5 + i * 2; p.add(G.sphere(0.3, 18, 12), 0xffffff, { pos: [0.8 * Math.sin(i * 2), y, 0.8 * Math.cos(i * 2)] }); p.add(G.sphere(0.13, 12, 10), 0x111111, { pos: [1.02 * Math.sin(i * 2), y, 1.02 * Math.cos(i * 2)] }); }
+      case 'oldroot': { // petrified root, hung with lantern fungus
+        p.add(G.tube([[0, -0.4, 0], [0.7, 2.6, 0.4], [-0.45, 5.4, -0.3], [0.35, 8.0, 0.3], [1.5, 9.1, 0.9]], 0.78, 56, 18), c1);
+        for (let i = 0; i < 5; i++) { const a = i * 1.257 + rr.range(-0.3, 0.3), r = rr.range(1.5, 2.3); p.add(G.tube([[Math.sin(a) * 0.3, 1.9, Math.cos(a) * 0.3], [Math.sin(a) * 1.0, 1.0, Math.cos(a) * 1.0], [Math.sin(a) * r, -0.3, Math.cos(a) * r]], 0.26, 18, 10), c1); }
+        for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.8, y = 5.6 + i * 1.0; p.add(G.tube([[0, y, 0], [Math.sin(a) * 1.0, y + 0.7, Math.cos(a) * 1.0], [Math.sin(a) * 2.0, y + 0.55, Math.cos(a) * 2.0], [Math.sin(a) * 2.3, y - 0.1, Math.cos(a) * 2.3]], 0.17, 24, 8), c1); }
+        for (let i = 0; i < 8; i++) { const y = 1.4 + i * 0.82, a = i * 2.4 + variant, r = 0.80, k = rr.range(0.26, 0.5), cx = (i < 4 ? 0.35 : -0.1), pos = [cx + Math.sin(a) * r, y, Math.cos(a) * r]; p.add(G.hemi(k, Math.PI / 2, 20, 10), c2, { pos, scale: [1, 0.42, 1] }); p.glowAdd(G.cyl(k * 0.86, k * 0.5, 0.05, 18), glow, { pos: [pos[0], y - 0.03, pos[2]] }); }
         break;
+      }
       case 'giantgear':
         p.add(G.gear(4.0, 0.9, 16), c1, { pos: [0, 4.2, 0] });
         p.add(G.cyl(0.8, 1.2, 1.2, 32), c2, { pos: [0, 0.6, 0] });
@@ -394,11 +376,15 @@ function _buildProp(type, variant = 0, palette = {}) {
         for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) p.add(G.roundBox(0.9, 1.1, 0.2, 0.08), 0x1a1a1a, { pos: [-1.5 + i * 1.5, 2 + j * 2.2, 2.02] });
         p.add(G.blob(1.6, 0.3, variant + 2), c2, { pos: [2.2, 0.5, 1.8], scale: [1, 0.5, 1] });
         break;
-      case 'candytree': {
-        p.add(G.cyl(0.25, 0.35, 4, 24), 0xffffff, { pos: [0, 2, 0] });
-        for (let i = 0; i < 5; i++) p.add(G.torus(0.3, 0.06, 10, 24), 0xff5a8a, { pos: [0, 0.6 + i * 0.75, 0], rot: [Math.PI / 2, 0, 0.3] });
-        p.add(G.sphere(1.8, 40, 30), c1, { pos: [0, 5.2, 0], scale: [1, 0.85, 1] });
-        p.glowAdd(G.torus(1.82, 0.08, 10, 48), glow, { pos: [0, 5.2, 0], rot: [Math.PI / 2, 0, 0] });
+      case 'belltree': { // a tree that grows bells
+        p.add(G.tube([[0, -0.2, 0], [0.25, 1.6, 0.1], [-0.15, 3.4, -0.1], [0.05, 5.0, 0]], 0.24, 36, 14), c2); p.add(G.cyl(0.3, 0.62, 0.6, 20), c2, { pos: [0, 0.2, 0] });
+        const bell = (x, y, z, k) => { p.add(G.lathe([[0, 0.34], [0.07, 0.33], [0.13, 0.26], [0.16, 0.06], [0.25, -0.12], [0.245, -0.16], [0.2, -0.14], [0, -0.10]], 24), c1, { pos: [x, y, z], scale: [k, k, k] }); p.glowAdd(G.sphere(0.065 * k, 12, 8), glow, { pos: [x, y - 0.17 * k, z] }); };
+        for (let i = 0; i < 7; i++) {
+          const a = i * 0.898 + variant, r = rr.range(1.3, 2.3), y = 3.1 + (i % 4) * 0.55, x = Math.sin(a), z = Math.cos(a);
+          p.add(G.tube([[0, y, 0], [x * r * 0.45, y + 0.85, z * r * 0.45], [x * r * 0.9, y + 0.7, z * r * 0.9], [x * r, y + 0.1, z * r]], 0.075, 22, 8), c2);
+          bell(x * r, y - 0.32, z * r, rr.range(1.1, 1.9)); if (i % 2) bell(x * r * 0.55, y + 0.40, z * r * 0.55, 0.9);
+        }
+        bell(0.05, 5.15, 0, 2.3);
         break;
       }
       case 'tower':
@@ -407,25 +393,6 @@ function _buildProp(type, variant = 0, palette = {}) {
         p.add(G.cone(3.5, 6, 48), c2, { pos: [0, 26, 0] });
         for (let i = 0; i < 4; i++) p.glowAdd(G.torus(3.25 - i * 0.05, 0.12, 8, 48), glow, { pos: [0, 4 + i * 5, 0], rot: [Math.PI / 2, 0, 0] });
         for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; p.glowAdd(G.roundBox(0.6, 1.4, 0.1, 0.06), 0xfff1b0, { pos: [Math.sin(a) * 3.3, 15, Math.cos(a) * 3.3], rot: [0, a, 0] }); }
-        break;
-      case 'cell':
-        p.add(G.cyl(1.7, 1.7, 0.3, 40), 0x4a5562, { pos: [0, 0.15, 0] });
-        p.add(G.cyl(1.7, 1.7, 0.3, 40), 0x4a5562, { pos: [0, 3.25, 0] });
-        for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; p.add(G.cyl(0.06, 0.06, 3, 12), 0xa8b0b8, { pos: [Math.sin(a) * 1.6, 1.7, Math.cos(a) * 1.6] }); }
-        p.glowAdd(G.torus(1.62, 0.05, 8, 48), 0xff3040, { pos: [0, 1.7, 0], rot: [Math.PI / 2, 0, 0] });
-        break;
-      case 'keycard':
-        p.add(G.roundBox(0.5, 0.7, 0.06, 0.06), 0xe9eef5);
-        p.glowAdd(G.roundBox(0.36, 0.14, 0.07, 0.04), 0x40e0ff, { pos: [0, 0.18, 0] });
-        p.add(G.sphere(0.08, 16, 12), 0x8fb9c8, { pos: [0, -0.12, 0.03], scale: [1, 1, 0.3] });
-        break;
-      case 'megaseed':
-        p.add(G.sphere(0.25, 28, 20), 0x9a5a2a, { scale: [1, 1.4, 1] });
-        p.glowAdd(G.torus(0.26, 0.03, 8, 28), 0xffe060, { rot: [Math.PI / 2, 0, 0] });
-        break;
-      case 'coin':
-        p.add(G.cyl(0.22, 0.22, 0.06, 28), 0xe8c44a, { rot: [Math.PI / 2, 0, 0] });
-        p.add(G.torus(0.2, 0.025, 8, 28), 0xb8902a);
         break;
       case 'part':
         p.add(G.gear(0.2, 0.08, 8), 0xa8b0b8);

@@ -1,5 +1,5 @@
 // =============================================================================
-// story_multiplayer.js — Story campaign quests, endless roguelike portal runs,
+// story_multiplayer.js — Story campaign quests, endless roguelike runs,
 // co-op multiplayer (BroadcastChannel / WebSocket relay / WebRTC P2P with an AI
 // bot party fallback) and procedural Web Audio API sound effects + music.
 // =============================================================================
@@ -52,7 +52,7 @@ export class AudioFX {
     this.setSpace(this.space ?? 6);
   }
   /* ---------------- place: reverb + ambience bed ---------------- */
-  /** style: 0 flesh, 1 desert, 2 machine, 3 meadow, 4 dead earth, 5 citadel, 6 garage */
+  /** style: 0 flesh, 1 desert, 2 machine, 3 meadow, 4 dead earth, 5 nullspire, 6 workshop */
   setSpace(style) {
     this.space = style; const c = this.ctx; if (!c) return;
     const [dur, tone, send] = [[2.2, 0.35, 0.24], [2.6, 0.5, 0.16], [3.2, 0.6, 0.3], [1.5, 0.6, 0.14], [2.8, 0.4, 0.2], [3.0, 0.7, 0.3], [0.8, 0.7, 0.2]][style] || [2, 0.5, 0.2];
@@ -184,7 +184,7 @@ export class AudioFX {
   }
   stopAllLoops() { for (const k of [...this.loops.keys()]) this.stopLoop(k); }
 }
-const ECHO = { portal: 1, meeseeks: 1, timecrystal: 1, keycard: 1, victory: 1, phoenix: 1, roar: 1 };
+const ECHO = { portal: 1, sporeling: 1, timecrystal: 1, keycard: 1, victory: 1, phoenix: 1, roar: 1 };
 const DUCK = { explosion: 0.45, neutrino: 0.8, roar: 0.8, slam: 0.4, victory: 0.5 };
 const SOUNDS = {
   // footfall by ground: soft, sandy, metal, grass, gravel, hard, concrete
@@ -206,7 +206,7 @@ const SOUNDS = {
     const lfo = a.ctx.createOscillator(); const lg = a.ctx.createGain(); lfo.frequency.value = 18; lg.gain.value = 60; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); lfo.stop(t + 0.75);
     a.osc(d, 'triangle', 660, t + 0.05, 0.5, { f1: 220, gain: 0.08 });
   },
-  meeseeks: (a, d, t) => { [659, 831, 988, 1319].forEach((f, i) => { a.osc(d, 'sine', f, t + i * 0.09, 0.9, { gain: 0.18 }); a.osc(d, 'sine', f * 2.01, t + i * 0.09, 0.5, { gain: 0.05 }); }); },
+  sporeling: (a, d, t) => { [659, 831, 988, 1319].forEach((f, i) => { a.osc(d, 'sine', f, t + i * 0.09, 0.9, { gain: 0.18 }); a.osc(d, 'sine', f * 2.01, t + i * 0.09, 0.5, { gain: 0.05 }); }); },
   poof: (a, d, t) => { a.noise(d, t, 0.35, { type: 'lowpass', f0: 2400, f1: 300, gain: 0.3 }); a.osc(d, 'sine', 700, t, 0.15, { f1: 1500, gain: 0.08 }); },
   shatter: (a, d, t, o) => {
     a.noise(d, t, 0.25, { type: 'highpass', f0: 3000, gain: 0.3 });
@@ -244,7 +244,7 @@ const SOUNDS = {
   grapple: (a, d, t) => a.osc(d, 'sawtooth', 300, t, 0.22, { f1: 1600, gain: 0.1 }),
   gust: (a, d, t) => a.noise(d, t, 0.6, { type: 'bandpass', f0: 300, f1: 1800, q: 1, gain: 0.4, attack: 0.05 }),
   launch: (a, d, t) => { a.noise(d, t, 0.35, { type: 'bandpass', f0: 400, f1: 2400, gain: 0.3 }); a.osc(d, 'sine', 300, t, 0.3, { f1: 900, gain: 0.12 }); },
-  squanch: (a, d, t) => { a.osc(d, 'sawtooth', 110, t, 0.8, { f1: 70, gain: 0.25, attack: 0.05 }); a.osc(d, 'sawtooth', 167, t, 0.8, { f1: 100, gain: 0.15, attack: 0.05 }); a.noise(d, t, 0.8, { type: 'lowpass', f0: 600, f1: 200, gain: 0.3, attack: 0.05 }); },
+  bulwark: (a, d, t) => { a.osc(d, 'sawtooth', 110, t, 0.8, { f1: 70, gain: 0.25, attack: 0.05 }); a.osc(d, 'sawtooth', 167, t, 0.8, { f1: 100, gain: 0.15, attack: 0.05 }); a.noise(d, t, 0.8, { type: 'lowpass', f0: 600, f1: 200, gain: 0.3, attack: 0.05 }); },
   slam: (a, d, t) => { a.osc(d, 'sine', 130, t, 0.4, { f1: 38, gain: 0.45 }); a.noise(d, t, 0.35, { type: 'lowpass', f0: 900, f1: 120, gain: 0.35 }); },
   taunt: (a, d, t) => { a.osc(d, 'triangle', 420, t, 0.32, { f1: 620, gain: 0.2, curve: 'lin' }); a.osc(d, 'triangle', 760, t + 0.32, 0.35, { f1: 1250, gain: 0.2, curve: 'lin' }); },
   downed: (a, d, t) => a.osc(d, 'sawtooth', 420, t, 1.0, { f1: 70, gain: 0.18 }),
@@ -264,7 +264,7 @@ const SOUNDS = {
   uiSelect: (a, d, t) => { a.osc(d, 'sine', 880, t, 0.06, { gain: 0.08 }); a.osc(d, 'sine', 1320, t + 0.05, 0.1, { gain: 0.08 }); },
   uiBack: (a, d, t) => a.osc(d, 'sine', 520, t, 0.1, { f1: 330, gain: 0.08 }),
   timecrystal: (a, d, t) => { [1568, 1319, 1047, 784, 523].forEach((f, i) => a.osc(d, 'sine', f, t + i * 0.07, 1.4, { gain: 0.09 })); a.osc(d, 'sine', 80, t, 1.5, { f1: 40, gain: 0.2 }); },
-  plumbus: (a, d, t) => { const o = a.osc(d, 'sine', 220, t, 0.5, { f1: 520, gain: 0.2, curve: 'lin' }); const l = a.ctx.createOscillator(), g = a.ctx.createGain(); l.frequency.value = 9; g.gain.value = 60; l.connect(g); g.connect(o.frequency); l.start(t); l.stop(t + 0.55); },
+  lucky_gourd: (a, d, t) => { const o = a.osc(d, 'sine', 220, t, 0.5, { f1: 520, gain: 0.2, curve: 'lin' }); const l = a.ctx.createOscillator(), g = a.ctx.createGain(); l.frequency.value = 9; g.gain.value = 60; l.connect(g); g.connect(o.frequency); l.start(t); l.stop(t + 0.55); },
   crit: (a, d, t) => a.osc(d, 'triangle', 2200, t, 0.12, { gain: 0.08 }),
 };
 
@@ -331,28 +331,28 @@ export class Music {
  * 2. STORY CAMPAIGN + QUEST TRACKER
  * ========================================================================= */
 export const STORY = [
-  { id: 'ch1', title: 'Chapter 1 — The Outpost', dim: 'gazorpazorp', boss: 'tammy', keycard: 'Red Citadel Keycard',
-    intro: 'Evil Morty has locked the Citadel behind four keycards. The first is stashed in a Federation outpost, guarded by Tammy and Phoenixperson. Start there.' },
-  { id: 'ch2', title: 'Chapter 2 — The Price of a Deal', dim: 'cronenberg', boss: 'devil', keycard: 'Orange Citadel Keycard',
-    intro: 'The Cronenberg Wasteland is what is left after one very bad experiment. Mr. Needful has set up shop in the ruins, and the second keycard is the price of a "free" item.' },
-  { id: 'ch3', title: 'Chapter 3 — The Talent Show', dim: 'froopy', boss: 'cromulon', keycard: 'Blue Citadel Keycard',
-    intro: 'A giant floating head has appeared over Froopyland and demands a show. The third keycard is the prize — impress it, or get disqualified.' },
-  { id: 'ch4', title: 'Chapter 4 — Power Struggle', dim: 'gear', boss: 'zeep', keycard: 'Gold Citadel Keycard',
-    intro: 'A stolen battery powers all of Gear World. Zeep Xanflorp traded the last keycard for it and now wants it back. Tough.' },
-  { id: 'ch5', title: 'Finale — Infiltrate the Citadel', dim: 'citadel', boss: 'evilmorty', cells: ['birdperson', 'squanchy', 'poopybutthole'], requires: 4,
-    intro: 'All four keycards. The Citadel doors are open. Rescue Birdperson, Squanchy and Mr. Poopybutthole, then stop Evil Morty.' },
+  { id: 'ch1', title: 'Chapter 1 — The Blockade', dim: 'saltglass', boss: 'brine', keycard: 'Coral Spire Key',
+    intro: 'Three of the crew went to look at the dark spire and never came back. Now its doors want four keys. The first sits in the strongbox of Captain Thessaly Brine, whose Tide Guard has closed the salt roads and is not taking questions.' },
+  { id: 'ch2', title: 'Chapter 2 — Lot Forty-One', dim: 'mire', boss: 'auctioneer', keycard: 'Amber Spire Key',
+    intro: 'Something in the Sunken Mire is holding a sale. The drowned are bidding, the lots are other people\'s faces, and lot forty-one is a key. Go before the hammer falls.' },
+  { id: 'ch3', title: 'Chapter 3 — The Bell That Forgot', dim: 'chime', boss: 'carillon', keycard: 'Silver Spire Key',
+    intro: 'The great bell of the Chime Gardens cracked, lost its tune and pulled itself off its tower to go and find it. It swallowed the third key along the way. Ring its own song back to it, if you can keep up.' },
+  { id: 'ch4', title: 'Chapter 4 — Too Deep', dim: 'kiln', boss: 'grinder', keycard: 'Copper Spire Key',
+    intro: 'Foreman Grubb is drilling for the fire under Kiln Hollow, and the clay folk who live on it have started to go cold. The last key hangs on his belt. He is six metres up, inside the drill.' },
+  { id: 'ch5', title: 'Finale — Return to Sender', dim: 'nullspire', boss: 'nullbot', cells: ['ossian', 'tarn', 'barnaby'], requires: 4,
+    intro: 'Four keys, one door. Years ago Wren copied Tumbler\'s mind as a spare, then forgot it was running. It has been alone in the spire ever since, folding realms shut to keep them safe. Free Ossian, Old Tarn and Barnaby, and talk Null down the hard way.' },
 ];
 
 /** Repeatable side bounties: unlocked by player level, each a fixed dimension + boss with big rewards. */
 export const BOUNTIES = [
-  { id: 'b1', title: 'Scrap Collector', dim: 'gear', boss: 'zeep', minLevel: 3, schmeckles: 220, seeds: 0, intro: 'A junk dealer on Gear World will pay well if you clear out the battery thieves.' },
-  { id: 'b2', title: 'Wasteland Cleanup', dim: 'apocalypse', boss: 'devil', minLevel: 6, schmeckles: 320, seeds: 1, intro: 'Mr. Needful is selling cursed junk in the ruins of Earth. Shut down his shop.' },
-  { id: 'b3', title: 'Federation Raid', dim: 'gazorpazorp', boss: 'federation2', minLevel: 9, schmeckles: 450, seeds: 1, intro: 'The Federation sent an elite squad to take back their outpost. Welcome them.' },
-  { id: 'b4', title: 'Flesh Garden', dim: 'cronenberg', boss: 'needful2', minLevel: 12, schmeckles: 600, seeds: 1, intro: 'Mr. Needful has come back, unbound and hungry. The Cronenbergs are his new customers.' },
-  { id: 'b5', title: 'Candy Meltdown', dim: 'froopy', boss: 'encore', minLevel: 15, schmeckles: 800, seeds: 2, intro: 'The giant head is back for an encore and Froopyland is falling apart.' },
-  { id: 'b6', title: 'Overclocked', dim: 'gear', boss: 'megazeep', minLevel: 18, schmeckles: 1000, seeds: 2, intro: 'Zeep rebuilt his mech with stolen Citadel parts. Take it apart again.' },
-  { id: 'b7', title: 'Citadel Sweep', dim: 'citadel', boss: 'federation2', minLevel: 22, schmeckles: 1300, seeds: 2, intro: 'A rogue Federation unit has taken over a Citadel wing. Clear it out.' },
-  { id: 'b8', title: 'The Final Encore', dim: 'froopy', boss: 'megazeep', minLevel: 26, schmeckles: 1800, seeds: 3, intro: 'Everyone you beat has teamed up in one dimension. Make it your last bounty.' },
+  { id: 'b1', title: 'Unpaid Overtime', dim: 'kiln', boss: 'grinder', minLevel: 3, glints: 220, seeds: 0, intro: 'Foreman Grubb has reopened the dig without telling the clay folk. They have pooled their savings to have him shut down.' },
+  { id: 'b2', title: 'Estate Clearance', dim: 'ashfall', boss: 'auctioneer', minLevel: 6, glints: 320, seeds: 1, intro: 'The Auctioneer is picking through the ruins of Ashfall for anything with a name on it. Outbid him.' },
+  { id: 'b3', title: 'High Water', dim: 'saltglass', boss: 'brine2', minLevel: 9, glints: 450, seeds: 1, intro: 'Captain Brine is back on the salt roads with her flagship crew. The traders would like their roads back.' },
+  { id: 'b4', title: 'Private Viewing', dim: 'mire', boss: 'auctioneer2', minLevel: 12, glints: 600, seeds: 1, intro: 'An invitation has arrived, written in someone else\'s handwriting. The Auctioneer has taken his mask off for this one.' },
+  { id: 'b5', title: 'Out of Tune', dim: 'chime', boss: 'carillon2', minLevel: 15, glints: 800, seeds: 2, intro: 'Someone kind mended the great bell. It is now twice as loud and half as patient.' },
+  { id: 'b6', title: 'Night Shift', dim: 'kiln', boss: 'grinder2', minLevel: 18, glints: 1000, seeds: 2, intro: 'Grubb found a second boiler. Nobody in Kiln Hollow has slept since.' },
+  { id: 'b7', title: 'Squatters', dim: 'nullspire', boss: 'brine2', minLevel: 22, glints: 1300, seeds: 2, intro: 'The Tide Guard has moved into the empty spire and started pulling levers. Please stop them pulling levers.' },
+  { id: 'b8', title: 'Last Lantern Out', dim: 'chime', boss: 'grinder2', minLevel: 26, glints: 1800, seeds: 3, intro: 'Every grudge the Yard ever earned has turned up in one garden on one evening. Finish it.' },
 ];
 
 export class QuestManager {
@@ -365,28 +365,28 @@ export class QuestManager {
   tracker() {
     const g = this.game, run = g.run, prog = this.progress;
     if (!run.active) {
-      if (prog.complete) return { title: 'Multiverse Saved!', lines: [{ text: 'Story complete — Endless runs await', done: true }, { text: `Keycards ${prog.keycards.length}/4`, done: true }] };
+      if (prog.complete) return { title: 'Every Lantern Lit', lines: [{ text: 'Story complete — Endless runs await', done: true }, { text: `Spire Keys ${prog.keycards.length}/4`, done: true }] };
       const ch = this.chapter();
-      return { title: ch.title, lines: [{ text: 'Use the Portal Console in the Garage', done: false }, { text: `Citadel Keycards: ${prog.keycards.length}/4`, done: prog.keycards.length >= 4 }, { text: `Allies rescued: ${prog.rescued.length}/3`, done: prog.rescued.length >= 3 }] };
+      return { title: ch.title, lines: [{ text: 'Use the Rift Console in the Lantern Yard', done: false }, { text: `Spire Keys: ${prog.keycards.length}/4`, done: prog.keycards.length >= 4 }, { text: `Allies rescued: ${prog.rescued.length}/3`, done: prog.rescued.length >= 3 }] };
     }
     const w = g.world;
     const camps = w.camps || [];
     const cleared = camps.filter((c) => c.state === 'cleared').length;
     const lines = [{ text: `Clear enemy camps (${cleared}/${camps.length})`, done: cleared >= camps.length }];
     if (w.cells.length) lines.push({ text: `Free captured allies (${w.cells.filter((c) => c.freed).length}/${w.cells.length})`, done: w.cells.every((c) => c.freed) });
-    const bossName = BOSS_TYPES[run.bossType]?.name || 'Dimension Boss';
+    const bossName = BOSS_TYPES[run.bossType]?.name || 'the Realm Boss';
     lines.push({ text: `Defeat ${bossName}`, done: run.bossDefeated });
     if (run.mode === 'bounty') {
-      lines.push({ text: 'Return through the exit portal', done: false });
+      lines.push({ text: 'Return through the exit rift', done: false });
       return { title: `Bounty — ${run.bounty.title}`, lines };
     }
     if (run.mode === 'story') {
       const ch = STORY[run.chapter];
       if (ch.keycard) lines.push({ text: `Collect the ${ch.keycard}`, done: run.keycardCollected });
-      else lines.push({ text: 'Stop the Evil Morty takeover', done: run.bossDefeated });
+      else lines.push({ text: 'Shut down Null', done: run.bossDefeated });
       return { title: ch.title, lines };
     }
-    lines.push({ text: 'Charge the Portal Gun & go deeper', done: run.bossDefeated });
+    lines.push({ text: 'Charge the Rift Compass & go deeper', done: run.bossDefeated });
     return { title: `Endless Run — Depth ${run.depth} · ${w.dim.name}`, lines };
   }
   /** Story flags updated when a run objective completes. */
@@ -415,7 +415,7 @@ export class QuestManager {
 }
 
 /* ============================================================================
- * 3. ROGUELIKE RUN MANAGER (story chapters + endless portal runs)
+ * 3. ROGUELIKE RUN MANAGER (story chapters + endless runs)
  * ========================================================================= */
 export class RunManager {
   constructor(game) { this.game = game; this.reset(); }
@@ -423,7 +423,7 @@ export class RunManager {
   reset() {
     this.active = false; this.mode = 'story'; this.depth = 1; this.chapter = 0; this.dimId = null; this.seed = 1; this.bossType = null;
     this.backpack = []; this.bossDefeated = false; this.keycardCollected = false; this.lastDims = [];
-    this.stats = { kills: 0, schmeckles: 0, parts: 0, megaSeeds: 0, chests: 0, props: 0, startedAt: 0 };
+    this.stats = { kills: 0, glints: 0, parts: 0, starSeeds: 0, chests: 0, props: 0, startedAt: 0 };
   }
   start(mode, chapter = 0) {
     this.reset();
@@ -438,14 +438,14 @@ export class RunManager {
     else if (this.mode === 'bounty') this.dimId = BOUNTIES[this.chapter].dim;
     else {
       const pool = DIMENSION_IDS.filter((d) => !this.lastDims.includes(d));
-      this.dimId = pool[Math.floor(rng() * pool.length)] || 'cronenberg';
+      this.dimId = pool[Math.floor(rng() * pool.length)] || 'mire';
     }
     this.lastDims = [this.dimId, ...this.lastDims].slice(0, 2);
     const dimBoss = DIMENSIONS[this.dimId].boss;
     if (this.mode === 'story') this.bossType = STORY[this.chapter].boss;
     else if (this.mode === 'bounty') this.bossType = BOUNTIES[this.chapter].boss;
     else {
-      const pool = BOSS_IDS.filter((b) => (b !== 'evilmorty' || this.depth >= 5) && this.depth >= (BOSS_TYPES[b].minDepth || 0));
+      const pool = BOSS_IDS.filter((b) => (b !== 'nullbot' || this.depth >= 5) && this.depth >= (BOSS_TYPES[b].minDepth || 0));
       this.bossType = dimBoss && rng() < 0.7 ? dimBoss : pool[Math.floor(rng() * pool.length)];
     }
     this.bossDefeated = false; this.keycardCollected = false;
@@ -511,7 +511,7 @@ export class CoopNetwork {
   }
   on(type, fn) { this.handlers.set(type, fn); }
   emit(type, data, from) { const h = this.handlers.get(type); if (h) h(data, from); const any = this.handlers.get('*'); if (any) any(type, data, from); }
-  async connect({ mode = 'local', url = '', room = 'garage', name = 'Player', rtc = true, transport = null }) {
+  async connect({ mode = 'local', url = '', room = 'lantern', name = 'Player', rtc = true, transport = null }) {
     this.disconnect();
     this.mode = mode; this.room = room; this.name = name; this.useRTC = rtc && mode !== 'peer' && typeof RTCPeerConnection !== 'undefined'; this.joinedAt = Date.now();
     const onMsg = (m) => this.receive(m, 'relay');
@@ -672,7 +672,7 @@ export class CoopSession {
     this.game.toast(`${d.name || 'A player'} left the party`, '#ff9a6a');
     this.game.removeRemoteParty(d.id);
     if (!this.wasHost && this.isHost && this.game.world.kind === 'dimension') {
-      this.game.toast('Host left — returning to the Garage', '#ff9a6a');
+      this.game.toast('Host left — returning to the Lantern Yard', '#ff9a6a');
       this.game.returnToHub({ banked: false, reason: 'hostleft' });
     }
     this.game.onCoopChanged();

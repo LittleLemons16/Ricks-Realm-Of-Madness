@@ -1,6 +1,6 @@
 // =============================================================================
 // combat.js — 3rd-person player controller, character abilities, weapons,
-// gadgets, armor stats, projectiles, melee, allies (Meeseeks, turrets, decoys),
+// gadgets, armor stats, projectiles, melee, allies (sporelings, turrets, decoys),
 // portal-gun portals, time-crystal zones and the AI bot party brain.
 // =============================================================================
 import * as THREE from 'three';
@@ -22,83 +22,83 @@ export const RARITIES = [
 ];
 
 export const CHARACTERS = {
-  rick: {
-    name: 'Rick Sanchez', title: 'Genius. Alcoholic. Grandpa.', hp: 80, speed: 7.2, tech: 1.35, melee: 0.9, luck: 1.0, jump: 9.5, glide: 2.6,
-    dodge: 'portal', dodgeName: 'Portal Dash', dodgeCd: 1.5,
-    special: { id: 'turret', name: 'Laser Turret', cd: 16 }, alt: { id: 'flask', name: "Rick's Flask", cd: 20 },
-    passive: 'Tech weapons deal +35% damage.', unlock: null, color: '#9fd4e8',
-    desc: 'High tech damage, low health. Portal-dashes through danger and deploys automated laser turrets.',
+  wren: {
+    name: 'Wren Halloway', title: 'If it hums, she built it.', hp: 80, speed: 7.2, tech: 1.35, melee: 0.9, luck: 1.0, jump: 9.5, glide: 2.6,
+    dodge: 'portal', dodgeName: 'Static Step', dodgeCd: 1.5,
+    special: { id: 'turret', name: 'Coil Sentry', cd: 16 }, alt: { id: 'flask', name: 'Thunder Tonic', cd: 20 },
+    passive: 'Tech weapons deal +35% damage.', unlock: null, color: '#7fb6ff',
+    desc: 'Storm engineer. High tech damage, low health. Steps through danger on a spark and plants automated sentries.',
   },
-  morty: {
-    name: 'Morty Smith', title: 'Aw geez, Rick!', hp: 100, speed: 8.3, tech: 1.0, melee: 1.0, luck: 1.15, jump: 9.5, glide: 2.6,
-    dodge: 'roll_long', dodgeName: 'Panic Dive', dodgeCd: 0.7,
-    special: { id: 'car', name: 'Morty Car Morph', cd: 18 }, alt: { id: 'decoy', name: 'Decoy Morty', cd: 14 },
-    passive: 'Panic Mode: below 40% HP gain +30% speed and +25% damage.', unlock: null, color: '#f3dc4b',
-    desc: 'High speed and dodge. Morphs into a car for high-speed ramming or drops an explosive decoy.',
+  tumbler: {
+    name: 'Tumbler', title: 'Every parcel. Any realm.', hp: 100, speed: 8.3, tech: 1.0, melee: 1.0, luck: 1.15, jump: 9.5, glide: 2.6,
+    dodge: 'roll_long', dodgeName: 'Wheel Dive', dodgeCd: 0.7,
+    special: { id: 'car', name: 'Buggy Form', cd: 18 }, alt: { id: 'decoy', name: 'Parcel Decoy', cd: 14 },
+    passive: 'Overclock: below 40% HP gain +30% speed and +25% damage.', unlock: null, color: '#3fc4bc',
+    desc: 'Courier robot. Fast and hard to pin down. Folds into a buggy to ram through crowds, or drops a parcel that goes bang.',
   },
-  summer: {
-    name: 'Summer Smith', title: 'Totally over it.', hp: 95, speed: 7.9, tech: 1.05, melee: 1.25, luck: 1.0, jump: 10, glide: 2.4,
-    dodge: 'roll', dodgeName: 'Flip Roll', dodgeCd: 0.95,
-    special: { id: 'claws', name: 'Energy Claws', cd: 18 }, alt: { id: 'grapple', name: 'Grappling Hook', cd: 6 },
-    passive: 'Melee attacks deal +25% damage.', unlock: { seeds: 2 }, color: '#f26aa2',
-    desc: 'Agile melee/ranged hybrid with Wolverine-style energy claws and a grappling hook.',
+  kestra: {
+    name: 'Kestra Vey', title: 'Never met a cliff she liked less than the top.', hp: 95, speed: 7.9, tech: 1.05, melee: 1.25, luck: 1.0, jump: 10, glide: 2.4,
+    dodge: 'roll', dodgeName: 'Ledge Roll', dodgeCd: 0.95,
+    special: { id: 'claws', name: 'Light Picks', cd: 18 }, alt: { id: 'grapple', name: 'Climbing Line', cd: 6 },
+    passive: 'Melee attacks deal +25% damage.', unlock: { seeds: 2 }, color: '#e0a35a',
+    desc: 'Cliff runner. An agile close-range fighter with climbing picks made of light and a line that reaches anything.',
   },
-  birdperson: {
-    name: 'Birdperson', title: 'It is a pleasure to fight beside you.', hp: 110, speed: 7.4, tech: 1.15, melee: 1.0, luck: 1.0, jump: 10.5, glide: 1.0, doubleJump: true,
+  ossian: {
+    name: 'Ossian', title: 'Last of the Pale Order.', hp: 110, speed: 7.4, tech: 1.15, melee: 1.0, luck: 1.0, jump: 10.5, glide: 1.0, doubleJump: true,
     dodge: 'wingdash', dodgeName: 'Wing Dash', dodgeCd: 1.1,
-    special: { id: 'gust', name: 'Wing Gust', cd: 8 }, alt: { id: 'launch', name: 'Wing Launch', cd: 7 },
-    passive: 'Double jump and superior wing-glide.', signature: 'twin_plasma', unlock: { seeds: 4, rescue: true }, color: '#b3402f',
-    desc: 'High aerial mobility: wing-glide, gust knockback and twin plasma rifles.',
+    special: { id: 'gust', name: 'Dust Gale', cd: 8 }, alt: { id: 'launch', name: 'Moonrise', cd: 7 },
+    passive: 'Double jump and superior wing-glide.', signature: 'twin_plasma', unlock: { seeds: 4, rescue: true }, color: '#a99bc4',
+    desc: 'Moth knight. Rules the air: long glides, a gale that throws enemies back and a pair of plasma rifles.',
   },
-  squanchy: {
-    name: 'Squanchy', title: "Let's squanch!", hp: 140, speed: 7.0, tech: 0.85, melee: 1.4, luck: 1.0, jump: 9.5, glide: 2.8,
-    dodge: 'roll', dodgeName: 'Squanch Roll', dodgeCd: 1.15,
-    special: { id: 'squanch', name: 'Squanch Juice', cd: 30 }, alt: { id: 'slam', name: 'Squanch Slam', cd: 9 },
-    passive: 'Melee attacks deal +40% damage.', signature: 'laser_whip', unlock: { seeds: 4, rescue: true }, color: '#e8892e',
-    desc: 'Melee brawler. Drinks Squanch juice to become a massive brute for 10 seconds.',
+  tarn: {
+    name: 'Old Tarn', title: 'Four hundred years. Still not in a hurry.', hp: 140, speed: 7.0, tech: 0.85, melee: 1.4, luck: 1.0, jump: 9.5, glide: 2.8,
+    dodge: 'roll', dodgeName: 'Shell Roll', dodgeCd: 1.15,
+    special: { id: 'bulwark', name: 'Mountain Form', cd: 30 }, alt: { id: 'slam', name: 'Landslide', cd: 9 },
+    passive: 'Melee attacks deal +40% damage.', signature: 'laser_whip', unlock: { seeds: 4, rescue: true }, color: '#8aa646',
+    desc: 'Moss-backed brawler. Remembers being a mountain, and becomes one again for 10 seconds.',
   },
-  poopybutthole: {
-    name: 'Mr. Poopybutthole', title: 'Ooo-wee!', hp: 100, speed: 7.4, tech: 1.0, melee: 1.15, luck: 2.2, jump: 9.5, glide: 2.6,
-    dodge: 'roll', dodgeName: 'Tumble', dodgeCd: 1.0,
-    special: { id: 'taunt', name: 'Distraction Taunt', cd: 14 }, alt: { id: 'canespin', name: 'Cane Spin', cd: 6 },
-    passive: 'Extreme luck: far better loot and bigger pickups.', signature: 'cane_whip', unlock: { seeds: 4, rescue: true }, color: '#f2cf3a',
-    desc: 'Extreme luck stat, cane-whip melee combos and distraction taunts.',
+  barnaby: {
+    name: 'Barnaby Croke', title: 'The house always folds.', hp: 100, speed: 7.4, tech: 1.0, melee: 1.15, luck: 2.2, jump: 9.5, glide: 2.6,
+    dodge: 'roll', dodgeName: 'Hop Aside', dodgeCd: 1.0,
+    special: { id: 'taunt', name: 'Table Talk', cd: 14 }, alt: { id: 'canespin', name: 'Riverboat Spin', cd: 6 },
+    passive: 'Extreme luck: far better loot and bigger pickups.', signature: 'cane_whip', unlock: { seeds: 4, rescue: true }, color: '#5d9440',
+    desc: 'Bullfrog gambler. Absurdly lucky, handy with a whip-cane, and able to insult a whole crowd at once.',
   },
 };
-export const CHARACTER_ORDER = ['rick', 'morty', 'summer', 'birdperson', 'squanchy', 'poopybutthole'];
+export const CHARACTER_ORDER = ['wren', 'tumbler', 'kestra', 'ossian', 'tarn', 'barnaby'];
 
 export const WEAPONS = {
   plasma_pistol: { name: 'Plasma Pistol', type: 'projectile', dmg: 18, rate: 0.19, speed: 70, color: 0x5dff7a, tech: true, spread: 0.012, sound: 'plasma', range: 60, desc: 'Reliable rapid-fire plasma bolts.' },
-  twin_plasma: { name: 'Twin Plasma Rifles', type: 'projectile', dmg: 11, rate: 0.11, speed: 75, color: 0xffb347, tech: true, spread: 0.02, twin: true, sound: 'plasma', range: 60, signatureOnly: true, desc: "Birdperson's signature dual rifles." },
+  twin_plasma: { name: 'Twin Plasma Rifles', type: 'projectile', dmg: 11, rate: 0.11, speed: 75, color: 0xffb347, tech: true, spread: 0.02, twin: true, sound: 'plasma', range: 60, signatureOnly: true, desc: "Ossian's signature dual rifles." },
   scattergun: { name: 'Plasma Scattergun', type: 'projectile', dmg: 7, pellets: 7, rate: 0.72, speed: 58, color: 0xffd23a, tech: true, spread: 0.085, sound: 'scatter', proj: 'pellet', range: 28, life: 0.5, desc: 'Close-range shotgun that sprays seven plasma pellets.' },
-  portal_katana: { name: 'Portal Katana', type: 'melee', dmg: 38, rate: 0.28, range: 4.1, arc: 140, color: 0x6cff4c, melee: true, combo: 4, sound: 'katana', desc: 'Fast four-hit slashes that cut through dimensions.' },
+  rift_katana: { name: 'Rift Katana', type: 'melee', dmg: 38, rate: 0.28, range: 4.1, arc: 140, color: 0x6cff4c, melee: true, combo: 4, sound: 'katana', desc: 'Fast four-hit slashes that cut between realms.' },
   acid_sprayer: { name: 'Acid Sprayer', type: 'projectile', dmg: 5, rate: 0.07, speed: 46, color: 0x9aff2a, tech: true, spread: 0.05, poison: { dps: 10, t: 3 }, sound: 'acid', proj: 'glob', range: 28, life: 0.65, desc: 'Rapid corrosive spray that stacks poison.' },
   disintegrator: { name: 'Disintegrator Rifle', type: 'projectile', dmg: 62, rate: 0.62, speed: 110, color: 0xff6a3a, tech: true, spread: 0.002, sound: 'disint', proj: 'streak', range: 90, life: 1.0, desc: 'Slow, heavy, long-range energy rounds.' },
   gravity_hammer: { name: 'Gravity Hammer', type: 'melee', dmg: 82, rate: 0.85, range: 4.6, arc: 110, color: 0x7a8aff, melee: true, combo: 2, sound: 'hammer', desc: 'Huge two-hit smashes with heavy knockback.' },
-  plumbus_launcher: { name: 'Plumbus Launcher', type: 'bomb', dmg: 100, rate: 1.4, speed: 20, radius: 6.5, fuse: 1.4, color: 0xff8ac8, tech: true, sound: 'lobber', range: 24, desc: 'Lobs fast-fuse plumbus grenades. Everyone has one.' },
-  neutrino_bomb: { name: 'Neutrino Bomb', type: 'bomb', dmg: 190, rate: 3.4, speed: 17, radius: 11, fuse: 2.6, color: 0x4cffd2, tech: true, sound: 'throw', range: 26, desc: 'Massive AoE timer bomb. Get clear!' },
-  particle_beam: { name: 'Particle Beam Wristwatch', type: 'beam', dps: 52, rate: 0.1, range: 32, color: 0xff4fd8, tech: true, sound: 'beam', desc: 'Continuous particle beam that melts enemies.' },
-  snake_holster: { name: 'Snake Holster', type: 'projectile', dmg: 20, rate: 0.55, speed: 20, color: 0x6ee06e, homing: 4.5, poison: { dps: 7, t: 3 }, sound: 'snake', life: 3, range: 40, desc: 'Fires homing snakes that poison targets.' },
+  gourd_launcher: { name: 'Gourd Launcher', type: 'bomb', dmg: 100, rate: 1.4, speed: 20, radius: 6.5, fuse: 1.4, color: 0xff8ac8, tech: true, sound: 'lobber', range: 24, desc: 'Lobs fast-fuse lucky_gourd grenades. Everyone has one.' },
+  starfall_bomb: { name: 'Starfall Bomb', type: 'bomb', dmg: 190, rate: 3.4, speed: 17, radius: 11, fuse: 2.6, color: 0x4cffd2, tech: true, sound: 'throw', range: 26, desc: 'Massive AoE timer bomb. Get clear!' },
+  prism_bracer: { name: 'Prism Bracer', type: 'beam', dps: 52, rate: 0.1, range: 32, color: 0xff4fd8, tech: true, sound: 'beam', desc: 'Continuous particle beam that melts enemies.' },
+  serpent_launcher: { name: 'Serpent Launcher', type: 'projectile', dmg: 20, rate: 0.55, speed: 20, color: 0x6ee06e, homing: 4.5, poison: { dps: 7, t: 3 }, sound: 'snake', life: 3, range: 40, desc: 'Fires homing snakes that poison targets.' },
   laser_whip: { name: 'Laser Whip', type: 'melee', dmg: 34, rate: 0.48, range: 5.4, arc: 150, color: 0xff3355, melee: true, combo: 3, sound: 'whip', desc: 'Wide sweeping energy lashes. Every 3rd hit knocks back.' },
-  cane_whip: { name: 'Cane Whip', type: 'melee', dmg: 28, rate: 0.36, range: 4.4, arc: 130, color: 0xd4af37, melee: true, combo: 3, sound: 'whip', signatureOnly: true, desc: "Mr. Poopybutthole's cane-whip combo." },
+  cane_whip: { name: 'Cane Whip', type: 'melee', dmg: 28, rate: 0.36, range: 4.4, arc: 130, color: 0xd4af37, melee: true, combo: 3, sound: 'whip', signatureOnly: true, desc: "Barnaby's cane-whip combo." },
   freeze_ray: { name: 'Freeze Ray', type: 'projectile', dmg: 9, rate: 0.16, speed: 55, color: 0x8fe9ff, tech: true, freeze: 0.22, sound: 'freeze', proj: 'shard', range: 50, desc: 'Builds freeze until enemies are frozen solid.' },
   shrink_ray: { name: 'Shrink Ray', type: 'projectile', dmg: 13, rate: 0.45, speed: 50, color: 0xc47bff, tech: true, shrink: 7, sound: 'shrink', proj: 'ring', range: 50, desc: 'Shrinks enemies: they deal half and take +50% damage.' },
 };
-const CLAWS = { name: 'Energy Claws', type: 'melee', dmg: 26, rate: 0.2, range: 3.4, arc: 120, color: 0xff6ad8, melee: true, combo: 4, sound: 'claws' };
-const SQUANCH_FISTS = { name: 'Squanch Fists', type: 'melee', dmg: 58, rate: 0.42, range: 4.0, arc: 160, color: 0xffa040, melee: true, combo: 3, sound: 'slam' };
-export const LOOT_WEAPONS = ['scattergun', 'portal_katana', 'acid_sprayer', 'disintegrator', 'gravity_hammer', 'plumbus_launcher', 'plasma_pistol', 'neutrino_bomb', 'particle_beam', 'snake_holster', 'laser_whip', 'freeze_ray', 'shrink_ray'];
+const CLAWS = { name: 'Light Picks', type: 'melee', dmg: 26, rate: 0.2, range: 3.4, arc: 120, color: 0xff6ad8, melee: true, combo: 4, sound: 'claws' };
+const STONE_FISTS = { name: 'Stone Fists', type: 'melee', dmg: 58, rate: 0.42, range: 4.0, arc: 160, color: 0xffa040, melee: true, combo: 3, sound: 'slam' };
+export const LOOT_WEAPONS = ['scattergun', 'rift_katana', 'acid_sprayer', 'disintegrator', 'gravity_hammer', 'gourd_launcher', 'plasma_pistol', 'starfall_bomb', 'prism_bracer', 'serpent_launcher', 'laser_whip', 'freeze_ray', 'shrink_ray'];
 
 export const GADGETS = {
-  meeseeks_box: { name: 'Meeseeks Box', cd: 20, desc: 'Summons 2–3 Mr. Meeseeks who rush enemies, then vanish in a puff.' },
-  portal_gun: { name: 'Portal Gun', cd: 9, desc: 'Opens entry/exit portals and warps you through for flanking or escaping.' },
-  time_crystal: { name: 'Time Crystal', cd: 22, desc: 'Slows all nearby enemies and their projectiles.' },
-  plumbus: { name: 'Plumbus', cd: 12, desc: 'Everyone has one. Triggers a random buff, heal or shockwave.' },
+  spore_jar: { name: 'Spore Jar', cd: 20, desc: 'Pops the cork on 2–3 sporelings who charge the nearest enemy, then burst into dust.' },
+  rift_compass: { name: 'Rift Compass', cd: 9, desc: 'Points at somewhere else and takes you there. Good for flanking or leaving.' },
+  sand_dial: { name: 'Sand Dial', cd: 22, desc: 'Slows all nearby enemies and their projectiles.' },
+  lucky_gourd: { name: 'Lucky Gourd', cd: 12, desc: 'Give it a shake. Something good falls out: a boost, a heal or a shockwave.' },
 };
 export const ARMORS = {
-  purge_suit: { name: 'Purge Suit', dr: 0.15, meleeBonus: 0.4, desc: '+40% melee, +15% defense. Damage builds Rage Mode (+60% damage, lifesteal).' },
-  cyber_rick: { name: 'Cybernetic Rick Augmentation', dr: 0.08, shield: 45, desc: 'Regenerating auto-shield and an auto-firing shoulder laser.' },
-  federation: { name: 'Galactic Federation Armor', dr: 0.3, hpBonus: 30, desc: 'Heavy plating: +30% defense and +30 max health.' },
-  cromulon_mask: { name: 'Cromulon Mask', dr: 0.05, crit: 0.22, aura: 0.25, luck: 0.3, desc: '+22% crit, +luck. Nearby enemies are intimidated (-25% damage).' },
+  thorn: { name: 'Briar Harness', dr: 0.15, meleeBonus: 0.4, desc: '+40% melee, +15% defense. Damage builds Rage Mode (+60% damage, lifesteal).' },
+  clockwork: { name: 'Clockwork Rig', dr: 0.08, shield: 45, desc: 'Regenerating auto-shield and an auto-firing shoulder cannon.' },
+  tide: { name: 'Tide Guard Plate', dr: 0.3, hpBonus: 30, desc: 'Heavy plating: +30% defense and +30 max health.' },
+  bell_mask: { name: 'Bell Mask', dr: 0.05, crit: 0.22, aura: 0.25, luck: 0.3, desc: '+22% crit, +luck. Nearby enemies are intimidated (-25% damage).' },
 };
 
 let _uid = Math.floor(Math.random() * 1e6);
@@ -112,9 +112,9 @@ export function levelFromXp(xp) { let L = 1; while (L < MAX_LEVEL && xp >= xpToN
 
 /** Player level needed to use an item: stronger kinds appear later, and higher rarity needs a few more levels. */
 export const ITEM_LEVELS = {
-  plasma_pistol: 1, scattergun: 4, portal_katana: 7, acid_sprayer: 9, disintegrator: 11, gravity_hammer: 13, plumbus_launcher: 15, freeze_ray: 3, snake_holster: 5, laser_whip: 6, shrink_ray: 8, particle_beam: 10, neutrino_bomb: 12,
-  meeseeks_box: 4, portal_gun: 7, plumbus: 10, time_crystal: 13,
-  cyber_rick: 6, federation: 9, purge_suit: 11, cromulon_mask: 14,
+  plasma_pistol: 1, scattergun: 4, rift_katana: 7, acid_sprayer: 9, disintegrator: 11, gravity_hammer: 13, gourd_launcher: 15, freeze_ray: 3, serpent_launcher: 5, laser_whip: 6, shrink_ray: 8, prism_bracer: 10, starfall_bomb: 12,
+  spore_jar: 4, rift_compass: 7, lucky_gourd: 10, sand_dial: 13,
+  clockwork: 6, tide: 9, thorn: 11, bell_mask: 14,
 };
 export function itemReqLevel(item) { if (!item || item.signature) return 1; const b = ITEM_LEVELS[item.id] || 1; return b <= 1 && !item.rarity ? 1 : b + (item.rarity || 0) * 1; }
 export function itemPower(item) { return RARITIES[item.rarity].mult; }
@@ -126,17 +126,17 @@ export function rollRarity(rng, luck = 1, depth = 1, min = 0) {
 }
 /** Randomised loot table used by chests, boss drops and enemy drops. */
 export function rollLoot(rng, { luck = 1, depth = 1, boss = false, bonus = 0, items = null } = {}) {
-  const out = { items: [], schmeckles: 0, parts: 0, health: 0, megaseed: 0 };
+  const out = { items: [], glints: 0, parts: 0, health: 0, starseed: 0 };
   const nItems = items ?? (boss ? 2 : (rng() < 0.75 + bonus * 0.2 ? 1 : 0) + (rng() < 0.15 * luck ? 1 : 0));
   for (let i = 0; i < nItems; i++) {
     const kind = rng.weighted([['weapon', 5], ['gadget', 2.2], ['armor', 2.2]]);
     const id = kind === 'weapon' ? rng.pick(LOOT_WEAPONS) : kind === 'gadget' ? rng.pick(Object.keys(GADGETS)) : rng.pick(Object.keys(ARMORS));
     out.items.push(makeItem(kind, id, rollRarity(rng, luck, depth, boss ? 2 : bonus)));
   }
-  out.schmeckles = Math.round((boss ? 120 : 18) * (1 + depth * 0.15) * (0.7 + rng() * 0.6) * (0.8 + luck * 0.2));
+  out.glints = Math.round((boss ? 120 : 18) * (1 + depth * 0.15) * (0.7 + rng() * 0.6) * (0.8 + luck * 0.2));
   out.parts = boss ? 6 + rng.int(0, 4) : rng.int(0, 2);
   out.health = rng() < 0.5 ? 1 : 0;
-  out.megaseed = boss ? 1 : (rng() < 0.03 * luck ? 1 : 0);
+  out.starseed = boss ? 1 : (rng() < 0.03 * luck ? 1 : 0);
   return out;
 }
 
@@ -170,7 +170,7 @@ function projectileMesh(kind, color) {
       p.glowAdd(G.sphere(0.025, 8, 6), 0xffe040, { pos: [-0.05, 0.07, 0.3] });
     });
     case 'bomb': {
-      const g = buildWeapon('neutrino_bomb'); g.scale.setScalar(1.6); return g;
+      const g = buildWeapon('starfall_bomb'); g.scale.setScalar(1.6); return g;
     }
     case 'gear': return buildStatic('proj_gear', (p) => p.add(G.gear(0.38, 0.12, 8), 0xb8a070));
     default: return new THREE.Mesh(PROJ_GEO[kind] || PROJ_GEO.bolt, glowMat(color));
@@ -193,7 +193,7 @@ export class Player {
     this.name = o.name || 'Player';
     this.team = 'party';
     this.isPlayer = true;
-    this.charId = CHARACTERS[o.charId] ? o.charId : 'rick';
+    this.charId = CHARACTERS[o.charId] ? o.charId : 'wren';
     this.def = CHARACTERS[this.charId];
     this.root = new THREE.Group();
     this.rig = buildCharacter(this.charId);
@@ -209,7 +209,7 @@ export class Player {
     this.buffs = {};
     this.downed = false; this.downT = 0; this.reviveProgress = 0; this.dead = false;
     this.invuln = 0; this.flashT = 0; this.combo = 0; this.comboT = 0; this.attackAnim = 0; this.walkPhase = 0; this.aimHold = 0;
-    this.dashT = 0; this.carT = 0; this.squanchT = 0; this.clawsT = 0; this.grapple = null; this.slamPending = false;
+    this.dashT = 0; this.carT = 0; this.bulkT = 0; this.clawsT = 0; this.grapple = null; this.slamPending = false;
     this.rage = 0; this.rageT = 0; this.shield = 0; this.lastHurt = -99; this.shoulderCd = 0;
     this.ramHits = new Map();
     this.level = o.level || 1;
@@ -280,7 +280,7 @@ export class Player {
     const w = this.weapon;
     if (w) {
       this.weaponMesh = buildWeapon(w.id);
-      if (w.id === 'particle_beam') { this.weaponMesh.rotation.set(0, 0, 0); this.weaponMesh.position.set(0, 0.12, 0); }
+      if (w.id === 'prism_bracer') { this.weaponMesh.rotation.set(0, 0, 0); this.weaponMesh.position.set(0, 0.12, 0); }
       else { this.weaponMesh.rotation.x = Math.PI / 2; this.weaponMesh.position.set(0, -0.04, 0.02); }
       b.handR.add(this.weaponMesh);
     }
@@ -319,8 +319,8 @@ export class Player {
     }
     const world = this.game.world;
     const st = this.stats;
-    const panic = this.charId === 'morty' && this.hp < this.stats.maxHp * 0.4;
-    let spdMul = (this.buffs.speed ? 1.4 : 1) * (panic ? 1.3 : 1) * (this.carT > 0 ? 2.3 : 1) * (this.squanchT > 0 ? 1.12 : 1);
+    const panic = this.charId === 'tumbler' && this.hp < this.stats.maxHp * 0.4;
+    let spdMul = (this.buffs.speed ? 1.4 : 1) * (panic ? 1.3 : 1) * (this.carT > 0 ? 2.3 : 1) * (this.bulkT > 0 ? 1.12 : 1);
     if (this._beam) spdMul *= 0.7;
     if (act.aiming && this.kind === 'local') spdMul *= 0.75;
 
@@ -347,7 +347,7 @@ export class Player {
 
     // jump / glide
     if (act.jump && this.carT <= 0) {
-      if (this.onGround) { this.vel.y = st.jump * (this.squanchT > 0 ? 1.1 : 1); this.onGround = false; this.jumps = 1; this.squash = 0.14; this.game.audio.play('jump', { pos: this.pos }); }
+      if (this.onGround) { this.vel.y = st.jump * (this.bulkT > 0 ? 1.1 : 1); this.onGround = false; this.jumps = 1; this.squash = 0.14; this.game.audio.play('jump', { pos: this.pos }); }
       else if (this.def.doubleJump && this.jumps < 2) { this.vel.y = st.jump * 0.92; this.jumps = 2; this.game.audio.play('launch', { pos: this.pos }); this.game.fx.burst(this.pos.clone(), 0xffffff, 10, 4, 0.8); }
     }
     this.gliding = !this.onGround && act.jumpHeld && this.vel.y < 0 && this.carT <= 0;
@@ -366,7 +366,7 @@ export class Player {
       this.pos.y = ground; if (this.vel.y < 0) this.vel.y = 0; this.onGround = true; this.jumps = 0;
       if (this.slamPending) this.landSlam();
     } else this.onGround = this.pos.y - ground < 0.05 && this.vel.y <= 0;
-    world.resolveCollision(this.pos, this.radius * (this.squanchT > 0 ? 1.6 : this.carT > 0 ? 1.8 : 1));
+    world.resolveCollision(this.pos, this.radius * (this.bulkT > 0 ? 1.6 : this.carT > 0 ? 1.8 : 1));
 
     // facing
     const moving = this.vel.x * this.vel.x + this.vel.z * this.vel.z > 0.5;
@@ -407,7 +407,7 @@ export class Player {
     if (this.kind === 'local') this.game.ui.weaponChanged();
   }
   muzzle() {
-    const s = this.squanchT > 0 ? 1.8 : 1;
+    const s = this.bulkT > 0 ? 1.8 : 1;
     const right = _v3.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     return new THREE.Vector3(this.pos.x, this.pos.y + this.height * 0.68 * s, this.pos.z).addScaledVector(right, 0.32 * s).addScaledVector(_v1.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), 0.55);
   }
@@ -427,9 +427,9 @@ export class Player {
     if (item?.signature && this.kind === 'local') d *= 1 + 0.06 * this.game.save.data.upgrades.damage;
     if (w.melee) d *= st.melee; if (w.tech) d *= st.tech;
     if (this.buffs.flask) d *= 1.3;
-    if (this.buffs.plumbus_dmg) d *= 1.5;
+    if (this.buffs.gourd_dmg) d *= 1.5;
     if (this.rageT > 0) d *= 1.6;
-    if (this.charId === 'morty' && this.hp < st.maxHp * 0.4) d *= 1.25;
+    if (this.charId === 'tumbler' && this.hp < st.maxHp * 0.4) d *= 1.25;
     return d;
   }
   rollCrit(d) { const crit = Math.random() < this.stats.crit; return { amount: crit ? d * 2 : d, crit }; }
@@ -437,7 +437,7 @@ export class Player {
     let w = this.weapon ? WEAPONS[this.weapon.id] : WEAPONS.plasma_pistol;
     let item = this.weapon;
     if (this.clawsT > 0) { w = CLAWS; item = null; }
-    if (this.squanchT > 0) { w = SQUANCH_FISTS; item = null; }
+    if (this.bulkT > 0) { w = STONE_FISTS; item = null; }
     if (w.type === 'beam') { this.fireBeam(dt, w, item); return; }
     this.stopBeam();
     if (this.cd.fire > 0) return;
@@ -459,7 +459,7 @@ export class Player {
         const { amount, crit } = this.rollCrit(base);
         combat.spawnProjectile({
           pos: o, vel: dir.multiplyScalar(w.speed), team: 'party', dmg: amount, crit, owner: this, color: w.color,
-          kind: this.weapon?.id === 'snake_holster' ? 'snake' : (w.proj || 'bolt'), homing: w.homing, poison: w.poison, freeze: w.freeze, shrink: w.shrink, life: w.life || 1.4,
+          kind: this.weapon?.id === 'serpent_launcher' ? 'snake' : (w.proj || 'bolt'), homing: w.homing, poison: w.poison, freeze: w.freeze, shrink: w.shrink, life: w.life || 1.4,
           broadcast: cosmeticBroadcast, weaponId: this.weapon?.id,
         });
       }
@@ -469,20 +469,20 @@ export class Player {
       const flat = Math.max(4, dist);
       const v = new THREE.Vector3(dir.x, 0, dir.z).normalize().multiplyScalar(flat * 0.9);
       v.y = 7.5;
-      combat.spawnProjectile({ pos: muzzle, vel: v, team: 'party', dmg: base, owner: this, kind: 'bomb', gravity: 15, fuse: w.fuse, explode: { radius: w.radius * (item ? Math.sqrt(RARITIES[item.rarity].mult) : 1), dmg: base }, life: w.fuse + 2, color: w.color, broadcast: cosmeticBroadcast, weaponId: 'neutrino_bomb' });
+      combat.spawnProjectile({ pos: muzzle, vel: v, team: 'party', dmg: base, owner: this, kind: 'bomb', gravity: 15, fuse: w.fuse, explode: { radius: w.radius * (item ? Math.sqrt(RARITIES[item.rarity].mult) : 1), dmg: base }, life: w.fuse + 2, color: w.color, broadcast: cosmeticBroadcast, weaponId: 'starfall_bomb' });
     } else if (w.type === 'melee') {
       this.combo = (this.combo % (w.combo || 3)) + 1; this.comboT = 0.9;
       const finisher = this.combo === (w.combo || 3);
       const { amount, crit } = this.rollCrit(base * (finisher ? 1.6 : 1));
       if (this.clawsT > 0) { this.vel.x += Math.sin(this.yaw) * 6; this.vel.z += Math.cos(this.yaw) * 6; }
       const aimYaw = Math.atan2(this.aimDir.x, this.aimDir.z);
-      combat.meleeArc(this, this.pos, aimYaw, w.range * (this.squanchT > 0 ? 1.2 : 1), w.arc, amount, { crit, knock: finisher ? 12 : 3, color: w.color, y: this.height * 0.5 });
+      combat.meleeArc(this, this.pos, aimYaw, w.range * (this.bulkT > 0 ? 1.2 : 1), w.arc, amount, { crit, knock: finisher ? 12 : 3, color: w.color, y: this.height * 0.5 });
       if (cosmeticBroadcast && this.game.coop.active) this.game.coop.send('fx', { k: 'melee', p: vArr(this.pos), y: aimYaw, r: w.range, a: w.arc, c: w.color, h: this.height * 0.5 });
     }
     { const kick = w.melee ? 0 : clamp(base * (w.pellets || 1) / 26, 0.35, 1.6); this.kick = Math.min(1.6, (this.kick || 0) + kick); if (kick && this.kind === 'local') { this.game.camRig.fire(kick * 2.6 * (1 - 0.35 * (this.game.aimK || 0))); if (kick > 0.9) this.game.shake(0.12 + kick * 0.12); this.game.ui.spread(kick); } }
     if (w.type === 'projectile' || w.type === 'bomb') this.game.fx.muzzle(this.gunTip() || muzzle.clone(), this.aimDir, w.color, w.pellets ? 2 : 1);
     this.game.audio.play(w.sound, { pos: this.pos, local: this.kind === 'local' });
-    if (this.rageT > 0 || (this.armor?.id === 'purge_suit')) this.rage = Math.min(100, this.rage + (w.melee ? 3 : 1));
+    if (this.rageT > 0 || (this.armor?.id === 'thorn')) this.rage = Math.min(100, this.rage + (w.melee ? 3 : 1));
   }
   fireBeam(dt, w, item) {
     const combat = this.game.combat;
@@ -545,15 +545,15 @@ export class Player {
       case 'turret': {
         const p = this.pos.clone().add(this.forward(1.6)); this.game.world.resolveCollision(p, 0.5);
         p.y = this.game.world.heightAt(p.x, p.z);
-        c.spawnTurret(this, p); audio.play('turret', { pos: p }); this.say('Turret online!');
+        c.spawnTurret(this, p); audio.play('turret', { pos: p }); this.say('Sentry up!');
         break;
       }
       case 'car':
         this.carT = 6; audio.play('car', { pos: this.pos }); fx.smoke(this.pos.clone(), 10, 0xffffff, 0.8);
-        this.say("I'm a car, Rick!");
+        this.say('Special delivery!');
         break;
       case 'claws':
-        this.clawsT = 10; audio.play('claws', { pos: this.pos }); this.say('Snikt!'); break;
+        this.clawsT = 10; audio.play('claws', { pos: this.pos }); this.say('Picks out!'); break;
       case 'gust': {
         const yaw = Math.atan2(this.aimDir.x, this.aimDir.z);
         const dmg = 26 * this.stats.dmg * this.stats.tech;
@@ -568,14 +568,14 @@ export class Player {
         audio.play('gust', { pos: this.pos }); this.attackAnim = 0.4;
         break;
       }
-      case 'squanch':
-        this.squanchT = 10; audio.play('squanch', { pos: this.pos }); fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffa040, 30, 8);
-        this.say('SQUAAANCH!'); this.game.shake(0.4, this.pos);
+      case 'bulwark':
+        this.bulkT = 10; audio.play('bulwark', { pos: this.pos }); fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffa040, 30, 8);
+        this.say('I was a mountain once.'); this.game.shake(0.4, this.pos);
         break;
       case 'taunt': {
         let n = 0;
         for (const e of c.targetsOf('party')) if (e.pos.distanceTo(this.pos) < 20 && e.applyStatus) { e.applyStatus('distracted', e.isBoss ? 2 : 5); e.applyStatus('vuln', 5); n++; }
-        audio.play('taunt', { pos: this.pos }); this.say('Ooo-wee!'); fx.ring(this.pos.clone(), 20, 0xf2cf3a, 0.7);
+        audio.play('taunt', { pos: this.pos }); this.say('Your tell is showing!'); fx.ring(this.pos.clone(), 20, 0xf2cf3a, 0.7);
         break;
       }
     }
@@ -587,7 +587,7 @@ export class Player {
     const c = this.game.combat, fx = this.game.fx, audio = this.game.audio;
     switch (id) {
       case 'flask':
-        this.heal(this.stats.maxHp * 0.2); this.buffs.flask = { t: 6, max: 6 }; audio.play('flask', { pos: this.pos }); this.say('*buuurp*'); break;
+        this.heal(this.stats.maxHp * 0.2); this.buffs.flask = { t: 6, max: 6 }; audio.play('flask', { pos: this.pos }); this.say('Tastes like lightning.'); break;
       case 'decoy': {
         const p = this.pos.clone().add(this.forward(2)); this.game.world.resolveCollision(p, 0.5);
         c.spawnDecoy(this, p); audio.play('decoy', { pos: p }); break;
@@ -618,7 +618,7 @@ export class Player {
   }
   landSlam() {
     this.slamPending = false;
-    const dmg = 52 * this.stats.dmg * this.stats.melee * (this.squanchT > 0 ? 1.5 : 1);
+    const dmg = 52 * this.stats.dmg * this.stats.melee * (this.bulkT > 0 ? 1.5 : 1);
     this.game.combat.explosion(this.pos.clone(), 5.5, dmg, 'party', { color: 0xffa040, owner: this, knockUp: 12, sound: 'slam', noFriendly: true });
   }
   updateGrapple(dt) {
@@ -640,13 +640,13 @@ export class Player {
     this.cd.gadget = this.cdMax.gadget;
     const power = RARITIES[g.rarity].mult;
     switch (g.id) {
-      case 'meeseeks_box': {
+      case 'spore_jar': {
         const n = 2 + (g.rarity >= 2 || Math.random() < 0.5 ? 1 : 0);
-        c.spawnMeeseeks(this, n, power);
-        audio.play('meeseeks', { pos: this.pos });
+        c.spawnSporelings(this, n, power);
+        audio.play('sporeling', { pos: this.pos });
         break;
       }
-      case 'portal_gun': {
+      case 'rift_compass': {
         const target = this.aimPoint.clone();
         _v1.copy(target).sub(this.pos); _v1.y = 0;
         const len = Math.min(20, Math.max(6, _v1.length()));
@@ -659,30 +659,30 @@ export class Player {
         audio.play('portal', { pos: this.pos, local: this.kind === 'local' });
         break;
       }
-      case 'time_crystal':
+      case 'sand_dial':
         c.addTimeZone(this, 14 + g.rarity * 2, 6 + g.rarity);
         audio.play('timecrystal', { pos: this.pos });
         break;
-      case 'plumbus': this.plumbus(power); break;
+      case 'lucky_gourd': this.shakeGourd(power); break;
     }
     if (this.game.coop.active && (this.kind === 'local' || this.isBot)) this.game.coop.send('fx', { k: 'gadget', id: g.id, p: vArr(this.pos) });
   }
-  plumbus(power) {
+  shakeGourd(power) {
     const roll = Math.floor(Math.random() * 5);
     const audio = this.game.audio, fx = this.game.fx;
-    audio.play('plumbus', { pos: this.pos });
+    audio.play('lucky_gourd', { pos: this.pos });
     const at = this.pos.clone().add(new THREE.Vector3(0, 1.2, 0));
-    if (roll === 0) { this.heal(this.stats.maxHp * 0.45 * power); this.say('Plumbus: Fleeb Heal!'); fx.burst(at, 0xff5a7a, 24, 5); }
-    else if (roll === 1) { this.buffs.plumbus_dmg = { t: 8 * power, max: 8 * power }; this.say('Plumbus: Schleem Rage! (+50% dmg)'); fx.burst(at, 0xff4040, 24, 5); }
-    else if (roll === 2) { this.buffs.speed = { t: 8 * power, max: 8 * power }; this.buffs.haste = { t: 8 * power, max: 8 * power }; this.say('Plumbus: Dinglebop Dash!'); fx.burst(at, 0x40e0ff, 24, 5); }
-    else if (roll === 3) { this.game.combat.explosion(this.pos.clone(), 9, 60 * power * this.stats.dmg, 'party', { color: 0xf0a0b8, owner: this, knockUp: 10, sound: 'explosion', noFriendly: true }); this.say('Plumbus: Grumbo Shockwave!'); }
-    else { this.shield = Math.max(this.shield, 60 * power); this.buffs.plumbus_shield = { t: 8, max: 8 }; this.say('Plumbus: Blamf Shield!'); fx.burst(at, 0x9ee6ff, 24, 5); }
+    if (roll === 0) { this.heal(this.stats.maxHp * 0.45 * power); this.say('Lucky Gourd: healing seeds!'); fx.burst(at, 0xff5a7a, 24, 5); }
+    else if (roll === 1) { this.buffs.gourd_dmg = { t: 8 * power, max: 8 * power }; this.say('Lucky Gourd: pepper seeds! (+50% dmg)'); fx.burst(at, 0xff4040, 24, 5); }
+    else if (roll === 2) { this.buffs.speed = { t: 8 * power, max: 8 * power }; this.buffs.haste = { t: 8 * power, max: 8 * power }; this.say('Lucky Gourd: quick seeds!'); fx.burst(at, 0x40e0ff, 24, 5); }
+    else if (roll === 3) { this.game.combat.explosion(this.pos.clone(), 9, 60 * power * this.stats.dmg, 'party', { color: 0xf0a0b8, owner: this, knockUp: 10, sound: 'explosion', noFriendly: true }); this.say('Lucky Gourd: thunder seeds!'); }
+    else { this.shield = Math.max(this.shield, 60 * power); this.buffs.gourd_shield = { t: 8, max: 8 }; this.say('Lucky Gourd: hard shell!'); fx.burst(at, 0x9ee6ff, 24, 5); }
   }
 
   /* ---------------- armor effects ---------------- */
   updateArmor(dt) {
     const a = this.armor?.id;
-    if (a === 'cyber_rick') {
+    if (a === 'clockwork') {
       if (this.game.time - this.lastHurt > 3) this.shield = Math.min(this.stats.shieldMax, this.shield + 10 * dt);
       this.shoulderCd -= dt;
       if (this.shoulderCd <= 0) {
@@ -696,10 +696,10 @@ export class Player {
           if (this.armorParts?.shoulderR) this.armorParts.shoulderR.rotation.y = angleDiff(this.yaw, Math.atan2(dir.x, dir.z));
         } else this.shoulderCd = 0.3;
       }
-    } else if (!this.buffs.plumbus_shield && this.shield > 0) this.shield = Math.max(0, this.shield - 4 * dt);
-    if (a === 'purge_suit') {
+    } else if (!this.buffs.gourd_shield && this.shield > 0) this.shield = Math.max(0, this.shield - 4 * dt);
+    if (a === 'thorn') {
       if (this.rageT > 0) { this.rageT -= dt; if (this.rageT <= 0) this.rage = 0; }
-      else if (this.rage >= 100) { this.rageT = 8; this.say('RAGE MODE!'); this.game.audio.play('squanch', { pos: this.pos }); }
+      else if (this.rage >= 100) { this.rageT = 8; this.say('RAGE MODE!'); this.game.audio.play('bulwark', { pos: this.pos }); }
     }
   }
   updateTransforms(dt) {
@@ -732,11 +732,11 @@ export class Player {
       }
       for (const m of this.clawMeshes) m.visible = true;
     } else if (this.clawMeshes) for (const m of this.clawMeshes) m.visible = false;
-    const targetScale = this.squanchT > 0 ? 1.8 : 1;
-    if (this.squanchT > 0) { this.squanchT -= dt; if (this.squanchT <= 0) { this.game.fx.smoke(this.pos.clone(), 12, 0xffd0a0, 1); this.say('...squanch.'); } }
+    const targetScale = this.bulkT > 0 ? 1.8 : 1;
+    if (this.bulkT > 0) { this.bulkT -= dt; if (this.bulkT <= 0) { this.game.fx.smoke(this.pos.clone(), 12, 0xffd0a0, 1); this.say('Small again. Pity.'); } }
     const s = damp(this.rig.root.scale.x, targetScale, 8, dt);
     this.rig.root.scale.setScalar(s);
-    if (this.squanchT > 0) this.rig.material.color.setRGB(1, 0.75, 0.6); else this.rig.material.color.setRGB(1, 1, 1);
+    if (this.bulkT > 0) this.rig.material.color.setRGB(1, 0.75, 0.6); else this.rig.material.color.setRGB(1, 1, 1);
   }
 
   /* ---------------- damage, heal, revive ---------------- */
@@ -754,7 +754,7 @@ export class Player {
     }
     if (this.invuln > 0) return 0;
     let a = amount * (1 - this.stats.dr);
-    if (this.squanchT > 0) a *= 0.6;
+    if (this.bulkT > 0) a *= 0.6;
     if (this.carT > 0) a *= 0.5;
     if (this.stats.aura > 0 && opts.source && opts.source.pos && opts.source.pos.distanceTo(this.pos) < 10) a *= 1 - this.stats.aura;
     if (this.game.difficultyMult) a *= this.game.difficultyMult.incoming;
@@ -762,14 +762,14 @@ export class Player {
     this.hp -= a;
     this.lastHurt = this.game.time;
     this.flashT = 0.15;
-    if (this.armor?.id === 'purge_suit' && this.rageT <= 0) this.rage = Math.min(100, this.rage + a * 1.2);
+    if (this.armor?.id === 'thorn' && this.rageT <= 0) this.rage = Math.min(100, this.rage + a * 1.2);
     if (this.kind === 'local') { this.game.audio.play('hurt'); this.game.shake(Math.min(0.75, 0.2 + a / 40)); this.game.ui.hurtFlash(a / this.stats.maxHp); this.game.post.fx.aberration = Math.min(1, 0.35 + a / this.stats.maxHp * 2); if (opts.source?.pos) this.game.ui.hurtFrom(opts.source.pos); }
     if (this.hp <= 0) { this.hp = 0; this.game.onPlayerDowned(this); }
     return a;
   }
   setDowned(bleedTime) {
     this.downed = true; this.downT = bleedTime; this.reviveProgress = 0;
-    this.carT = 0; this.squanchT = 0; this.clawsT = 0; this.grapple && this.game.combat.removeRope(this.grapple.line); this.grapple = null;
+    this.carT = 0; this.bulkT = 0; this.clawsT = 0; this.grapple && this.game.combat.removeRope(this.grapple.line); this.grapple = null;
     if (this.carMesh) this.carMesh.visible = false; this.rig.root.visible = true;
     this.stopBeam();
     this.game.audio.play('downed', { pos: this.pos });
@@ -798,7 +798,7 @@ export class Player {
 
   /* ---------------- networking ---------------- */
   getNetState() {
-    const f = (this.downed ? 1 : 0) | (this.carT > 0 ? 2 : 0) | (this.squanchT > 0 ? 4 : 0) | (this.clawsT > 0 ? 8 : 0) | (this.gliding ? 16 : 0) | (this.attackAnim > 0 ? 32 : 0) | (this.dead ? 64 : 0) | (this.aimHold > 0 ? 128 : 0);
+    const f = (this.downed ? 1 : 0) | (this.carT > 0 ? 2 : 0) | (this.bulkT > 0 ? 4 : 0) | (this.clawsT > 0 ? 8 : 0) | (this.gliding ? 16 : 0) | (this.attackAnim > 0 ? 32 : 0) | (this.dead ? 64 : 0) | (this.aimHold > 0 ? 128 : 0);
     return {
       id: this.netId, c: this.charId, n: this.name, b: this.isBot ? 1 : 0,
       p: vArr(this.pos), y: +this.yaw.toFixed(3), v: [+this.vel.x.toFixed(2), +this.vel.y.toFixed(2), +this.vel.z.toFixed(2)],
@@ -812,7 +812,7 @@ export class Player {
     if (downed && !this.downed) { this.downed = true; this.reviveProgress = 0; }
     if (!downed) this.downed = false;
     this.dead = !!(s.f & 64);
-    this.carT = s.f & 2 ? 1 : 0; this.squanchT = s.f & 4 ? 1 : 0; this.clawsT = s.f & 8 ? 1 : 0; this.gliding = !!(s.f & 16);
+    this.carT = s.f & 2 ? 1 : 0; this.bulkT = s.f & 4 ? 1 : 0; this.clawsT = s.f & 8 ? 1 : 0; this.gliding = !!(s.f & 16);
     if (s.f & 32) this.attackAnim = 0.15;
     if (s.f & 128) this.aimHold = 0.3;
     const wid = s.w;
@@ -829,7 +829,7 @@ export class Player {
     this.root.visible = !this.dead;
     if (this.carT > 0) { if (!this.carMesh) { this.carMesh = buildCar(); this.root.add(this.carMesh); } this.carMesh.visible = true; this.rig.root.visible = false; }
     else { if (this.carMesh) this.carMesh.visible = false; this.rig.root.visible = true; }
-    this.rig.root.scale.setScalar(damp(this.rig.root.scale.x, this.squanchT > 0 ? 1.8 : 1, 8, dt));
+    this.rig.root.scale.setScalar(damp(this.rig.root.scale.x, this.bulkT > 0 ? 1.8 : 1, 8, dt));
     if (this.downed && this.game.time - (this.reviveTouch || 0) > 0.3) this.reviveProgress = Math.max(0, this.reviveProgress - dt);
     this.syncRoot();
   }
@@ -858,12 +858,12 @@ export class Player {
     if (downedK) { legL = 0.1; legR = -0.1; armL = -2.8; armR = -2.4; }
     const aimPitch = Math.asin(clamp(this.aimDir.y, -0.9, 0.9));
     const w = this.weapon ? WEAPONS[this.weapon.id] : null;
-    const meleeLike = this.clawsT > 0 || this.squanchT > 0 || (w && w.melee);
+    const meleeLike = this.clawsT > 0 || this.bulkT > 0 || (w && w.melee);
     if (!downedK && !this.gliding) {
       if (this.attackAnim > 0 && meleeLike) {
         const k = 1 - this.attackAnim / 0.28;
         armR = -1.2 - Math.sin(k * Math.PI) * 0.8; armRz = -1.4 + k * 2.4;
-        if (this.combo % 2 === 0 || this.clawsT > 0 || this.squanchT > 0) { armL = -1.2 - Math.sin(k * Math.PI) * 0.6; armLz = 1.2 - k * 2.0; }
+        if (this.combo % 2 === 0 || this.clawsT > 0 || this.bulkT > 0) { armL = -1.2 - Math.sin(k * Math.PI) * 0.6; armLz = 1.2 - k * 2.0; }
       } else if (this.aimHold > 0 && !meleeLike) {
         armR = -Math.PI / 2 + aimPitch * -1 - (this.attackAnim > 0 ? 0.15 : 0);
         armRz = 0.1;
@@ -930,7 +930,7 @@ export class Player {
 export function vArr(v) { return [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)]; }
 
 /* ----------------------------------------------------------------------------
- * Allies: Meeseeks, laser turret, decoy
+ * Allies: sporelings, coil turret, decoy
  * ------------------------------------------------------------------------- */
 class Ally {
   constructor(game, owner, kind) {
@@ -944,9 +944,9 @@ class Ally {
   center() { return this._c.set(this.pos.x, this.pos.y + this.height * 0.55, this.pos.z); }
   takeDamage(a) { if (this.dead) return 0; this.hp -= a; this.flash = 0.12; if (this.hp <= 0) this.expire(); return a; }
 }
-class MeeseeksAlly extends Ally {
+class SporelingAlly extends Ally {
   constructor(game, owner, pos, power) {
-    super(game, owner, 'meeseeks');
+    super(game, owner, 'sporeling');
     this.rig = buildHelper(); game.scene.add(this.rig.root);
     this.pos.copy(pos); this.hp = 45 * power; this.life = 12; this.power = power; this.punchCd = 0; this.phase = Math.random() * 6;
     this.height = 2.0; this.target = null; this.retarget = 0;
@@ -988,7 +988,7 @@ class MeeseeksAlly extends Ally {
     this.dead = true;
     this.game.fx.smoke(this.center().clone(), 16, 0xd8f0ff, 1.1);
     this.game.audio.play('poof', { pos: this.pos });
-    this.game.say(Math.random() < 0.5 ? 'All done!' : 'Existence is pain!', { pos: this.pos.clone(), height: 2.2 }, '#6fc8f2');
+    this.game.say(Math.random() < 0.5 ? 'Good fight!' : 'Back to the soil!', { pos: this.pos.clone(), height: 2.2 }, '#6fc8f2');
     this.game.scene.remove(this.rig.root); this.rig.dispose();
   }
 }
@@ -998,7 +998,7 @@ class TurretAlly extends Ally {
     this.rig = buildTurret(); game.scene.add(this.rig.root);
     this.pos.copy(pos); this.hp = 90; this.life = 15; this.fireCd = 0.5; this.height = 1.2; this.radius = 0.5;
     this.rig.root.position.copy(pos);
-    game.fx.burst(pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0x5dff7a, 16, 5);
+    game.fx.burst(pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0x6ab4ff, 16, 5);
   }
   update(dt) {
     this.life -= dt; this.fireCd -= dt;
@@ -1011,17 +1011,17 @@ class TurretAlly extends Ally {
       if (this.fireCd <= 0) {
         this.fireCd = 0.32;
         from.addScaledVector(dir, 0.5);
-        this.game.combat.spawnProjectile({ pos: from, vel: dir.multiplyScalar(80), team: 'party', dmg: 9 * this.owner.stats.dmg * this.owner.stats.tech, owner: this, color: 0x5dff7a, kind: 'bolt', life: 0.7 });
+        this.game.combat.spawnProjectile({ pos: from, vel: dir.multiplyScalar(80), team: 'party', dmg: 9 * this.owner.stats.dmg * this.owner.stats.tech, owner: this, color: 0x6ab4ff, kind: 'bolt', life: 0.7 });
         this.game.audio.play('laser', { pos: this.pos, vol: 0.35 });
       }
     } else this.rig.bones.head.rotation.y += dt;
   }
-  expire() { if (this.dead) return; this.dead = true; this.game.fx.shatter(this.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), [0xd8dde3, 0x5a6470, 0x5dff7a], 14, 5); this.game.audio.play('shatter', { pos: this.pos }); this.game.scene.remove(this.rig.root); this.rig.dispose(); }
+  expire() { if (this.dead) return; this.dead = true; this.game.fx.shatter(this.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), [0xb87a3a, 0x3a3e44, 0x6ab4ff], 14, 5); this.game.audio.play('shatter', { pos: this.pos }); this.game.scene.remove(this.rig.root); this.rig.dispose(); }
 }
 class DecoyAlly extends Ally {
   constructor(game, owner, pos) {
     super(game, owner, 'decoy');
-    this.rig = buildCharacter('morty'); game.scene.add(this.rig.root);
+    this.rig = buildCharacter('tumbler'); game.scene.add(this.rig.root);
     this.rig.material.emissive.setRGB(0.05, 0.35, 0.1);
     this.pos.copy(pos); this.pos.y = game.world.heightAt(pos.x, pos.z);
     this.hp = 160; this.life = 7; this.priority = 18; this.height = 1.5;
@@ -1214,7 +1214,7 @@ export class CombatSystem {
       pp.t -= dt;
       const open = Math.min(1, (pp.max - pp.t) * 3, pp.t * 2);
       pp.ma.userData.mat.uniforms.open.value = open; pp.mb.userData.mat.uniforms.open.value = open;
-      const travellers = [...this.game.party.filter((p) => p.kind !== 'remote' && p.canAct), ...this.allies.filter((a) => a.kind === 'meeseeks' && !a.dead)];
+      const travellers = [...this.game.party.filter((p) => p.kind !== 'remote' && p.canAct), ...this.allies.filter((a) => a.kind === 'sporeling' && !a.dead)];
       for (const t of travellers) {
         const last = pp.cool.get(t) || -9;
         if (this.game.time - last < 1.2) continue;
@@ -1224,7 +1224,7 @@ export class CombatSystem {
             t.pos.copy(to).add(fwd); t.pos.y = this.game.world.heightAt(t.pos.x, t.pos.z);
             pp.cool.set(t, this.game.time);
             this.game.audio.play('portal', { pos: t.pos });
-            this.game.fx.burst(t.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0x6cff4c, 14, 5);
+            this.game.fx.burst(t.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffa53a, 14, 5);
             break;
           }
         }
@@ -1313,20 +1313,20 @@ export class CombatSystem {
   }
 
   /* ---------------- summons & gadgets ---------------- */
-  spawnMeeseeks(owner, n, power = 1) {
+  spawnSporelings(owner, n, power = 1) {
     for (let i = 0; i < n; i++) {
       const a = owner.yaw + (i - (n - 1) / 2) * 0.9;
       const p = owner.pos.clone().add(new THREE.Vector3(Math.sin(a) * 1.8, 0, Math.cos(a) * 1.8));
       this.game.world.resolveCollision(p, 0.5); p.y = this.game.world.heightAt(p.x, p.z);
-      this.allies.push(new MeeseeksAlly(this.game, owner, p, power));
+      this.allies.push(new SporelingAlly(this.game, owner, p, power));
     }
-    this.game.say("I'm Mr. Meeseeks! Look at me!", { pos: owner.pos.clone().add(owner.forward(1.8)), height: 2.4 }, '#6fc8f2');
+    this.game.say('Pop! Reporting for mischief!', { pos: owner.pos.clone().add(owner.forward(1.8)), height: 2.4 }, '#6fc8f2');
   }
   spawnTurret(owner, pos) { this.allies.push(new TurretAlly(this.game, owner, pos)); }
   spawnDecoy(owner, pos) { this.allies.push(new DecoyAlly(this.game, owner, pos)); }
   addTimeZone(owner, radius, dur) {
     const mesh = new THREE.Mesh(G.sphere(1, 48, 32), new THREE.MeshBasicMaterial({ color: 0xb18cff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
-    const crystal = buildGadgetModel('time_crystal'); crystal.scale.setScalar(2);
+    const crystal = buildGadgetModel('sand_dial'); crystal.scale.setScalar(2);
     this.game.scene.add(mesh); this.game.scene.add(crystal);
     this.zones.push({ owner, pos: owner.pos.clone(), radius, t: dur, max: dur, mesh, crystal });
     this.game.fx.ring(owner.pos.clone(), radius, 0xb18cff, 0.6);

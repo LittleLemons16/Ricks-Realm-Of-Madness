@@ -67,7 +67,7 @@ export const SETTING_DEFS = [
   { tab: 'gameplay', type: 'bots', label: 'AI teammates', hint: '0 = play solo. Up to 3 helpers; co-op rooms hold 4 players.' },
   { tab: 'gameplay', type: 'heading', label: 'Saving' },
   { tab: 'gameplay', key: 'autosave', type: 'toggle', label: 'Auto-save every 30 s', hint: 'Also saves when you leave the tab. Save & Quit always works.', def: true },
-  { tab: 'gameplay', type: 'note', text: 'Progress (Schmeckles, Mega Seeds, unlocks, upgrades, stash, story) saves in this browser.' },
+  { tab: 'gameplay', type: 'note', text: 'Progress (Glints, Star Seeds, unlocks, upgrades, stash, story) saves in this browser.' },
 
   // ---- data
   { tab: 'data', type: 'heading', label: 'Settings' },

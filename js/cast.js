@@ -1,19 +1,16 @@
 // =============================================================================
 // cast.js — hands out the sculpted models: heroes, enemies, bosses, helpers,
-// weapons, gadgets and armour, and keeps them alive between animations
+// weapons, gadgets, armour and props, and keeps them alive between animations
 // (blinking, coat tails, wings, springy bits, detail level by distance).
 // =============================================================================
 import * as THREE from 'three';
 import { makeRig, makeStatic, hasModel, lodFor } from './assets.js';
 import { clamp, damp } from './models.js';
 
-/* Game ids on the left, sculpts in models/models.bin on the right. */
-const CREW = { rick: 'wren', morty: 'tumbler', summer: 'kestra', birdperson: 'ossian', squanchy: 'tarn', poopybutthole: 'barnaby' };
-const FOES = { gromflomite: 'foe_brinewarden', cronenberg: 'foe_bogmaw', gear: 'foe_kilnling', gazorpazorpian: 'foe_hoarfang', meeseeks: 'foe_sporeling' };
-const BOSSES = { tammy: 'boss_brine', phoenixperson: 'crew_ossian_ember', zeep: 'boss_grinder', devil: 'boss_auctioneer', evilmorty: 'crew_tumbler_null', cromulon: 'boss_carillon' };
-const GUNS = { neutrino_bomb: 'starfall_bomb', particle_beam: 'prism_bracer', snake_holster: 'serpent_launcher', portal_katana: 'rift_katana', plumbus_launcher: 'gourd_launcher', portal_gun: 'rift_compass' };
-const GADGETS = { meeseeks_box: 'spore_jar', portal_gun: 'rift_compass', time_crystal: 'sand_dial', plumbus: 'lucky_gourd' };
-const ARMOUR = { purge_suit: 'thorn', cyber_rick: 'clockwork', federation: 'tide', cromulon_mask: 'bell_mask' };
+/* Heroes, armour and most weapons share their id with their sculpt; these are the ones that do not. */
+const CREW = ['wren', 'tumbler', 'kestra', 'ossian', 'tarn', 'barnaby'];
+const FOES = { brinewarden: 'foe_brinewarden', bogmaw: 'foe_bogmaw', kilnling: 'foe_kilnling', hoarfang: 'foe_hoarfang', sporeling: 'foe_sporeling' };
+const BOSSES = { brine: 'boss_brine', emberwing: 'crew_ossian_ember', grinder: 'boss_grinder', auctioneer: 'boss_auctioneer', nullbot: 'crew_tumbler_null', carillon: 'boss_carillon' };
 
 const rigOf = (id, fallback) => {
   const rig = makeRig(hasModel(id) ? id : fallback), h = rig.dims.height, sims = [];
@@ -23,18 +20,19 @@ const rigOf = (id, fallback) => {
   for (const m of rig.meshes) { m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h * 0.5, 0), Math.max(h * 0.85, m.geometry.boundingSphere.radius * 1.35)); m.frustumCulled = true; }
   return rig;
 };
-export const CHARACTER_IDS = Object.keys(CREW);
-export const buildCharacter = (id) => rigOf('crew_' + (CREW[id] || CREW.rick), 'crew_wren');
-export const buildEnemy = (type) => rigOf(FOES[type] || FOES.gromflomite, FOES.gromflomite);
-export const buildBoss = (type) => Object.assign(rigOf(BOSSES[type] || BOSSES.tammy, BOSSES.tammy), { near: 3 }); // stays sharp for its introduction
+export const CHARACTER_IDS = CREW;
+export const buildCharacter = (id) => rigOf('crew_' + (CREW.includes(id) ? id : 'wren'), 'crew_wren');
+export const buildEnemy = (type) => rigOf(FOES[type] || FOES.brinewarden, FOES.brinewarden);
+export const buildBoss = (type) => Object.assign(rigOf(BOSSES[type] || BOSSES.brine, BOSSES.brine), { near: 3 }); // stays sharp for its introduction
 export const buildHelper = () => rigOf('crew_sporeling', 'crew_sporeling');
 export const buildTurret = () => rigOf('thing_turret', 'thing_turret');
+export const buildScenery = (id) => makeStatic('prop_' + id);
 export const buildCar = () => makeStatic('thing_buggy');
-export const buildGadgetModel = (id) => makeStatic('gadget_' + (GADGETS[id] || GADGETS.plumbus));
-export const buildWeapon = (id) => { const k = 'gun_' + (GUNS[id] || id); return makeStatic(hasModel(k) ? k : 'gun_plasma_pistol'); };
+export const buildGadgetModel = (id) => { const k = 'gadget_' + id; return makeStatic(hasModel(k) ? k : 'gadget_lucky_gourd'); };
+export const buildWeapon = (id) => { const k = 'gun_' + id; return makeStatic(hasModel(k) ? k : 'gun_plasma_pistol'); };
 /** Armour is sculpted once on a standard body, then fitted to each hero's proportions. */
 export function buildArmor(id, dims) {
-  const parts = {}, set = 'armor_' + ARMOUR[id] + '_';
+  const parts = {}, set = 'armor_' + id + '_';
   for (const bone of ['torso', 'shoulderR', 'head']) {
     if (!hasModel(set + bone)) continue;
     const m = makeStatic(set + bone), d = m.userData.dims, w = dims.torsoR / d.tr, t = dims.torsoLen / d.tl, h = dims.headR / d.hr;

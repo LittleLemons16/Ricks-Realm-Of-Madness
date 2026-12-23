@@ -2,10 +2,10 @@
   "name": "ricks-realm-of-madness",
   "version": "1.0.0",
   "private": true,
-  "description": "3D cel-shaded open-world roguelike portal adventure (Three.js, no build step).",
+  "description": "Open-world 3D roguelike across six broken realms (Three.js, no build step).",
   "scripts": {
     "start": "node server/relay.js",
-    "check": "node --check js/main.js && node --check js/input.js && node --check js/models.js && node --check js/world.js && node --check js/combat.js && node --check js/enemies.js && node --check js/story_multiplayer.js && node --check js/ui.js && node --check js/gfx.js && node --check js/postfx.js && node --check js/environment.js && node --check js/stage.js && node --check js/fx.js && node --check js/camera.js && node --check js/icons.js && node --check js/thumbs.js && node --check js/heromat.js && node --check js/assets.js && node --check js/cast.js && node --check js/multiplayer.js && node --check js/settings_schema.js && node --check server/relay.js"
+    "check": "node --check js/main.js && node --check js/input.js && node --check js/models.js && node --check js/world.js && node --check js/combat.js && node --check js/enemies.js && node --check js/story_multiplayer.js && node --check js/ui.js && node --check js/gfx.js && node --check js/postfx.js && node --check js/environment.js && node --check js/stage.js && node --check js/fx.js && node --check js/camera.js && node --check js/icons.js && node --check js/thumbs.js && node --check js/heromat.js && node --check js/assets.js && node --check js/cast.js && node --check js/save_upgrade.js && node --check js/multiplayer.js && node --check js/settings_schema.js && node --check server/relay.js"
   },
   "engines": { "node": ">=16" },
   "license": "MIT"

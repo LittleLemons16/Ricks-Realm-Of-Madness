@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#07121a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="description" content="Rick's Realm of Madness — a 3D cel-shaded open-world roguelike portal adventure." />
+  <meta name="description" content="Rick's Realm of Madness — an open-world 3D roguelike across six broken realms." />
   <title>Rick's Realm of Madness</title>
   <meta name="apple-mobile-web-app-title" content="Realm of Madness" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -38,7 +38,7 @@
     <div id="player-frame" class="hud-panel">
       <div id="pf-portrait"><span id="pf-emoji">🧪</span></div>
       <div class="pf-body">
-        <div id="pf-name">Rick</div>
+        <div id="pf-name">Wren</div>
         <div class="bar hp"><div id="hp-trail"></div><div id="hp-fill"></div><span id="hp-text">100 / 100</span></div>
         <div id="xp-bar" class="bar thin xp"><div id="xp-fill"></div></div>
         <div id="shield-bar" class="bar thin shield hidden"><div id="shield-fill"></div></div>
@@ -50,7 +50,7 @@
 
     <div id="top-center">
       <div id="compass"><div id="compass-markers"></div><div class="compass-tick"></div></div>
-      <div id="dim-label">Rick's Garage</div>
+      <div id="dim-label">The Lantern Yard</div>
       <div id="boss-bar" class="hidden">
         <div class="boss-head"><span class="boss-skull">☠</span><span id="boss-name">Boss</span> <small id="boss-title"></small></div>
         <div class="boss-track"><div id="boss-trail"></div><div id="boss-fill"></div><div id="boss-pips"></div><span class="boss-shield">SHIELDED</span></div>
@@ -60,8 +60,8 @@
 
     <div id="top-right">
       <div id="currencies" class="hud-panel">
-        <span title="Schmeckles">🪙 <b id="cur-schm">0</b></span>
-        <span title="Mega Seeds">🌱 <b id="cur-seeds">0</b></span>
+        <span title="Glints">🪙 <b id="cur-schm">0</b></span>
+        <span title="Star Seeds">🌱 <b id="cur-seeds">0</b></span>
         <span title="Parts">⚙ <b id="cur-parts">0</b></span>
       </div>
       <div id="quest-tracker" class="hud-panel">
@@ -117,24 +117,24 @@
   <section id="screen-title" class="screen title-screen">
     <div class="title-wrap">
       <h1 class="logo"><span>Rick's</span> Realm <em>of</em> Madness</h1>
-      <p class="tagline">A cel-shaded multiverse roguelike. Wubba lubba dub-dub!</p>
+      <p class="tagline">Six broken realms. One crew. An open-world roguelike.</p>
       <p id="title-sub" class="muted"></p>
       <nav class="menu-col">
         <button id="title-continue" class="focusable primary hidden" data-cmd="continueRun">⏵ Continue Run</button>
-        <button id="title-play" class="focusable default-focus primary" data-cmd="play">▶ Play — Enter the Garage</button>
-        <button class="focusable" data-cmd="chars">Characters · <span id="title-char">Rick</span></button>
+        <button id="title-play" class="focusable default-focus primary" data-cmd="play">▶ Play — Enter the Yard</button>
+        <button class="focusable" data-cmd="chars">Characters · <span id="title-char">Wren</span></button>
         <button class="focusable" data-cmd="mp">Multiplayer <span id="title-coop" class="small"></span></button>
         <button class="focusable" data-cmd="quests">Quest Log</button>
         <button class="focusable" data-cmd="settings">Settings</button>
         <button class="focusable" data-cmd="controls">Controls</button>
       </nav>
-      <p class="muted small foot"><span data-glyph="confirm"></span> select · <span data-glyph="move"></span>/D-pad navigate · Fan-made parody project; not affiliated with Adult Swim.</p>
+      <p class="muted small foot"><span data-glyph="confirm"></span> select · <span data-glyph="move"></span>/D-pad navigate · An independent, original game.</p>
     </div>
   </section>
 
   <section id="screen-chars" class="screen side-screen">
     <div class="panel big-panel">
-      <header><h2>Cloning Pod — Choose Your Character</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <header><h2>Wake Lantern — Choose Your Character</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
       <div class="chars-layout">
         <div id="char-grid"></div>
         <div class="char-side">
@@ -177,7 +177,7 @@
 
   <section id="screen-upgrades" class="screen">
     <div class="panel big-panel">
-      <header><h2>Garage Workbench — Upgrades</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <header><h2>Workbench — Upgrades</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
       <p id="upgrade-wallet"></p>
       <div id="upgrade-list"></div>
     </div>
@@ -185,7 +185,7 @@
 
   <section id="screen-missions" class="screen">
     <div class="panel big-panel">
-      <header><h2>Portal Console — Choose a Mission</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <header><h2>Rift Console — Choose a Mission</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
       <div id="mission-list"></div>
     </div>
   </section>
@@ -200,7 +200,7 @@
 
   <section id="screen-coop" class="screen">
     <div class="panel big-panel">
-      <header><h2>Co-op — Interdimensional Cable</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <header><h2>Co-op — Signal Desk</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
       <div class="coop-grid">
         <div>
           <div class="row"><span class="lbl">Transport</span>
@@ -253,7 +253,7 @@
           <tr><td>Attack</td><td>Left mouse</td><td>RT / R2</td><td>FIRE</td></tr>
           <tr><td>Aim down sights (zoom)</td><td>Hold right mouse</td><td>Hold LT / L2</td><td>Hold AIM</td></tr>
           <tr><td>Gadget</td><td>F</td><td>LB / L1</td><td>GADGET</td></tr>
-          <tr><td>Dodge / portal dash</td><td>Shift</td><td>B / ○</td><td>DASH</td></tr>
+          <tr><td>Dodge / dash</td><td>Shift</td><td>B / ○</td><td>DASH</td></tr>
           <tr><td>Jump / glide (hold)</td><td>Space</td><td>A / ✕</td><td>JUMP</td></tr>
           <tr><td>Interact / revive (hold)</td><td>E</td><td>X / □</td><td>USE</td></tr>
           <tr><td>Special ability</td><td>Q</td><td>Y / △</td><td>SKILL</td></tr>
@@ -270,7 +270,7 @@
 
   <section id="screen-quests" class="screen">
     <div class="panel big-panel">
-      <header><h2>Quest Log — Stop Evil Morty</h2></header>
+      <header><h2>Quest Log — Shut Down Null</h2></header>
       <div id="quest-log"></div>
     </div>
   </section>
@@ -288,8 +288,8 @@
 
   <section id="screen-phoenix" class="screen">
     <div class="panel menu-panel phoenix">
-      <h2>🔥 Operation Phoenix 🔥</h2>
-      <p>You died… but a fresh clone just woke up in the Garage. Your Schmeckles and Mega Seeds made it — the run's loot did not.</p>
+      <h2>🔥 Your Lantern Relights 🔥</h2>
+      <p>You fell… and your lantern sparked back to life in the Yard. Your Glints and Star Seeds made it — the run's loot did not.</p>
       <div id="phoenix-stats"></div>
       <button class="focusable primary default-focus" data-cmd="phoenixContinue">Get back out there</button>
     </div>
@@ -297,9 +297,9 @@
 
   <section id="screen-victory" class="screen">
     <div class="panel menu-panel victory">
-      <h2>🏆 Evil Morty Defeated! 🏆</h2>
-      <p>The Citadel is free, your friends are home and the central finite curve is… mostly intact. Endless Portal Runs remain for the truly mad.</p>
-      <button class="focusable primary default-focus" data-cmd="victoryContinue">Portal home</button>
+      <h2>🏆 Null Is at Rest 🏆</h2>
+      <p>The spire is quiet, your friends are home and the realms are unfolding again. Endless Runs remain for the truly mad.</p>
+      <button class="focusable primary default-focus" data-cmd="victoryContinue">Back to the Yard</button>
     </div>
   </section>
 

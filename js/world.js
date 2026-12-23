@@ -1,64 +1,65 @@
 // =============================================================================
-// world.js — smooth open-world terrain, Rick's Garage hub, Citadel structures,
-// swirling portal shaders, particle FX, pickups and selective destruction.
+// world.js — smooth open-world terrain, the Lantern Yard hub, structures,
+// rift shaders, particle FX, pickups and selective destruction.
 // =============================================================================
 import * as THREE from 'three';
 import {
-  G, PartBuilder, buildStatic, buildProp, toonMaterial, addOutline,
+  G, buildStatic, buildProp, toonMaterial, addOutline,
   fbm2, noise2, makeRng, clamp, lerp, smoothstep, TAU,
 } from './models.js';
-import { buildCharacter, blinkRig } from './cast.js';
+import { buildCharacter, buildScenery, blinkRig } from './cast.js';
+import { lodFor } from './assets.js';
 import { gfx, noiseTexture } from './gfx.js';
-import { wallMaterial, garageDecor, garageLights } from './stage.js';
+import { wallMaterial, yardDecor, yardLights } from './stage.js';
 import { LOOKS, makeSky, makePlanet, makeSkyline, terrainMaterial, makeGrass, makeField, makeMotes } from './environment.js';
 
 /* ----------------------------------------------------------------------------
  * Dimension definitions
  * ------------------------------------------------------------------------- */
 export const DIMENSIONS = {
-  cronenberg: {
-    id: 'cronenberg', name: 'Cronenberg Wasteland', boss: 'devil', amp: 7, freq: 0.013, ridges: 4,
-    enemies: [['cronenberg', 6], ['meeseeks', 2], ['gazorpazorpian', 1]],
-    ground: [0x7a3a4c, 0xc0707e, 0xeaa79c], sky: [0x2a0614, 0xd8665a], fog: 0xb4586a, fogFar: 210,
-    sun: 0xffd2b8, hemi: [0xffb0a0, 0x4a1a2a],
-    props: [['boulder', 3], ['crate', 2], ['crystal', 2], ['scrap', 1], ['tree', 1]], structures: [['fleshpillar', 12]],
-    palette: { boulder: { c1: 0xd88a90, c2: 0xb35e6b }, crystal: { glow: 0xff6ab0, c2: 0x6a2a3a }, crate: { c1: 0x8a6a4a, c2: 0x5a3a2a, glow: 0xff5a7a }, tree: { c1: 0xd05a7a, c2: 0x6a2a3a, glow: 0xffe0a0, fruit: true }, scrap: { c1: 0xa07a6a, c2: 0x6a4a4a }, barricade: { c1: 0x7a5a4a, c2: 0x3a2a2a }, fleshpillar: { c1: 0xc0707e } },
-    flora: { c1: 0xff7a9a, c2: 0x8a2a4a, glow: [0xffe0a0, 0xff80c0, 0xfff0f0] }, grass: 0xa04a5a,
-    planets: [0xff9a6a, 0x9a4a8a], music: { root: 45, mode: 'phrygian', bpm: 96 },
+  mire: {
+    id: 'mire', name: 'The Sunken Mire', boss: 'auctioneer', amp: 7, freq: 0.013, ridges: 4,
+    enemies: [['bogmaw', 6], ['sporeling', 2], ['hoarfang', 1]],
+    ground: [0x26301e, 0x4a5a30, 0x8a9358], sky: [0x0c1a18, 0x8aa05a], fog: 0x5a7050, fogFar: 210,
+    sun: 0xf0e8b0, hemi: [0xb8d0a0, 0x1e2a1c],
+    props: [['boulder', 3], ['crate', 2], ['crystal', 2], ['scrap', 1], ['tree', 1]], structures: [['oldroot', 12]],
+    palette: { boulder: { c1: 0x6f7550, c2: 0x3f4a30 }, crystal: { glow: 0xffa040, c2: 0x3a3220 }, crate: { c1: 0x8a6a4a, c2: 0x5a3a2a, glow: 0xff5a7a }, tree: { c1: 0x5f7a34, c2: 0x3f3020, glow: 0xffe0a0, fruit: true }, scrap: { c1: 0x8a7a50, c2: 0x4a4a34 }, barricade: { c1: 0x7a5a4a, c2: 0x3a2a2a }, oldroot: { c1: 0x5a4630, c2: 0xc8b070, glow: 0xffb454 } },
+    flora: { c1: 0x9ab04a, c2: 0x33451f, glow: [0xffc060, 0xb0ff80, 0xfff0c0] }, grass: 0x5f7436,
+    planets: [0xc9c07a, 0x5a7a6a], music: { root: 45, mode: 'phrygian', bpm: 96 },
   },
-  gazorpazorp: {
-    id: 'gazorpazorp', name: 'Gazorpazorp', boss: 'tammy', amp: 9, freq: 0.011, ridges: 7,
-    enemies: [['gazorpazorpian', 5], ['gromflomite', 3], ['meeseeks', 1]],
-    ground: [0x6a2a14, 0xb8582a, 0xe8a060], sky: [0x3a1206, 0xff9a40], fog: 0xd8743a, fogFar: 220,
-    sun: 0xffe0b0, hemi: [0xffc080, 0x4a200a],
+  saltglass: {
+    id: 'saltglass', name: 'Saltglass Reach', boss: 'brine', amp: 9, freq: 0.011, ridges: 7,
+    enemies: [['hoarfang', 5], ['brinewarden', 3], ['sporeling', 1]],
+    ground: [0x2a6a70, 0x9fc8c4, 0xf2ead8], sky: [0x0f3a5a, 0xffc9a0], fog: 0xb4cfcc, fogFar: 220,
+    sun: 0xfff0d8, hemi: [0xd0f0f0, 0x3a5a5a],
     props: [['boulder', 4], ['barricade', 2], ['crate', 2], ['crystal', 2], ['deadtree', 1]], structures: [['spire', 10]],
-    palette: { boulder: { c1: 0xc06a3a, c2: 0x8a3a1a }, crystal: { glow: 0xffd040, c2: 0x5a2a10 }, crate: { c1: 0x9a6a3a, c2: 0x5a3a1a, glow: 0xffb040 }, barricade: { c1: 0x8a4a2a, c2: 0x3a1a0a }, deadtree: { c2: 0x4a2a14 }, spire: { c1: 0xb8582a, c2: 0x8a3a1a } },
-    flora: { c1: 0xffa040, c2: 0x6a3a14, glow: [0xffe060, 0xff6020] }, grass: 0xc06a30,
-    planets: [0xffd080, 0xff6040], music: { root: 43, mode: 'harmonicMinor', bpm: 104 },
+    palette: { boulder: { c1: 0xe6dcc8, c2: 0x9aa8a4 }, crystal: { glow: 0x50f0d8, c2: 0x2a6a70 }, crate: { c1: 0x9a6a3a, c2: 0x5a3a1a, glow: 0xffb040 }, barricade: { c1: 0x8a4a2a, c2: 0x3a1a0a }, deadtree: { c2: 0x4a2a14 }, spire: { c1: 0xe8d8c4, c2: 0xd06a4a } },
+    flora: { c1: 0xf08a6a, c2: 0x2f7a78, glow: [0x80ffe8, 0xffb090] }, grass: 0x6fae9e,
+    planets: [0xffe0c0, 0x6ac0c0], music: { root: 43, mode: 'harmonicMinor', bpm: 104 },
   },
-  gear: {
-    id: 'gear', name: 'Gear World', boss: 'zeep', amp: 5, freq: 0.015, ridges: 3,
-    enemies: [['gear', 6], ['gromflomite', 1], ['meeseeks', 1]],
-    ground: [0x3a4048, 0x6a7480, 0xa8b0b8], sky: [0x101820, 0x9ab0c0], fog: 0x7a8a9a, fogFar: 200,
-    sun: 0xfff4e0, hemi: [0xd0e0f0, 0x2a3038],
+  kiln: {
+    id: 'kiln', name: 'Kiln Hollow', boss: 'grinder', amp: 5, freq: 0.015, ridges: 3,
+    enemies: [['kilnling', 6], ['brinewarden', 1], ['sporeling', 1]],
+    ground: [0x5a2c1c, 0xa85a34, 0xd89a68], sky: [0x241018, 0xf0a868], fog: 0xc08a6a, fogFar: 200,
+    sun: 0xffe0b8, hemi: [0xf0c8a0, 0x3a2018],
     props: [['scrap', 4], ['crate', 2], ['crystal', 1], ['barricade', 1]], structures: [['giantgear', 10], ['pillar', 4]],
-    palette: { scrap: { c1: 0xb8a070, c2: 0x5a6470 }, crate: { c1: 0x7d8792, c2: 0x4a5562, glow: 0xffb030 }, crystal: { glow: 0x40e0ff, c2: 0x3a4048 }, barricade: { c1: 0x7d8792, c2: 0x3a4048 }, giantgear: { c1: 0xb8a070, c2: 0x5a6470 }, pillar: { c1: 0x6a7480, c2: 0xb8a070, glow: 0xffb030 } },
-    flora: { c1: 0xb8a070, c2: 0x5a6470, glow: [0xffb030, 0x40e0ff] }, grass: 0x8a9aa0,
+    palette: { scrap: { c1: 0xa8703c, c2: 0x6a4a3c }, crate: { c1: 0x7d8792, c2: 0x4a5562, glow: 0xffb030 }, crystal: { glow: 0x40e0ff, c2: 0x3a4048 }, barricade: { c1: 0x7d8792, c2: 0x3a4048 }, giantgear: { c1: 0xa8703c, c2: 0x6a4030 }, pillar: { c1: 0x9a5a3e, c2: 0xb8864a, glow: 0xffb030 } },
+    flora: { c1: 0xc8a058, c2: 0x6a4a2c, glow: [0xffb030, 0x60c8c0] }, grass: 0xa8884a,
     planets: [0xb8a070, 0x6a8aa0], music: { root: 40, mode: 'dorian', bpm: 110 },
   },
-  froopy: {
-    id: 'froopy', name: 'Froopyland', boss: 'cromulon', amp: 11, freq: 0.009, ridges: 0,
-    enemies: [['meeseeks', 3], ['gazorpazorpian', 1], ['cronenberg', 1], ['gear', 1]],
+  chime: {
+    id: 'chime', name: 'The Chime Gardens', boss: 'carillon', amp: 11, freq: 0.009, ridges: 0,
+    enemies: [['sporeling', 3], ['hoarfang', 1], ['bogmaw', 1], ['kilnling', 1]],
     ground: [0x4ac08a, 0x8ae0a0, 0xfff0b0], sky: [0x4a8aff, 0xffc0e0], fog: 0xe0b0f0, fogFar: 230,
     sun: 0xffffff, hemi: [0xe0f0ff, 0x5a8a6a],
-    props: [['tree', 4], ['crystal', 2], ['crate', 1], ['boulder', 1]], structures: [['candytree', 12]],
-    palette: { tree: { c1: 0xff8ad8, c2: 0x8a5a3a, glow: 0xffff80, fruit: true }, crystal: { glow: 0x80e0ff, c2: 0xffffff }, crate: { c1: 0xffb0d0, c2: 0xb06aa0, glow: 0x80ffd0 }, boulder: { c1: 0xb0a0ff, c2: 0x8a80e0 }, candytree: { c1: 0x80d0ff, glow: 0xff80c0 } },
+    props: [['tree', 4], ['crystal', 2], ['crate', 1], ['boulder', 1]], structures: [['belltree', 12]],
+    palette: { tree: { c1: 0xff8ad8, c2: 0x8a5a3a, glow: 0xffff80, fruit: true }, crystal: { glow: 0x80e0ff, c2: 0xffffff }, crate: { c1: 0xffb0d0, c2: 0xb06aa0, glow: 0x80ffd0 }, boulder: { c1: 0xb0a0ff, c2: 0x8a80e0 }, belltree: { c1: 0xd0a24c, c2: 0x6a4a34, glow: 0xfff0b0 } },
     flora: { c1: 0xff9ad8, c2: 0x3a9a5a, glow: [0xffff80, 0x80ffff, 0xff80ff] }, grass: 0x5ad07a,
     planets: [0xffd0f0, 0xa0f0ff, 0xfff0a0], music: { root: 48, mode: 'lydian', bpm: 112 },
   },
-  apocalypse: {
-    id: 'apocalypse', name: 'Post-Apocalyptic Earth', boss: null, amp: 6, freq: 0.012, ridges: 5,
-    enemies: [['gazorpazorpian', 2], ['cronenberg', 2], ['gromflomite', 2], ['gear', 2], ['meeseeks', 2]],
+  ashfall: {
+    id: 'ashfall', name: 'Ashfall Flats', boss: null, amp: 6, freq: 0.012, ridges: 5,
+    enemies: [['hoarfang', 2], ['bogmaw', 2], ['brinewarden', 2], ['kilnling', 2], ['sporeling', 2]],
     ground: [0x3a2e24, 0x6a5a44, 0x9a8a6a], sky: [0x2a1a10, 0xc08a50], fog: 0x8a6a4a, fogFar: 190,
     sun: 0xffc890, hemi: [0xd0a070, 0x2a2018],
     props: [['scrap', 3], ['deadtree', 3], ['crate', 2], ['boulder', 2], ['barricade', 2]], structures: [['ruin', 12]],
@@ -66,43 +67,46 @@ export const DIMENSIONS = {
     flora: { c1: 0x9a8a50, c2: 0x4a3a20, glow: [0xffa040, 0xa0ff60] }, grass: 0x7a6a40,
     planets: [0xc08a50], music: { root: 38, mode: 'aeolian', bpm: 92 },
   },
-  citadel: {
-    id: 'citadel', name: 'Citadel of Ricks', boss: 'evilmorty', amp: 0.6, freq: 0.02, ridges: 0, metal: true,
-    enemies: [['gromflomite', 3], ['gear', 2], ['meeseeks', 2], ['gazorpazorpian', 1]],
+  nullspire: {
+    id: 'nullspire', name: 'The Null Spire', boss: 'nullbot', amp: 0.6, freq: 0.02, ridges: 0, metal: true,
+    enemies: [['brinewarden', 3], ['kilnling', 2], ['sporeling', 2], ['hoarfang', 1]],
     ground: [0x3a4450, 0x5a6672, 0x7a8692], sky: [0x02030a, 0x1a2a5a], fog: 0x1a2440, fogFar: 230,
     sun: 0xd8e8ff, hemi: [0x8aa0ff, 0x1a1a2a],
     props: [['crate', 3], ['barricade', 2], ['scrap', 1], ['crystal', 1]], structures: [['tower', 9], ['pillar', 6]],
-    palette: { crate: { c1: 0x9aa4b0, c2: 0x4a5562, glow: 0x40e0ff }, barricade: { c1: 0x6a7480, c2: 0x2a3038 }, scrap: { c1: 0x8a94a2, c2: 0x4a5562 }, crystal: { glow: 0x6cff4c, c2: 0x3a4450 }, tower: { c1: 0xc8d0d8, c2: 0x6a7480, glow: 0x6cff4c }, pillar: { c1: 0xc8d0d8, c2: 0x6a7480, glow: 0x40e0ff } },
-    flora: { c1: 0x6cff4c, c2: 0x4a5562, glow: [0x6cff4c, 0x40e0ff] }, grass: 0x4a5562, stars: true,
+    palette: { crate: { c1: 0x9aa4b0, c2: 0x4a5562, glow: 0x40e0ff }, barricade: { c1: 0x6a7480, c2: 0x2a3038 }, scrap: { c1: 0x8a94a2, c2: 0x4a5562 }, crystal: { glow: 0x9a6bff, c2: 0x3a4450 }, tower: { c1: 0xc8d0d8, c2: 0x6a7480, glow: 0x9a6bff }, pillar: { c1: 0xc8d0d8, c2: 0x6a7480, glow: 0x40e0ff } },
+    flora: { c1: 0x9a6bff, c2: 0x3a3650, glow: [0x9a6bff, 0x60b0ff] }, grass: 0x4a5562, stars: true,
     planets: [0x6a8aff, 0x4ac0a0], music: { root: 41, mode: 'minor', bpm: 118 },
   },
 };
-export const DIMENSION_IDS = ['cronenberg', 'gazorpazorp', 'gear', 'froopy', 'apocalypse'];
+export const DIMENSION_IDS = ['mire', 'saltglass', 'kiln', 'chime', 'ashfall'];
 
+/* Props that come from models/models.bin, with the colours of their splinters. */
+const SCULPTED = { crate: [0x8a6238, 0x6b4726, 0xffb040], barricade: [0x6f4f30, 0x5b6166, 0xffb040], cell: [0x30343a, 0xa87c3a, 0xff5a3a] };
 /** Prop gameplay stats. isDestructible drives selective destruction. */
 export const PROP_TYPES = {
-  crate: { r: 0.95, h: 1.35, hp: 40, isDestructible: true, drops: { schmeckles: [3, 8], parts: 0.45, health: 0.2 } },
-  crystal: { r: 0.85, h: 2.4, hp: 60, isDestructible: true, drops: { schmeckles: [6, 14], parts: 0.25, health: 0.3 } },
-  scrap: { r: 1.15, h: 1.1, hp: 45, isDestructible: true, drops: { schmeckles: [2, 5], parts: 1.0, partsMax: 3 } },
-  tree: { r: 0.6, h: 5, hp: 80, isDestructible: true, drops: { schmeckles: [2, 6], health: 0.45 } },
-  deadtree: { r: 0.45, h: 4.5, hp: 50, isDestructible: true, drops: { schmeckles: [1, 4], parts: 0.2 } },
-  boulder: { r: 1.45, h: 1.6, hp: 110, isDestructible: true, drops: { schmeckles: [5, 11], parts: 0.35, health: 0.15 } },
-  barricade: { r: 1.6, h: 1.9, hp: 70, isDestructible: true, drops: { schmeckles: [4, 9], parts: 0.5 } },
+  crate: { r: 0.95, h: 1.35, hp: 40, isDestructible: true, drops: { glints: [3, 8], parts: 0.45, health: 0.2 } },
+  crystal: { r: 0.85, h: 2.4, hp: 60, isDestructible: true, drops: { glints: [6, 14], parts: 0.25, health: 0.3 } },
+  scrap: { r: 1.15, h: 1.1, hp: 45, isDestructible: true, drops: { glints: [2, 5], parts: 1.0, partsMax: 3 } },
+  tree: { r: 0.6, h: 5, hp: 80, isDestructible: true, drops: { glints: [2, 6], health: 0.45 } },
+  deadtree: { r: 0.45, h: 4.5, hp: 50, isDestructible: true, drops: { glints: [1, 4], parts: 0.2 } },
+  boulder: { r: 1.45, h: 1.6, hp: 110, isDestructible: true, drops: { glints: [5, 11], parts: 0.35, health: 0.15 } },
+  barricade: { r: 1.6, h: 1.9, hp: 70, isDestructible: true, drops: { glints: [4, 9], parts: 0.5 } },
   pillar: { r: 1.15, h: 8, isDestructible: false },
   spire: { r: 2.0, h: 13, isDestructible: false },
-  fleshpillar: { r: 1.1, h: 9, isDestructible: false },
+  oldroot: { r: 1.1, h: 9, isDestructible: false },
   giantgear: { r: 1.3, h: 8, isDestructible: false },
   ruin: { r: 3.1, h: 9, isDestructible: false },
-  candytree: { r: 0.6, h: 6.5, isDestructible: false },
+  belltree: { r: 0.6, h: 6.5, isDestructible: false },
   tower: { r: 3.7, h: 28, isDestructible: false },
   cell: { r: 1.8, h: 3.4, isDestructible: false, quest: true },
 };
 
 /* ----------------------------------------------------------------------------
- * Swirling portal shader
+ * Rift shader
  * ------------------------------------------------------------------------- */
 export const SHARED_TIME = { value: 0 };
-export function createPortalMaterial(colorA = 0x6cff4c, colorB = 0x0f6a1a) {
+export const RIFT = 0xffa53a, RIFT_DEEP = 0x4a1c86;
+export function createPortalMaterial(colorA = RIFT, colorB = RIFT_DEEP) {
   return new THREE.ShaderMaterial({
     uniforms: { time: SHARED_TIME, tNoise: { value: noiseTexture() }, colorA: { value: new THREE.Color(colorA) }, colorB: { value: new THREE.Color(colorB) }, open: { value: 1 } },
     vertexShader: /* glsl */`
@@ -125,13 +129,14 @@ export function createPortalMaterial(colorA = 0x6cff4c, colorB = 0x0f6a1a) {
         float r = length(p);
         if (r > 1.0) discard;
         float a = atan(p.y, p.x) / 6.28318;
-        // three log-spiral layers rotating at different speeds; noise breaks up the arms like fluid
+        // an iris: petals of light around the edge, rings that travel inward, noise to break both up
         float lr = log(r + 0.06);
-        float n1 = textureLod(tNoise, vec2(a * 2.0 + lr * 0.55 - time * 0.07, lr * 0.42 + time * 0.10), 0.0).r;
-        float n2 = textureLod(tNoise, vec2(a * 3.0 + lr * 0.9 - time * 0.13, lr * 0.8 + time * 0.22), 0.0).g;
-        float arms = 0.5 + 0.5 * sin(a * 6.28318 * 3.0 + lr * 7.5 - time * 2.6 + (n1 - 0.5) * 9.0);
+        float n1 = textureLod(tNoise, vec2(a * 1.0 - time * 0.02, lr * 0.20 + time * 0.06), 0.0).r;
+        float n2 = textureLod(tNoise, vec2(a * 2.0 + time * 0.03, lr * 0.45 + time * 0.14), 0.0).g;
+        float petals = 0.5 + 0.5 * sin(a * 6.28318 * 9.0 + sin(lr * 3.0 + time * 0.7) * 1.6 + (n1 - 0.5) * 5.0), rings = 0.5 + 0.5 * sin(lr * 15.0 + time * 3.2 + (n2 - 0.5) * 3.0);
+        float arms = mix(rings, petals, smoothstep(0.35, 0.9, r));
         float fine = smoothstep(0.42, 0.72, n2);
-        vec3 col = mix(colorB * 0.35, colorA * 0.85, smoothstep(0.15, 0.95, arms * 0.65 + n1 * 0.45));
+        vec3 col = mix(colorB * 0.75, colorA * 0.85, smoothstep(0.15, 0.95, arms * 0.65 + n1 * 0.45));
         col += colorA * fine * arms * 0.55;
         col += mix(colorA, vec3(1.0), 0.55) * pow(max(0.0, 1.0 - r * 1.25), 3.0) * (1.1 + 0.25 * sin(time * 5.0));  // hot core
         float rim = smoothstep(0.80, 0.985, r + (n2 - 0.5) * 0.14);
@@ -143,8 +148,8 @@ export function createPortalMaterial(colorA = 0x6cff4c, colorB = 0x0f6a1a) {
     transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false,
   });
 }
-/** A standing portal: swirling disc + glowing rim. */
-export function makePortal(radius = 2, colorA = 0x6cff4c, colorB = 0x0f6a1a) {
+/** A standing rift: rippling disc + glowing rim. */
+export function makePortal(radius = 2, colorA = RIFT, colorB = RIFT_DEEP) {
   const group = new THREE.Group();
   const mat = createPortalMaterial(colorA, colorB);
   const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 72), mat);
@@ -161,7 +166,7 @@ export function makePortal(radius = 2, colorA = 0x6cff4c, colorB = 0x0f6a1a) {
 }
 
 /* ----------------------------------------------------------------------------
- * Garage station models
+ * Workshop station models
  * ------------------------------------------------------------------------- */
 function stationModel(kind) {
   return buildStatic('station_' + kind, (p) => {
@@ -173,7 +178,7 @@ function stationModel(kind) {
         p.add(G.roundBox(0.5, 0.3, 0.4, 0.06), 0x707a88, { pos: [-1.4, 1.25, 0.3] });
         p.add(G.cyl(0.05, 0.05, 0.6, 12), 0x707a88, { pos: [-1.4, 1.3, 0.3], rot: [0, 0, Math.PI / 2] });
         p.add(G.gear(0.3, 0.08, 9), 0xb8a070, { pos: [0.6, 1.4, -0.3], rot: [0.3, 0.2, 0] });
-        p.glowAdd(G.sphere(0.16, 20, 14), 0x6cff4c, { pos: [1.4, 1.26, 0.2] });
+        p.glowAdd(G.sphere(0.16, 20, 14), 0xffb040, { pos: [1.4, 1.26, 0.2] });
         p.glowAdd(G.capsule(0.05, 0.4, 6, 12), 0x40e0ff, { pos: [0.0, 1.15, 0.4], rot: [0, 0, Math.PI / 2] });
         p.add(G.roundBox(4.2, 2.2, 0.12, 0.04), 0x6a4a2a, { pos: [0, 2.3, -0.8] });
         for (let i = 0; i < 6; i++) p.add(G.cyl(0.03, 0.03, 0.5, 8), 0x9aa4b0, { pos: [-1.6 + i * 0.6, 2.4, -0.7] });
@@ -186,14 +191,6 @@ function stationModel(kind) {
         }
         p.glowAdd(G.roundBox(3.2, 0.08, 0.05, 0.02), 0x40e0ff, { pos: [0, 2.7, 0.45] });
         break;
-      case 'pod':
-        p.add(G.cyl(1.0, 1.15, 0.45, 40), 0x707a88, { pos: [0, 0.22, 0] });
-        p.add(G.cyl(1.0, 1.0, 0.35, 40), 0x707a88, { pos: [0, 3.3, 0] });
-        p.glowAdd(G.cyl(0.85, 0.85, 2.7, 40, 1, true), 0x2f8f78, { pos: [0, 1.8, 0] }); for (let i = 0; i < 9; i++) p.glowAdd(G.sphere(0.05 + (i % 3) * 0.03, 10, 8), 0xa8ffe4, { pos: [Math.sin(i * 2.4) * 0.8, 0.75 + i * 0.26, Math.cos(i * 2.4) * 0.8] });
-        p.glowAdd(G.torus(0.95, 0.05, 8, 48), 0x6cff4c, { pos: [0, 0.5, 0], rot: [Math.PI / 2, 0, 0] });
-        p.glowAdd(G.torus(0.95, 0.05, 8, 48), 0x6cff4c, { pos: [0, 3.1, 0], rot: [Math.PI / 2, 0, 0] });
-        for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; p.add(G.cyl(0.05, 0.05, 2.8, 12), 0x9aa4b0, { pos: [Math.sin(a) * 0.98, 1.8, Math.cos(a) * 0.98] }); }
-        break;
       case 'terminal':
         p.add(G.roundBox(2.2, 1.1, 1.0, 0.1), 0x3a4048, { pos: [0, 0.55, 0] });
         p.add(G.roundBox(2.0, 1.3, 0.2, 0.08), 0x2a2f36, { pos: [0, 1.9, -0.25], rot: [-0.2, 0, 0] });
@@ -204,31 +201,17 @@ function stationModel(kind) {
         break;
       case 'console':
         p.add(G.lathe([[0, 0], [0.9, 0], [0.95, 0.2], [0.7, 1.0], [0.85, 1.15], [0, 1.2]], 40), 0x5a6470);
-        p.glowAdd(G.cyl(0.6, 0.6, 0.04, 36), 0x6cff4c, { pos: [0, 1.22, 0] });
+        p.glowAdd(G.cyl(0.6, 0.6, 0.04, 36), 0xffa53a, { pos: [0, 1.22, 0] });
         for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; p.add(G.cyl(0.07, 0.07, 0.12, 14), 0xd8d8d8, { pos: [Math.sin(a) * 0.72, 1.18, Math.cos(a) * 0.72] }); }
-        break;
-      case 'cruiser':
-        p.add(G.lathe([[0, -0.6], [1.3, -0.5], [1.7, 0], [1.5, 0.35], [0.9, 0.55], [0, 0.6]], 48), 0xc8ccd0, { pos: [0, 1.1, 0], scale: [1.0, 1, 1.6] });
-        p.add(G.hemi(0.9, Math.PI / 2, 40, 16), 0x5d9db4, { pos: [0, 1.6, -0.2], scale: [1, 0.8, 1.3] }); p.add(G.torus(0.9, 0.06, 8, 40), 0x5a6470, { pos: [0, 1.6, -0.2], rot: [Math.PI / 2, 0, 0], scale: [1, 1.3, 1] }); for (const a of [-0.5, 0.5]) p.glowAdd(G.sphere(0.09, 10, 8), 0xfff0c0, { pos: [a, 1.12, 2.62] });
-        p.add(G.torus(1.6, 0.08, 10, 48), 0xc23b3b, { pos: [0, 1.1, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 1.6, 1] });
-        for (const sx of [1, -1]) p.add(G.capsule(0.22, 0.8, 8, 16), 0x5a6470, { pos: [sx * 1.4, 0.6, -1.4], rot: [Math.PI / 2, 0, 0] });
-        p.glowAdd(G.sphere(0.2, 16, 12), 0x40e0ff, { pos: [1.4, 0.6, -2.0] });
-        p.glowAdd(G.sphere(0.2, 16, 12), 0x40e0ff, { pos: [-1.4, 0.6, -2.0] });
-        for (const sx of [1, -1]) for (const sz of [1.2, -1.2]) p.add(G.cyl(0.06, 0.12, 0.7, 12), 0x3a3a3a, { pos: [sx * 0.9, 0.35, sz] });
         break;
       case 'shelf':
         for (let i = 0; i < 4; i++) p.add(G.roundBox(3.2, 0.1, 0.8, 0.03), 0x7a5233, { pos: [0, 0.2 + i * 0.9, 0] });
         for (const sx of [-1.55, 1.55]) p.add(G.roundBox(0.1, 3.0, 0.8, 0.03), 0x5a3a22, { pos: [sx, 1.5, 0] });
         p.add(G.roundBox(0.6, 0.5, 0.5, 0.06), 0xc23b3b, { pos: [-0.9, 0.5, 0] });
         p.add(G.cyl(0.2, 0.2, 0.5, 18), 0x3a7ad6, { pos: [0.4, 1.35, 0] });
-        p.add(G.sphere(0.25, 18, 14), 0x6cff4c, { pos: [0.9, 2.3, 0] });
+        p.add(G.sphere(0.25, 18, 14), 0x8a6ad0, { pos: [0.9, 2.3, 0] });
         p.add(G.roundBox(0.8, 0.4, 0.5, 0.05), 0x8a8a8a, { pos: [-0.5, 2.25, 0] });
         p.glowAdd(G.capsule(0.08, 0.3, 6, 12), 0xff4fd8, { pos: [0.9, 1.4, 0] });
-        break;
-      case 'washer':
-        p.add(G.roundBox(1.1, 1.2, 1.0, 0.1), 0xeeeeee, { pos: [0, 0.6, 0] });
-        p.add(G.torus(0.3, 0.06, 12, 32), 0x9aa4b0, { pos: [0, 0.6, 0.5] });
-        p.glowAdd(G.cyl(0.26, 0.26, 0.02, 28), 0x9ee6ff, { pos: [0, 0.6, 0.51], rot: [Math.PI / 2, 0, 0] });
         break;
       case 'house':
         p.add(G.roundBox(16, 7.5, 12, 0.3), 0xe8d6b0, { pos: [0, 3.75, 0] });
@@ -283,7 +266,7 @@ export class World {
   /* ---------------- lifecycle ---------------- */
   clear() {
     for (const c of this.cells || []) { c.rig.root.removeFromParent(); c.rig.dispose(); } // their meshes are shared with every other copy
-    this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material?.isShaderMaterial && o.material.name !== 'outline') o.material.dispose(); });
+    this.root.traverse((o) => { if (o.geometry && !o.userData.geos) o.geometry.dispose(); if (o.material?.isShaderMaterial && o.material.name !== 'outline') o.material.dispose(); });
     this.scene.remove(this.root);
     this.root = new THREE.Group();
     this.scene.add(this.root);
@@ -404,11 +387,11 @@ export class World {
     return null;
   }
 
-  /* ---------------- hub: Rick's Garage ---------------- */
+  /* ---------------- hub: the Lantern Yard ---------------- */
   loadHub() {
     this.clear();
     this.kind = 'hub';
-    this.dim = { id: 'hub', name: "Rick's Garage", music: { root: 45, mode: 'dorian', bpm: 88 } };
+    this.dim = { id: 'hub', name: 'The Lantern Yard', music: { root: 45, mode: 'dorian', bpm: 88 } };
     const L = this.look = LOOKS.hub;
     this.game.setAtmosphere(L);
     this.root.add(makeSky(L));
@@ -421,7 +404,7 @@ export class World {
     drive.rotation.x = -Math.PI / 2; drive.position.set(0, 0.02, 21); drive.receiveShadow = true;
     this.root.add(drive);
 
-    // garage shell (indestructible)
+    // workshop shell (indestructible)
     const W = 14, D = 11, H = 7, T = 0.4;
     this.roomBox = { minX: -W, maxX: W, minZ: -D, maxZ: D, h: H };
     const wallMat = wallMaterial(0xc9bb9e, 0x55676c, H);
@@ -437,7 +420,7 @@ export class World {
     wall(W - 5 + T / 2, H, T, -(5 + (W - 5) / 2), H / 2, D);
     wall(W - 5 + T / 2, H, T, 5 + (W - 5) / 2, H / 2, D);
     wall(10, 1.6, T, 0, H - 0.8, D, 0xc0b090);
-    wall(10.2, 1.0, 0.9, 0, H - 2.1, D - 0.2, 0xb0b8c0); // rolled-up garage door
+    wall(10.2, 1.0, 0.9, 0, H - 2.1, D - 0.2, 0xb0b8c0); // rolled-up workshop door
     this.addBox(-W - 0.3, W + 0.3, -D - 0.3, -D + 0.3, 20);
     this.addBox(-W - 0.3, -W + 0.3, -D, D, 20);
     this.addBox(W - 0.3, W + 0.3, -D, D, 20);
@@ -458,12 +441,12 @@ export class World {
       tube.rotation.z = Math.PI / 2; tube.position.set(x, H - 0.62, 5.5); this.root.add(tube);
     }
     const mid = new THREE.PointLight(0xe8f2ff, 11, 24, 1.4); mid.position.set(0, H - 1.0, 5); this.root.add(mid);
-    for (const l of garageLights(H)) this.root.add(l);
-    this.root.add(garageDecor(W, D, H));
+    for (const l of yardLights(H)) this.root.add(l);
+    this.root.add(yardDecor(W, D, H));
     const dust = makeMotes(L, gfx.motes, { box: [26, 6.5, 20], fixed: new THREE.Vector3(0, 3.4, 0) });
     if (dust) { this.root.add(dust); this.game.env.add(dust); }
 
-    // Smith house next door + fence + trees
+    // cottage next door + fence + trees
     const house = stationModel('house'); house.position.set(-27, 0, 2); this.root.add(house);
     this.addBox(-35, -19, -4, 8, 20);
     for (const [x, z, r] of [[16, 18, 0], [-16, 18, 0], [6, 26, Math.PI / 2]]) { const f = stationModel('fence'); f.position.set(x, 0, z); f.rotation.y = r; this.root.add(f); }
@@ -474,20 +457,21 @@ export class World {
 
     // stations (indestructible vendor stations)
     const station = (kind, x, z, rotY, label, action, r = 1.6) => {
-      const m = stationModel(kind); m.position.set(x, 0, z); m.rotation.y = rotY; this.root.add(m);
+      const m = kind === 'pod' ? buildScenery('wake_lantern') : stationModel(kind); m.position.set(x, 0, z); m.rotation.y = rotY; this.root.add(m);
       this.addCollider(x, z, r, 4, null, 0);
       this.interactables.push({ id: 'st_' + kind, kind: 'station', action, label, pos: new THREE.Vector3(x, 0, z), radius: r + 2.2, enabled: true });
       return m;
     };
     station('workbench', -11.6, -4, Math.PI / 2, 'Workbench — Upgrades', 'upgrades', 1.7);
     station('armory', -11.8, 5, Math.PI / 2, 'Armory — Inventory & Stash', 'inventory', 1.6);
-    station('pod', 11.4, -4, -Math.PI / 2, 'Cloning Pod — Characters', 'characters', 1.3);
-    station('terminal', 11.6, 5, -Math.PI / 2, 'Interdimensional Terminal — Co-op', 'coop', 1.4);
-    station('console', 5.2, -8.6, 0, 'Portal Console — Missions', 'missions', 1.1);
-    const cruiser = stationModel('cruiser'); cruiser.position.set(-4.5, 0, 2.5); cruiser.rotation.y = 0.5; this.root.add(cruiser);
+    station('pod', 11.4, -4, -Math.PI / 2, 'Wake Lantern — Characters', 'characters', 1.3);
+    station('terminal', 11.6, 5, -Math.PI / 2, 'Signal Desk — Multiplayer', 'coop', 1.4);
+    station('console', 5.2, -8.6, 0, 'Rift Console — Missions', 'missions', 1.1);
+    const skiff = buildScenery('skiff'); skiff.position.set(-4.5, 0, 2.5); skiff.rotation.y = 0.5; this.root.add(skiff);
     this.addCollider(-4.5, 2.5, 2.2, 3, null, 0);
     for (const [x, z] of [[-7, -10.2], [7, -10.2]]) { const s = stationModel('shelf'); s.position.set(x, 0, z); this.root.add(s); this.addBox(x - 1.6, x + 1.6, -10.8, -9.7, 4); }
-    const washer = stationModel('washer'); washer.position.set(-12.8, 0, -9.6); this.root.add(washer);
+    const stores = buildScenery('crate'); stores.position.set(-12.7, 0, -9.6); stores.rotation.y = 0.2; this.root.add(stores);
+    for (const [x, z, r] of [[-7, 14, 1.57], [7, 14, -1.57], [-7, 23, 1.57], [7, 23, -1.57], [-7, 32, 1.57], [7, 32, -1.57]]) { const l = buildScenery('lamppost'); l.position.set(x, 0, z); l.rotation.y = r; this.root.add(l); this.addCollider(x, z, 0.3, 4, null, 0); }
 
     // hub portal (opens when a mission is selected)
     const portal = makePortal(2.1);
@@ -497,7 +481,7 @@ export class World {
     this.root.add(portal);
     this.hubPortal = { group: portal, pos: portal.position.clone(), open: false };
     this.portals.push(portal);
-    this.interactables.push({ id: 'hubportal', kind: 'hubportal', label: 'Enter Portal', pos: new THREE.Vector3(0, 0, -8.6), radius: 2.6, enabled: false });
+    this.interactables.push({ id: 'hubportal', kind: 'hubportal', label: 'Enter the Rift', pos: new THREE.Vector3(0, 0, -8.6), radius: 2.6, enabled: false });
 
     this.spawn.set(0, 0, 4);
     this.podPos = new THREE.Vector3(9.4, 0, -4);
@@ -514,12 +498,12 @@ export class World {
   loadDimension(dimId, seed, opts = {}) {
     this.clear();
     this.kind = 'dimension';
-    this.dim = DIMENSIONS[dimId] || DIMENSIONS.cronenberg;
+    this.dim = DIMENSIONS[dimId] || DIMENSIONS.mire;
     this.seed = seed | 0;
     this.edge = 138;
     const d = this.dim;
     const rng = makeRng(seed);
-    const L = this.look = LOOKS[d.id] || LOOKS.apocalypse;
+    const L = this.look = LOOKS[d.id] || LOOKS.ashfall;
     this.game.setAtmosphere(L);
     this.root.add(makeSky(L), makeSkyline(L, seed));
 
@@ -609,14 +593,14 @@ export class World {
     const place = (type, x, z, rotY, variant) => {
       const def = PROP_TYPES[type];
       const pal = { ...(d.palette[type] || {}), key: d.id };
-      const mesh = buildProp(type, variant, pal);
+      const made = SCULPTED[type], mesh = made ? buildScenery(type) : buildProp(type, variant, pal);
       const y = this.heightAt(x, z);
       mesh.position.set(x, y - 0.05, z); mesh.rotation.y = rotY;
       this.root.add(mesh);
       const prop = {
         id: propId++, type, mesh, pos: new THREE.Vector3(x, y, z), radius: def.r, height: def.h,
         isDestructible: !!def.isDestructible, hp: def.hp || Infinity, maxHp: def.hp || Infinity, alive: true,
-        colors: [pal.c1 ?? 0x8a6a4a, pal.c2 ?? 0x5a4a3a, pal.glow ?? 0x6cff4c], drops: def.drops, quest: !!def.quest, wobble: 0,
+        colors: made || [pal.c1 ?? 0x8a6a4a, pal.c2 ?? 0x5a4a3a, pal.glow ?? 0xffb040], drops: def.drops, quest: !!def.quest, wobble: 0,
       };
       prop.collider = this.addCollider(x, z, def.r, def.h, prop, y - 0.5);
       this.props.push(prop);
@@ -685,7 +669,7 @@ export class World {
     this.bossArena = { pos: new THREE.Vector3(bz.x, bz.h, bz.z), radius: bz.r, triggered: false };
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * TAU;
-      place(d.id === 'citadel' ? 'pillar' : (d.structures[0][0] === 'tower' ? 'pillar' : 'pillar'), bz.x + Math.cos(a) * (bz.r + 3.5), bz.z + Math.sin(a) * (bz.r + 3.5), a, i);
+      place(d.id === 'nullspire' ? 'pillar' : (d.structures[0][0] === 'tower' ? 'pillar' : 'pillar'), bz.x + Math.cos(a) * (bz.r + 3.5), bz.z + Math.sin(a) * (bz.r + 3.5), a, i);
     }
     // carve entrances: remove two pillars facing spawn
     const toSpawn = Math.atan2(-bz.z, -bz.x);
@@ -694,7 +678,7 @@ export class World {
       if (Math.abs(((a - toSpawn + Math.PI * 3) % TAU) - Math.PI) < 0.5) { this.root.remove(p.mesh); p.alive = false; p.collider.alive = false; }
     }
 
-    // citadel: captured-ally cells at camps (quest props, indestructible)
+    // nullspire: captured-ally cells at camps (quest props, indestructible)
     if (opts.cells && opts.cells.length) {
       opts.cells.forEach((allyId, i) => {
         const camp = this.camps[i % this.camps.length];
@@ -803,6 +787,7 @@ export class World {
       const dist = Math.hypot(cam.position.x - p.pos.x, cam.position.z - p.pos.z) - p.radius * 2;
       p.mesh.visible = dist < far;
       // ink outlines are invisible at range: skipping them halves the triangles of distant scenery
+      if (p.mesh.userData.setLod) { const l = lodFor(dist, 1.5); if (l !== p.lod) { p.lod = l; p.mesh.userData.setLod(l); } }
       const ink = p.ink ??= p.mesh.userData.solid?.children.find((c) => c.userData.outline) || false;
       if (ink) ink.visible = dist < gfx.outlineFar;
     }
@@ -811,10 +796,10 @@ export class World {
   /* ---------------- chests & interactables ---------------- */
   addChest(pos, rotY = 0, bonus = 0) {
     const group = new THREE.Group();
-    group.add(buildProp('chest'));
-    const lid = buildProp('chestLid');
+    group.add(buildScenery('chest'));
+    const lid = buildScenery('chest_lid');
     const lidPivot = new THREE.Group();
-    lidPivot.position.set(0, 0.72, -0.42);
+    lidPivot.position.set(0, 0.70, -0.42);
     lid.position.set(0, 0, 0.42);
     lidPivot.add(lid);
     group.add(lidPivot);
@@ -831,7 +816,7 @@ export class World {
     chest.opened = true;
     const it = this.interactables.find((i) => i.chest === chest);
     if (it) it.enabled = false;
-    this.game.fx.burst(chest.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0x6cff4c, 26, 7);
+    this.game.fx.burst(chest.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffb040, 26, 7);
     this.game.fx.sparks(chest.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffe060, 14, 6);
   }
   openExitPortal(pos) {
@@ -841,12 +826,12 @@ export class World {
     p.userData.mat.uniforms.open.value = 0;
     this.root.add(p); this.portals.push(p);
     this.exitPortal = { group: p, pos: p.position.clone() };
-    this.interactables.push({ id: 'exitportal', kind: 'exitportal', label: 'Enter Portal — Go Deeper', pos: p.position.clone(), radius: 3.2, enabled: true });
-    this.interactables.push({ id: 'homeportal', kind: 'homeportal', label: 'Portal Home — Bank Loot', pos: p.position.clone().add(new THREE.Vector3(5, 0, 0)), radius: 2.6, enabled: true });
+    this.interactables.push({ id: 'exitportal', kind: 'exitportal', label: 'Enter the Rift — Go Deeper', pos: p.position.clone(), radius: 3.2, enabled: true });
+    this.interactables.push({ id: 'homeportal', kind: 'homeportal', label: 'Way Home — Bank Loot', pos: p.position.clone().add(new THREE.Vector3(5, 0, 0)), radius: 2.6, enabled: true });
     const home = makePortal(1.5, 0x40e0ff, 0x0a3a6a);
     home.position.copy(p.position).add(new THREE.Vector3(5, 0, 0)); home.position.y = this.heightAt(home.position.x, home.position.z);
     this.root.add(home); this.portals.push(home);
-    this.game.fx.burst(p.position.clone().add(new THREE.Vector3(0, 2.4, 0)), 0x6cff4c, 40, 10);
+    this.game.fx.burst(p.position.clone().add(new THREE.Vector3(0, 2.4, 0)), RIFT, 40, 10);
     return this.exitPortal;
   }
 
@@ -889,24 +874,23 @@ export class World {
   dropLoot(pos, drops, luck = null) {
     if (!drops) return;
     const L = luck ?? (this.game.localPlayer ? this.game.localPlayer.stats.luck : 1);
-    if (drops.schmeckles) {
-      const amt = Math.round(lerp(drops.schmeckles[0], drops.schmeckles[1], Math.random()) * (0.8 + L * 0.2) * 1.5);
+    if (drops.glints) {
+      const amt = Math.round(lerp(drops.glints[0], drops.glints[1], Math.random()) * (0.8 + L * 0.2) * 1.5);
       const coins = Math.min(6, Math.ceil(amt / 4));
-      for (let i = 0; i < coins; i++) this.spawnPickup('schmeckles', pos, Math.ceil(amt / coins));
+      for (let i = 0; i < coins; i++) this.spawnPickup('glints', pos, Math.ceil(amt / coins));
     }
     if (drops.parts && Math.random() < drops.parts * L) {
       const n = drops.partsMax ? 1 + Math.floor(Math.random() * drops.partsMax) : 1;
       for (let i = 0; i < n; i++) this.spawnPickup('parts', pos, 1);
     }
     if (drops.health && Math.random() < drops.health * (0.8 + L * 0.2)) this.spawnPickup('health', pos, 20);
-    if (drops.megaseed) this.spawnPickup('megaseed', pos, drops.megaseed);
+    if (drops.starseed) this.spawnPickup('starseed', pos, drops.starseed);
   }
   spawnPickup(kind, pos, amount) {
-    const type = { schmeckles: 'coin', parts: 'part', health: 'healthorb', megaseed: 'megaseed', keycard: 'keycard' }[kind] || 'coin';
-    const mesh = buildProp(type);
+    const type = { parts: 'part', health: 'healthorb' }[kind], mesh = type ? buildProp(type) : buildScenery({ starseed: 'starseed', keycard: 'key' }[kind] || 'glint');
     const p = pos.clone(); p.y = Math.max(p.y, this.heightAt(p.x, p.z)) + 0.8;
     mesh.position.copy(p);
-    if (kind === 'megaseed' || kind === 'keycard') mesh.scale.setScalar(1.6);
+    if (kind === 'starseed' || kind === 'keycard') mesh.scale.setScalar(1.6);
     this.root.add(mesh);
     const ang = Math.random() * TAU;
     const pk = { id: _nextPickupId++, kind, amount, mesh, pos: p, vel: new THREE.Vector3(Math.cos(ang) * 3.5, 6 + Math.random() * 3, Math.sin(ang) * 3.5), t: 0, settled: false };
@@ -928,7 +912,7 @@ export class World {
       if (u.open.value > 0.5 && Math.random() < dt * 14) {
         const a = Math.random() * TAU, r = p.userData.radius;
         const v = new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r + r + 0.2, 0).applyEuler(p.rotation).add(p.position);
-        this.game.fx.emit('glow', { pos: v, vel: new THREE.Vector3(0, 1, 0), life: 0.7, size: 0.10, color: 0x9aff7a, drag: 1, stretch: 0.1 });
+        this.game.fx.emit('glow', { pos: v, vel: new THREE.Vector3(0, 1, 0), life: 0.7, size: 0.10, color: 0xffcf86, drag: 1, stretch: 0.1 });
       }
     }
     // prop hit wobble
@@ -974,7 +958,7 @@ export class World {
     }
   }
 
-  /** Keep the camera inside the garage when the player is inside it. */
+  /** Keep the camera inside the workshop when the player is inside it. */
   constrainCamera(cam, target) {
     if (this.kind === 'hub' && this.roomBox) {
       const b = this.roomBox, m = 0.6;
