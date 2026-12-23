@@ -237,7 +237,7 @@ export class FX {
     this.corpses.push({ rig, t: 0, dur, vel: vel ? vel.clone() : V(), tip: spin ? 1 : 0, scale: rig.root.scale.x, et: 0, color, pops, pt: 0.25 });
     if (this.corpses.length > 14) this.endCorpse(this.corpses.shift());
   }
-  endCorpse(c) { this.scene.remove(c.rig.root); }
+  endCorpse(c) { this.scene.remove(c.rig.root); c.rig.dispose?.(); }
 
   /* ---------------- health bars ---------------- */
   buildBars() {

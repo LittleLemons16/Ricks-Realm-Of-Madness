@@ -5,9 +5,10 @@
 // =============================================================================
 import * as THREE from 'three';
 import {
-  buildCharacter, blinkRig, buildWeapon, buildArmor, buildGadgetModel, buildMeeseeks, buildCar, buildTurret, buildStatic,
+  buildStatic,
   G, toonMaterial, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU,
 } from './models.js';
+import { buildCharacter, blinkRig, buildWeapon, buildArmor, buildGadgetModel, buildHelper, buildCar, buildTurret } from './cast.js';
 import { makePortal } from './world.js';
 
 /* ----------------------------------------------------------------------------
@@ -294,6 +295,8 @@ export class Player {
       this.armorParts = buildArmor(this.armor.id, this.rig.dims);
       for (const [bone, m] of Object.entries(this.armorParts)) (b[bone] || b.torso).add(m);
     }
+    this.rig.extras = [this.weaponMesh, this.gadgetMesh, ...Object.values(this.armorParts || {})].filter(Boolean);
+    for (const x of this.rig.extras) x.userData.setLod(this.rig.lod);
   }
 
   /* ---------------- per-frame ---------------- */
@@ -921,7 +924,7 @@ export class Player {
   dispose() {
     this.stopBeam();
     if (this.grapple) this.game.combat.removeRope(this.grapple.line);
-    this.game.scene.remove(this.root);
+    this.game.scene.remove(this.root); this.rig.dispose();
   }
 }
 export function vArr(v) { return [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)]; }
@@ -944,7 +947,7 @@ class Ally {
 class MeeseeksAlly extends Ally {
   constructor(game, owner, pos, power) {
     super(game, owner, 'meeseeks');
-    this.rig = buildMeeseeks(false); game.scene.add(this.rig.root);
+    this.rig = buildHelper(); game.scene.add(this.rig.root);
     this.pos.copy(pos); this.hp = 45 * power; this.life = 12; this.power = power; this.punchCd = 0; this.phase = Math.random() * 6;
     this.height = 2.0; this.target = null; this.retarget = 0;
     game.fx.smoke(pos.clone(), 8, 0xbfe8ff, 0.7);
@@ -976,7 +979,7 @@ class MeeseeksAlly extends Ally {
     b.legL.rotation.x = Math.sin(this.phase) * 0.8 * Math.min(1, sp / 6); b.legR.rotation.x = -b.legL.rotation.x;
     b.armL.rotation.x = this.punch > 0 ? -1.6 : -b.legL.rotation.x; b.armR.rotation.x = this.punch > 0 ? -1.6 : b.legL.rotation.x;
     b.armL.rotation.z = 0.3 + (sp < 1 ? Math.sin(this.game.time * 6) * 0.4 + 2.2 : 0); b.armR.rotation.z = -0.3 - (sp < 1 ? Math.sin(this.game.time * 6) * 0.4 + 2.2 : 0);
-    this.punch -= dt;
+    this.punch -= dt; blinkRig(this.rig, this.game.time, this.phase | 0);
     this.rig.material.emissive.setRGB(this.flash > 0 ? 0.5 : 0, this.flash > 0 ? 0.3 : 0, this.flash > 0 ? 0.3 : 0);
     this.rig.root.position.copy(this.pos); this.rig.root.rotation.y = this.yaw;
   }
@@ -986,7 +989,7 @@ class MeeseeksAlly extends Ally {
     this.game.fx.smoke(this.center().clone(), 16, 0xd8f0ff, 1.1);
     this.game.audio.play('poof', { pos: this.pos });
     this.game.say(Math.random() < 0.5 ? 'All done!' : 'Existence is pain!', { pos: this.pos.clone(), height: 2.2 }, '#6fc8f2');
-    this.game.scene.remove(this.rig.root);
+    this.game.scene.remove(this.rig.root); this.rig.dispose();
   }
 }
 class TurretAlly extends Ally {
@@ -1013,7 +1016,7 @@ class TurretAlly extends Ally {
       }
     } else this.rig.bones.head.rotation.y += dt;
   }
-  expire() { if (this.dead) return; this.dead = true; this.game.fx.shatter(this.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), [0xd8dde3, 0x5a6470, 0x5dff7a], 14, 5); this.game.audio.play('shatter', { pos: this.pos }); this.game.scene.remove(this.rig.root); }
+  expire() { if (this.dead) return; this.dead = true; this.game.fx.shatter(this.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), [0xd8dde3, 0x5a6470, 0x5dff7a], 14, 5); this.game.audio.play('shatter', { pos: this.pos }); this.game.scene.remove(this.rig.root); this.rig.dispose(); }
 }
 class DecoyAlly extends Ally {
   constructor(game, owner, pos) {
@@ -1028,13 +1031,13 @@ class DecoyAlly extends Ally {
   update(dt) {
     this.life -= dt;
     const b = this.rig.bones; b.armL.rotation.z = 2.4 + Math.sin(this.game.time * 10) * 0.5; b.armR.rotation.z = -2.4 - Math.sin(this.game.time * 10) * 0.5;
-    this.rig.root.rotation.y += dt * 2;
+    this.rig.root.rotation.y += dt * 2; blinkRig(this.rig, this.game.time, 4);
     if (this.life <= 0) this.expire();
   }
   expire() {
     if (this.dead) return; this.dead = true;
     this.game.combat.explosion(this.pos.clone(), 5.5, 65 * this.owner.stats.dmg, 'party', { color: 0xf3dc4b, owner: this.owner, knockUp: 8, noFriendly: true });
-    this.game.scene.remove(this.rig.root);
+    this.game.scene.remove(this.rig.root); this.rig.dispose();
   }
 }
 

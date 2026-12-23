@@ -119,7 +119,7 @@ const TOON_RIM = /* glsl */`
     .replace('#include <opaque_fragment>', TOON_RIM)
     .replace('#define TOON', '#define TOON\n#ifndef RIM_K\n#define RIM_K 0.16\n#define RIM_LO 0.62\n#define RIM_HI 0.92\n#endif');
   C.lights_fragment_begin = C.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
-    'getDirectionalLightInfo( directionalLight, directLight );\n#if defined( TOON ) && defined( USE_FOG )\n directLight.color *= 1.0 - atmosCloud(vFogWorld.xz);\n#endif');
+    'getDirectionalLightInfo( directionalLight, directLight );\n#if ( defined( TOON ) || defined( HERO ) ) && defined( USE_FOG )\n directLight.color *= 1.0 - atmosCloud(vFogWorld.xz);\n#endif');
 }
 /* ---- unlit "glow" materials output HDR values so bright emissives feed the bloom; dark colours are left alone ---- */
 {

@@ -4,7 +4,8 @@
 // with telegraphed attacks, health bars, shockwaves and the Cromulon rhythm phase.
 // =============================================================================
 import * as THREE from 'three';
-import { buildEnemy, blinkRig, buildBoss, G, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU } from './models.js';
+import { G, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU } from './models.js';
+import { buildEnemy, blinkRig, buildBoss } from './cast.js';
 
 export const ENEMY_TYPES = {
   gromflomite: { name: 'Gromflomite', hp: 42, speed: 4.6, dmg: 9, ai: 'ranged', radius: 0.5, range: 16, rate: 1.5, projSpeed: 30, color: 0xff3a5a, drops: { schmeckles: [3, 7], health: 0.12, parts: 0.15 } },
@@ -412,7 +413,7 @@ export class Enemy {
     this.root.scale.setScalar(damp(this.root.scale.x, targetScale, 8, dt));
   }
   syncRoot() { this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; }
-  dispose() { this.game.scene.remove(this.root); }
+  dispose() { this.game.scene.remove(this.root); this.rig.dispose(); }
 }
 
 /* ----------------------------------------------------------------------------
@@ -486,7 +487,7 @@ class BossPart {
     if (this.hp <= 0) { this.hp = 0; this.boss.partDied(this); }
     return a;
   }
-  dispose() { this.game.scene.remove(this.root); }
+  dispose() { this.game.scene.remove(this.root); this.rig.dispose(); }
 }
 
 export class Boss {
@@ -756,7 +757,8 @@ export class Boss {
         b.armL.rotation.x = -att * 1.8 + Math.sin(part.phase) * 0.2; b.armR.rotation.x = -att * 2.0 - Math.sin(part.phase) * 0.2;
         if (part.def.fly) { b.armL.rotation.z = 1.2 + Math.sin(part.phase * 2) * 0.4; b.armR.rotation.z = -1.2 - Math.sin(part.phase * 2) * 0.4; }
       }
-      if (b.back) b.back.rotation.x = Math.sin(part.phase * 2) * 0.25;
+      if (b.back) b.back.rotation.x = Math.sin(part.phase * 2) * 0.12;
+      blinkRig(part.rig, this.game.time, part.index + 2);
       if (b.jaw) { const open = part.anim > 0 ? 1 : 0.15 + Math.sin(this.game.time * 2) * 0.1; b.jaw.position.y = -5.2 * 0.38 - open * 0.9; }
       if (b.eyeL) { b.eyeL.rotation.y = Math.sin(this.game.time) * 0.2; b.eyeR.rotation.y = b.eyeL.rotation.y; }
       const flash = part.flashT > 0 ? 0.6 : 0, inv = this.invulnerable ? 0.15 + Math.sin(this.game.time * 10) * 0.1 : 0;

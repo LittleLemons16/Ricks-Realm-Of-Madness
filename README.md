@@ -148,8 +148,13 @@ fonts/                   Saira (variable font), SIL Open Font License, see fonts
 js/main.js               renderer, lighting, game loop, state machine,
                          interactions, loot/run flow, Operation Phoenix, localStorage saves
 js/input.js              keyboard/mouse + touch (virtual stick, buttons) + gamepad (standard mapping)
-js/models.js             procedural smooth high-segment characters, weapons, armor, bosses, props;
-                         toon gradient material + inverted-hull ink outlines
+models/models.bin        every sculpted model (heroes, enemies, bosses, weapons, armor, gadgets), compressed,
+                         three detail levels each; made by tools/bake
+js/assets.js             loads models.bin and builds posable rigs and static meshes from it
+js/heromat.js            the physically based surface shader those models use (skin, cloth, metal, fur...)
+js/cast.js               which model each character, enemy, weapon and item uses; blinking, coat tails,
+                         wings, springy parts and detail level by distance
+js/models.js             world props, toon material + ink outlines, shared math and noise helpers
 js/gfx.js                quality levels and the shared lighting/haze shader patches
 js/postfx.js             HDR post-processing: bloom, contact shadows, light shafts, grading, shockwaves
 js/environment.js        per-dimension looks: sky, planets, skyline, terrain material, grass, motes
@@ -167,7 +172,10 @@ js/story_multiplayer.js  procedural Web Audio SFX + music, story quests, run man
                          co-op networking (BroadcastChannel / WebSocket / WebRTC)
 js/ui.js                 HUD, menus, controller focus navigation, dynamic button glyphs
 server/relay.js          zero-dependency static server + RFC 6455 WebSocket relay
+tools/bake/              sculpting tools that write models/models.bin (only needed to change a model)
 ```
+
+**Changing a model:** the sculpts are code in `tools/bake/models/`. Run `npm install` once inside `tools/bake`, then `node bake.mjs <model id> ...` rebuilds those models and repacks `models/models.bin`. Raise the `?v=` number in `js/assets.js` so browsers fetch the new file.
 
 **Saving:** progress auto-saves every 30 seconds and whenever you leave or close the tab, including the run you're in. The pause menu has **🏠 Home** (back to the Garage; during a run it asks twice, because un-banked loot is lost), **⚙ Settings** and **💾 Save & Quit**. Save & Quit stores your current run, and the title screen then offers **Continue Run**.
 

@@ -1,0 +1,8 @@
+{
+  "name": "model-bake",
+  "private": true,
+  "type": "module",
+  "description": "Sculpts the game's models offline and writes models/models.bin. Not needed to run the game.",
+  "scripts": { "bake": "node bake.mjs" },
+  "devDependencies": { "meshoptimizer": "1.3.0" }
+}

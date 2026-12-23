@@ -4,9 +4,10 @@
 // =============================================================================
 import * as THREE from 'three';
 import {
-  G, PartBuilder, buildStatic, buildProp, buildCharacter, toonMaterial, addOutline,
+  G, PartBuilder, buildStatic, buildProp, toonMaterial, addOutline,
   fbm2, noise2, makeRng, clamp, lerp, smoothstep, TAU,
 } from './models.js';
+import { buildCharacter, blinkRig } from './cast.js';
 import { gfx, noiseTexture } from './gfx.js';
 import { wallMaterial, garageDecor, garageLights } from './stage.js';
 import { LOOKS, makeSky, makePlanet, makeSkyline, terrainMaterial, makeGrass, makeField, makeMotes } from './environment.js';
@@ -281,6 +282,7 @@ export class World {
 
   /* ---------------- lifecycle ---------------- */
   clear() {
+    for (const c of this.cells || []) { c.rig.root.removeFromParent(); c.rig.dispose(); } // their meshes are shared with every other copy
     this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material?.isShaderMaterial && o.material.name !== 'outline') o.material.dispose(); });
     this.scene.remove(this.root);
     this.root = new THREE.Group();
@@ -939,6 +941,7 @@ export class World {
     }
     // cells: captive allies idle bob
     for (const cell of this.cells) {
+      if (!cell.freed) blinkRig(cell.rig, SHARED_TIME.value, cell.id + 1);
       if (!cell.freed) { cell.rig.bones.armL.rotation.z = 2.6 + Math.sin(SHARED_TIME.value * 3) * 0.2; cell.rig.bones.armR.rotation.z = -2.6 - Math.sin(SHARED_TIME.value * 3) * 0.2; }
     }
     // pickups

@@ -19,7 +19,9 @@ import { Environment, sunVector } from './environment.js';
 import { Multiplayer, makeCode, cleanCode } from './multiplayer.js';
 import { TouchLayout } from './touch_layout.js';
 import { settingDefaults } from './settings_schema.js';
-import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
+import { setModelDetail, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
+import { buildCharacter, blinkRig, viewer } from './cast.js';
+import { loadModels } from './assets.js';
 
 /* ----------------------------------------------------------------------------
  * localStorage save manager
@@ -241,7 +243,7 @@ class Game {
   }
   previewCharacter(id) {
     if (this.previewId === id && this.previewRig) return;
-    if (this.previewRig) this.previewScene.remove(this.previewRig.root);
+    if (this.previewRig) { this.previewScene.remove(this.previewRig.root); this.previewRig.dispose(); }
     this.previewId = id;
     this.previewRig = buildCharacter(id);
     const h = this.previewRig.dims.height;
@@ -1150,6 +1152,7 @@ class Game {
     const { f, right, aimDir } = rig, camPos = rig.pos;
     const weight = this.cinema.mix(rig);
     rig.apply(rdt, this.camera, this.cinema._p, this.cinema._l, weight);
+    viewer.copy(this.camera.position);
     // local actions (camera-relative movement)
     const act = { move: { x: 0, z: 0 }, aimPoint: null, attack: false, jump: false, jumpHeld: false, dodge: false, special: false, alt: false, gadget: false, interact: false, interactHeld: false, swap: 0, slot: null, aiming: false };
     if (s) {
@@ -1194,13 +1197,16 @@ function showBootError(msg) {
   el.innerHTML = `<h2>Wubba lubba dub-dub… something broke.</h2><pre>${String(msg).replace(/</g, '&lt;')}</pre><p>Make sure you serve the folder over HTTP (not file://) and that cdn.jsdelivr.net is reachable for Three.js.</p>`;
 }
 window.addEventListener('error', (e) => { if (!window.__game) showBootError(e.message); });
-try {
+// The sculpted models arrive first (one compressed file); then the game starts.
+const bootBar = document.getElementById('boot-load');
+loadModels((k) => bootBar?.style.setProperty('--k', k.toFixed(3))).then(() => {
   window.__game = new Game();
   window.game = window.__game;
-} catch (e) {
-  console.error(e);
+  bootBar?.classList.add('done'); setTimeout(() => bootBar?.remove(), 600);
+}).catch((e) => {
+  console.error(e); bootBar?.remove();
   showBootError(e.stack || e.message);
-}
+});
 // Installable app (Add to Home Screen / Install): register the pass-through service worker.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
