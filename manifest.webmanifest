@@ -1,7 +1,7 @@
 {
   "name": "Rick's Realm of Madness",
   "short_name": "Realm of Madness",
-  "description": "A 3D cel-shaded open-world roguelike portal adventure.",
+  "description": "An open-world 3D roguelike across six broken realms.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

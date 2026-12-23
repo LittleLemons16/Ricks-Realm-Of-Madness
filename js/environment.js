@@ -18,39 +18,39 @@ const col = (h) => new THREE.Color(h);
  *   sun: [azimuth from -Z toward +X, elevation] in radians
  * ------------------------------------------------------------------------- */
 export const LOOKS = {
-  cronenberg: {
-    sun: [0.62, 0.36], sunColor: 0xffc49a, sunI: 3.3, haze: 0xffb48c, hazeK: 0.85, hemi: [0xb98fc0, 0x5a2434], hemiI: 1.25,
-    skyTop: 0x2c2350, skyMid: 0xa8506a, fog: 0xc9777a, zenith: 0x7c4468, near: 26, far: 430, height: [0.10, 0.0055, -3], maxHaze: 0.97,
-    cloudLit: 0xffc7a0, cloudDark: 0x6b3050, cover: 0.56, cloudScale: 0.55, cloudSpeed: 0.008, cloudShadow: 0.34,
-    ground: [0x50253a, 0x9a4c58, 0xd99a7c], trail: 0xc98f78, style: 0, skyline: 'flesh', skylineColor: 0x7a3a50,
-    grass: { root: 0x6a2438, tip: 0xe8a050, h: 0.62, w: 0.05, density: 0.62, bend: 0.5 }, motes: { color: 0xffd28a, n: 1, size: 2.4, rise: 0.35, swirl: 0.5, glow: 2.2 },
-    grade: { exposure: 1.02, contrast: 0.32, saturation: 1.12, shadowTint: [0.004, -0.004, 0.03], lightTint: [0.02, 0.006, -0.012], vignette: 0.38 },
+  mire: { // late sun through swamp mist
+    sun: [0.62, 0.36], sunColor: 0xffdf9a, sunI: 3.2, haze: 0xffe29a, hazeK: 0.85, hemi: [0x9cbcae, 0x2c3218], hemiI: 1.25,
+    skyTop: 0x173a40, skyMid: 0x6f9474, fog: 0x98a87a, zenith: 0x4f7468, near: 24, far: 400, height: [0.10, 0.0068, -3], maxHaze: 0.97,
+    cloudLit: 0xf6ebbc, cloudDark: 0x3f5a50, cover: 0.52, cloudScale: 0.55, cloudSpeed: 0.008, cloudShadow: 0.34,
+    ground: [0x2a3019, 0x53602e, 0x968e4c], trail: 0x7c6540, style: 0, skyline: 'bog', skylineColor: 0x3a4c36,
+    grass: { root: 0x2b3d1c, tip: 0xc6bc56, h: 0.66, w: 0.05, density: 0.78, bend: 0.5 }, motes: { color: 0xffe48a, n: 1, size: 2.4, rise: 0.35, swirl: 0.5, glow: 2.2 },
+    grade: { exposure: 1.02, contrast: 0.34, saturation: 1.1, shadowTint: [-0.006, 0.006, 0.014], lightTint: [0.018, 0.012, -0.014], vignette: 0.4 },
   },
-  gazorpazorp: {
-    sun: [-0.55, 0.30], sunColor: 0xffc070, sunI: 3.6, haze: 0xffc873, hazeK: 0.95, hemi: [0x8fb4c8, 0x6a2f12], hemiI: 1.2,
-    skyTop: 0x1f5a7a, skyMid: 0xe08a4a, fog: 0xe8a468, zenith: 0x9a8a80, near: 30, far: 470, height: [0.09, 0.0045, -4], maxHaze: 0.96,
-    cloudLit: 0xffe0a8, cloudDark: 0xb05a3c, cover: 0.66, cloudScale: 0.4, cloudSpeed: 0.006, cloudShadow: 0.22,
-    ground: [0x8a3a18, 0xc8682e, 0xf0b070], trail: 0xe8b078, style: 1, skyline: 'mesa', skylineColor: 0x9a4a2a,
-    grass: { root: 0x8a5020, tip: 0xf0d070, h: 0.5, w: 0.035, density: 0.3, bend: 0.8 }, motes: { color: 0xffe0a0, n: 0.8, size: 1.7, rise: 0.1, swirl: 1.6, glow: 1.4 },
-    grade: { exposure: 1.02, contrast: 0.34, saturation: 1.1, shadowTint: [-0.01, 0.006, 0.03], lightTint: [0.025, 0.012, -0.02], vignette: 0.34 },
+  saltglass: { // white salt, shallow teal pools, coral cliffs
+    sun: [-0.55, 0.34], sunColor: 0xffe0b8, sunI: 3.0, haze: 0xffe2c4, hazeK: 0.9, hemi: [0xa6dbe6, 0x4f7a78], hemiI: 1.15,
+    skyTop: 0x14608a, skyMid: 0x92ccd6, fog: 0xcfd9cf, zenith: 0x7db6c6, near: 32, far: 480, height: [0.09, 0.0042, -4], maxHaze: 0.95,
+    cloudLit: 0xfff1df, cloudDark: 0xc79a9c, cover: 0.6, cloudScale: 0.4, cloudSpeed: 0.006, cloudShadow: 0.24,
+    ground: [0x2f7f82, 0xb6bfae, 0xe9dcc4], trail: 0xd6ac8a, style: 1, skyline: 'mesa', skylineColor: 0xb0705e,
+    grass: { root: 0x2f7470, tip: 0xf0a282, h: 0.5, w: 0.035, density: 0.34, bend: 0.8 }, motes: { color: 0xfff2dc, n: 0.8, size: 1.7, rise: 0.1, swirl: 1.6, glow: 1.4 },
+    grade: { exposure: 0.95, contrast: 0.36, saturation: 1.12, shadowTint: [-0.008, 0.008, 0.026], lightTint: [0.016, 0.008, -0.010], vignette: 0.34 },
   },
-  gear: {
-    sun: [0.85, 0.42], sunColor: 0xffd9a0, sunI: 3.0, haze: 0xffd6a0, hazeK: 0.7, hemi: [0x9fc0dc, 0x3a3430], hemiI: 1.35,
-    skyTop: 0x2f4c68, skyMid: 0x90a8b4, fog: 0xa9b6bc, zenith: 0x6f8798, near: 24, far: 400, height: [0.11, 0.0065, -3], maxHaze: 0.97,
-    cloudLit: 0xf4e4cc, cloudDark: 0x5c6c7c, cover: 0.47, cloudScale: 0.5, cloudSpeed: 0.012, cloudShadow: 0.4,
-    ground: [0x3a4650, 0x647482, 0x9c9a90], trail: 0x8a7a62, style: 2, skyline: 'gears', skylineColor: 0x4a5a68,
-    grass: { root: 0x3c4a48, tip: 0xc8a050, h: 0.36, w: 0.03, density: 0.2, bend: 0.3 }, motes: { color: 0xffb040, n: 0.7, size: 1.6, rise: 0.9, swirl: 0.8, glow: 3.4 },
-    grade: { exposure: 1.03, contrast: 0.36, saturation: 1.12, shadowTint: [-0.006, 0.004, 0.022], lightTint: [0.022, 0.012, -0.014], vignette: 0.38 },
+  kiln: { // terracotta cavern country under furnace smoke
+    sun: [0.85, 0.40], sunColor: 0xffc488, sunI: 3.1, haze: 0xffb674, hazeK: 0.8, hemi: [0xd2a48c, 0x44210f], hemiI: 1.3,
+    skyTop: 0x38243c, skyMid: 0xc27c52, fog: 0xc88e68, zenith: 0x84565a, near: 24, far: 400, height: [0.11, 0.0062, -3], maxHaze: 0.97,
+    cloudLit: 0xffdab0, cloudDark: 0x60363a, cover: 0.47, cloudScale: 0.5, cloudSpeed: 0.012, cloudShadow: 0.4,
+    ground: [0x46241a, 0x8c4a30, 0xc68658], trail: 0x6c5040, style: 2, skyline: 'gears', skylineColor: 0x6c4034,
+    grass: { root: 0x523420, tip: 0xd2a04c, h: 0.36, w: 0.03, density: 0.2, bend: 0.3 }, motes: { color: 0xffa040, n: 0.8, size: 1.6, rise: 0.9, swirl: 0.8, glow: 3.4 },
+    grade: { exposure: 1.02, contrast: 0.36, saturation: 1.08, shadowTint: [0.002, 0.0, 0.020], lightTint: [0.022, 0.010, -0.014], vignette: 0.4 },
   },
-  froopy: {
+  chime: {
     sun: [0.7, 0.62], sunColor: 0xfff0d0, sunI: 3.1, haze: 0xffe6d8, hazeK: 0.55, hemi: [0xb8d8ff, 0x6ab07a], hemiI: 1.4,
     skyTop: 0x2f74e0, skyMid: 0x9cd0ff, fog: 0xcfe0ff, zenith: 0x8fbcff, near: 34, far: 520, height: [0.12, 0.0028, -5], maxHaze: 0.94,
     cloudLit: 0xffffff, cloudDark: 0xd0b4ec, cover: 0.5, cloudScale: 0.5, cloudSpeed: 0.009, cloudShadow: 0.3,
-    ground: [0x2f9a62, 0x62c878, 0xc8e08a], trail: 0xf4dca0, style: 3, skyline: 'candy', skylineColor: 0x8ab0e8,
+    ground: [0x2f9a62, 0x62c878, 0xc8e08a], trail: 0xf4dca0, style: 3, skyline: 'globes', skylineColor: 0x8ab0e8,
     grass: { root: 0x2a8a58, tip: 0xb4f08a, h: 0.6, w: 0.05, density: 1, bend: 0.7 }, motes: { color: 0xfff6c0, n: 1, size: 2.0, rise: 0.25, swirl: 0.9, glow: 1.7 },
     grade: { exposure: 1.0, contrast: 0.24, saturation: 1.14, shadowTint: [0.0, 0.0, 0.02], lightTint: [0.012, 0.008, 0.0], vignette: 0.24 },
   },
-  apocalypse: {
+  ashfall: {
     sun: [-0.7, 0.24], sunColor: 0xffb060, sunI: 3.3, haze: 0xffbe70, hazeK: 0.95, hemi: [0x98a890, 0x3a2a1c], hemiI: 1.15,
     skyTop: 0x3c4a4a, skyMid: 0xa89868, fog: 0xb8a070, zenith: 0x74786a, near: 20, far: 380, height: [0.10, 0.0075, -3], maxHaze: 0.97,
     cloudLit: 0xf8d8a0, cloudDark: 0x5a5648, cover: 0.44, cloudScale: 0.55, cloudSpeed: 0.014, cloudShadow: 0.42,
@@ -58,20 +58,20 @@ export const LOOKS = {
     grass: { root: 0x54452a, tip: 0xc0a860, h: 0.5, w: 0.035, density: 0.46, bend: 0.9 }, motes: { color: 0xffa050, n: 1, size: 1.5, rise: 0.5, swirl: 1.4, glow: 2.4 },
     grade: { exposure: 1.02, contrast: 0.38, saturation: 1.0, shadowTint: [-0.008, 0.006, 0.014], lightTint: [0.026, 0.014, -0.02], vignette: 0.44 },
   },
-  citadel: {
+  nullspire: {
     sun: [0.5, 0.5], sunColor: 0xc4d4ff, sunI: 2.9, haze: 0x6a9aff, hazeK: 0.45, hemi: [0x8aa4f0, 0x3a4668], hemiI: 1.7,
     skyTop: 0x04061a, skyMid: 0x1a2c66, fog: 0x2c4078, zenith: 0x141c44, near: 34, far: 440, height: [0.14, 0.006, -1], maxHaze: 0.94,
     cloudLit: 0x5a78d0, cloudDark: 0x101838, cover: 0.62, cloudScale: 0.35, cloudSpeed: 0.004, cloudShadow: 0.2, stars: 1,
-    ground: [0x4a5668, 0x66748a, 0x8494aa], trail: 0x8a98b0, style: 5, skyline: 'citadel', skylineColor: 0x2a3a6a,
-    grass: null, motes: { color: 0x70ff90, n: 0.7, size: 1.6, rise: 0.4, swirl: 0.4, glow: 3.0 },
+    ground: [0x4a5668, 0x66748a, 0x8494aa], trail: 0x8a98b0, style: 5, skyline: 'nullspire', skylineColor: 0x2a3a6a,
+    grass: null, motes: { color: 0xb49aff, n: 0.7, size: 1.6, rise: 0.4, swirl: 0.4, glow: 3.0 },
     grade: { exposure: 1.1, contrast: 0.34, saturation: 1.14, shadowTint: [0.0, 0.004, 0.03], lightTint: [0.0, 0.01, 0.02], vignette: 0.4, bloom: 0.65 },
   },
-  title: { // an alien outcrop at dusk, lit by the portal
+  title: { // an alien outcrop at dusk, lit by an open rift
     sun: [0.62, 0.10], sunColor: 0xffb27a, sunI: 2.0, haze: 0xff8a5a, hazeK: 0.75, hemi: [0x6a86c8, 0x243a34], hemiI: 1.25,
     skyTop: 0x050a22, skyMid: 0x2a3a74, fog: 0x54567c, zenith: 0x1c2450, near: 30, far: 420, height: [0.16, 0.010, -2], maxHaze: 0.92,
     cloudLit: 0xff9a78, cloudDark: 0x2a2450, cover: 0.50, cloudScale: 0.45, cloudSpeed: 0.004, cloudShadow: 0, stars: 1,
     ground: [0x2c3440, 0x46505c, 0x6a7078], trail: 0x6a6a70, style: 4, skyline: 'mesa', skylineColor: 0x3a3a60,
-    grass: { root: 0x1d3a3a, tip: 0x5aa08a, h: 0.42, w: 0.030, density: 0.85, bend: 0.8 }, motes: { color: 0x8dff70, n: 1, size: 1.4, rise: 0.35, swirl: 0.5, glow: 3.0 },
+    grass: { root: 0x232c3e, tip: 0x8a86a0, h: 0.42, w: 0.030, density: 0.85, bend: 0.8 }, motes: { color: 0xffc070, n: 1, size: 1.4, rise: 0.35, swirl: 0.5, glow: 3.0 },
     grade: { exposure: 1.06, contrast: 0.36, saturation: 1.14, shadowTint: [0.0, 0.008, 0.026], lightTint: [0.012, 0.006, -0.004], vignette: 0.46, bloom: 0.6 },
   },
   hub: {
@@ -175,22 +175,22 @@ export function makePlanet(color, L, r, ring) {
  * three layers deep, dissolving into the haze.
  * ------------------------------------------------------------------------- */
 const SKY_SHAPE = {
-  flesh: `float shape(vec2 p, float sd){ float h = 16.0 + 26.0 * N(p.x * 0.0016 + sd).r + 10.0 * N(p.x * 0.006 + sd).g; float c = floor(p.x / 74.0), f = fract(p.x / 74.0) - 0.5; float r = R(c + sd * 9.0); float bend = sin(p.y * 0.055 + r * 9.0) * 7.0; float w = 5.0 + r * 5.0 + 3.0 * sin(p.y * 0.21 + r * 20.0); float th = 40.0 + r * 75.0; float t = max(abs(f * 74.0 + (r - 0.5) * 30.0 + bend) - w * (1.25 - 0.6 * p.y / th), p.y - th); float bulb = length(vec2(f * 74.0 + (r - 0.5) * 30.0 + sin(th * 0.055 + r * 9.0) * 7.0, p.y - th)) - (7.0 + r * 9.0); return max(h - p.y, max(-t, -bulb)); }`,
+  bog: `float shape(vec2 p, float sd){ float h = 16.0 + 26.0 * N(p.x * 0.0016 + sd).r + 10.0 * N(p.x * 0.006 + sd).g; float c = floor(p.x / 74.0), f = fract(p.x / 74.0) - 0.5; float r = R(c + sd * 9.0); float bend = sin(p.y * 0.055 + r * 9.0) * 7.0; float w = 5.0 + r * 5.0 + 3.0 * sin(p.y * 0.21 + r * 20.0); float th = 40.0 + r * 75.0; float t = max(abs(f * 74.0 + (r - 0.5) * 30.0 + bend) - w * (1.25 - 0.6 * p.y / th), p.y - th); float bulb = length(vec2(f * 74.0 + (r - 0.5) * 30.0 + sin(th * 0.055 + r * 9.0) * 7.0, p.y - th)) - (7.0 + r * 9.0); return max(h - p.y, max(-t, -bulb)); }`,
   mesa: `float shape(vec2 p, float sd){ float h = 10.0 + 18.0 * N(p.x * 0.0014 + sd).r; float n = N(p.x * 0.0021 + sd * 1.7).r; float m = smoothstep(0.50, 0.545, n) * (44.0 + 34.0 * step(0.60, n)) + 5.0 * N(p.x * 0.02 + sd).g; float c = floor(p.x / 96.0), f = abs(fract(p.x / 96.0) - 0.5) * 96.0; float r = R(c + sd * 5.0); float sp = step(0.45, r) * (60.0 + 80.0 * r) * pow(max(0.0, 1.0 - f / (9.0 + r * 10.0)), 0.75); return max(h + m, sp) - p.y; }`,
   gears: `float shape(vec2 p, float sd){ float h = 12.0 + 10.0 * N(p.x * 0.002 + sd).r + 9.0 * step(0.5, R(floor(p.x / 17.0) + sd)); float c = floor(p.x / 130.0); float r = R(c + sd * 7.0); vec2 q = vec2((fract(p.x / 130.0) - 0.5) * 130.0, p.y - 14.0 - r * 16.0); float a = atan(q.y, q.x) + time * (r > 0.5 ? 0.03 : -0.03); float rad = 34.0 + r * 28.0; float teeth = rad + 5.0 * smoothstep(-0.25, 0.25, sin(a * 14.0)); float l = length(q); float g = min(teeth - l, max(l - rad * 0.72, min(rad * 0.24 - l, 99.0))); g = max(g, 3.0 - abs(sin(a * 2.5)) * l * 0.35 - step(rad * 0.8, l) * 99.0); float c2 = floor(p.x / 58.0); float r2 = R(c2 + sd * 3.0); float ch = step(0.55, r2) * (4.0 + r2 * 3.0) - abs(fract(p.x / 58.0) - 0.5) * 58.0; ch = min(ch, 50.0 + r2 * 40.0 - p.y); return max(max(h - p.y, g), ch); }`,
-  candy: `float shape(vec2 p, float sd){ float h = 14.0 + 46.0 * pow(N(p.x * 0.0011 + sd).r, 1.4) + 8.0 * sin(p.x * 0.013 + sd * 8.0); float c = floor(p.x / 88.0); float r = R(c + sd * 4.0); vec2 q = vec2((fract(p.x / 88.0) - 0.5) * 88.0 + (r - 0.5) * 30.0, p.y - 44.0 - r * 44.0); float ball = (9.0 + r * 11.0) - length(q); float stick = min(1.6 - abs(q.x), -q.y); return max(h - p.y, step(0.35, r) * max(ball, stick) - step(r, 0.35) * 99.0); }`,
+  globes: `float shape(vec2 p, float sd){ float h = 14.0 + 46.0 * pow(N(p.x * 0.0011 + sd).r, 1.4) + 8.0 * sin(p.x * 0.013 + sd * 8.0); float c = floor(p.x / 88.0); float r = R(c + sd * 4.0); vec2 q = vec2((fract(p.x / 88.0) - 0.5) * 88.0 + (r - 0.5) * 30.0, p.y - 44.0 - r * 44.0); float ball = (9.0 + r * 11.0) - length(q); float stick = min(1.6 - abs(q.x), -q.y); return max(h - p.y, step(0.35, r) * max(ball, stick) - step(r, 0.35) * 99.0); }`,
   ruins: `float shape(vec2 p, float sd){ float h = 7.0 + 8.0 * N(p.x * 0.004 + sd).r; float c = floor(p.x / 24.0), f = fract(p.x / 24.0); float r = R(c + sd * 11.0), r2 = R(c * 1.7 + sd); float top = step(0.32, r) * (18.0 + 92.0 * r * r2 + 6.0) - 14.0 * N(vec2(p.x * 0.012, r)).g * r2 - 10.0 * abs(f - r2) * step(0.6, r2); float w = min(f, 1.0 - f) * 24.0 - 0.8 - r2 * 3.0; float b = min(top - p.y, w); return max(h - p.y, b); }`,
-  citadel: `float shape(vec2 p, float sd){ float h = 10.0 + 8.0 * step(0.5, R(floor(p.x / 30.0) + sd)); float c = floor(p.x / 38.0); float r = R(c + sd * 3.0), r2 = R(c * 2.3 + sd); float x = abs(fract(p.x / 38.0) - 0.5) * 38.0; float th = 30.0 + 130.0 * r * r2; float w = (5.0 + 9.0 * r2) * (p.y > th * 0.62 ? 0.62 : 1.0) * (p.y > th * 0.88 ? 0.35 : 1.0); float t = min(w - x, th - p.y); float disc = min(w * 2.0 + 4.0 - x, 2.4 - abs(p.y - th * 0.62)); return max(h - p.y, max(t, step(0.5, r) * disc - step(r, 0.5) * 99.0)); }`,
+  nullspire: `float shape(vec2 p, float sd){ float h = 10.0 + 8.0 * step(0.5, R(floor(p.x / 30.0) + sd)); float c = floor(p.x / 38.0); float r = R(c + sd * 3.0), r2 = R(c * 2.3 + sd); float x = abs(fract(p.x / 38.0) - 0.5) * 38.0; float th = 30.0 + 130.0 * r * r2; float w = (5.0 + 9.0 * r2) * (p.y > th * 0.62 ? 0.62 : 1.0) * (p.y > th * 0.88 ? 0.35 : 1.0); float t = min(w - x, th - p.y); float disc = min(w * 2.0 + 4.0 - x, 2.4 - abs(p.y - th * 0.62)); return max(h - p.y, max(t, step(0.5, r) * disc - step(r, 0.5) * 99.0)); }`,
   suburb: `float shape(vec2 p, float sd){ float h = 12.0 + 30.0 * N(p.x * 0.0012 + sd).r; float t = 9.0 * N(p.x * 0.01 + sd).r + 5.0 * abs(sin(p.x * 0.13 + 4.0 * N(p.x * 0.004).r)); return h + t - p.y; }`,
 };
 export function makeSkyline(L, seed) {
   const g = new THREE.Group();
-  const glow = { ruins: 0, citadel: 1, gears: 0.6 }[L.skyline] || 0;
+  const glow = { ruins: 0, nullspire: 1, gears: 0.6 }[L.skyline] || 0;
   [[265, 170, 0.0], [350, 215, 0.37], [470, 270, 0.71]].forEach(([r, h, k], i) => {
     const per = Math.round(TAU * r);
     const m = new THREE.ShaderMaterial({
       uniforms: { atmos: { value: ATMOS }, tNoise: { value: noiseTexture() }, time: TIME, base: { value: col(L.skylineColor).multiplyScalar(1 - i * 0.05) }, fogC: { value: col(L.fog) }, zenith: { value: col(L.zenith) }, haze: { value: col(L.haze) }, sunC: { value: col(L.sunColor) },
-        P: { value: new THREE.Vector4(per, h, k + (seed % 97) / 97, [0.30, 0.52, 0.74][i]) }, glow: { value: glow }, lite: { value: col(L.skyline === 'citadel' ? 0x7dffb0 : 0xffb860) } },
+        P: { value: new THREE.Vector4(per, h, k + (seed % 97) / 97, [0.30, 0.52, 0.74][i]) }, glow: { value: glow }, lite: { value: col(L.skyline === 'nullspire' ? 0xb79bff : 0xffb860) } },
       vertexShader: `varying vec2 vU; varying vec3 vW; void main(){ vU = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */`
         uniform sampler2D tNoise; uniform float time, glow; uniform vec4 P; uniform vec3 base, fogC, zenith, haze, sunC, lite; varying vec2 vU; varying vec3 vW;
@@ -226,9 +226,9 @@ export function makeSkyline(L, seed) {
  * relief and a per-world surface style, all evaluated per pixel.
  * ------------------------------------------------------------------------- */
 const STYLE = [
-  /* 0 flesh: veins, wet sheen, pores */ `
+  /* 0 peat: wet channels, sheen, bubbles */ `
     float vein = smoothstep(0.80, 0.97, tn(wp * 0.017).b) * 0.7 + smoothstep(0.83, 0.96, tn(wp * 0.055 + 0.3).b) * 0.5;
-    c = mix(c, c * vec3(0.50, 0.24, 0.34), vein * (1.0 - slope) * near1); relief -= vein * 0.8; gloss = 0.35 * smoothstep(0.45, 0.75, n1);
+    c = mix(c, c * vec3(0.34, 0.40, 0.30), vein * (1.0 - slope) * near1); relief -= vein * 0.8; gloss = 0.35 * smoothstep(0.45, 0.75, n1);
     float pore = smoothstep(0.10, 0.0, tn(wp * 0.21).a) * near0; c *= 1.0 - pore * 0.22; relief -= pore * 0.5;`,
   /* 1 sand: wind ripples + cracked pans in the lows */ `
     float rp = sin(dot(wp, vec2(0.83, 0.55)) * 3.4 + n1 * 16.0 + n2 * 4.0) * 0.5 + 0.5; float sandy = smoothstep(0.42, 0.62, n1) * (1.0 - slope);
@@ -247,13 +247,13 @@ const STYLE = [
     float crk = smoothstep(0.16, 0.02, tn(wp * 0.034).a) * 0.9 + smoothstep(0.14, 0.0, tn(wp * 0.11 + 0.4).a) * 0.35 * near0; float dry = smoothstep(0.36, 0.58, n1) * (1.0 - slope);
     c = mix(c, c * 0.55, clamp(crk, 0.0, 1.0) * dry * near1); relief -= crk * dry; c = mix(c, vec3(0.34, 0.31, 0.27), smoothstep(0.58, 0.74, tn(wp * 0.024 + 0.7).r) * 0.45);
     c = mix(c, c * vec3(0.78, 1.0, 0.55), smoothstep(0.60, 0.72, n2) * 0.5);`,
-  /* 5 citadel plaza: tiles + light seams */ `
+  /* 5 nullspire plaza: tiles + light seams */ `
     vec2 cell = wp / 4.0; vec2 f = abs(fract(cell) - 0.5); float seam = smoothstep(0.468, 0.482, max(f.x, f.y)); float id = fract(sin(dot(floor(cell), vec2(12.9, 78.2))) * 437.5);
     c *= 0.84 + id * 0.24; c = mix(c, c * 0.42, seam); relief -= seam; gloss = 0.7;
-    vec2 g = abs(fract(wp / 24.0) - 0.5); float ln = smoothstep(0.4925, 0.4965, max(g.x, g.y)); float run = smoothstep(0.86, 1.0, sin((g.x > g.y ? wp.y : wp.x) * 0.11 - time * 1.6)); glowC += vec3(0.16, 1.0, 0.36) * ln * (0.55 + 2.6 * run);`,
+    vec2 g = abs(fract(wp / 24.0) - 0.5); float ln = smoothstep(0.4925, 0.4965, max(g.x, g.y)); float run = smoothstep(0.86, 1.0, sin((g.x > g.y ? wp.y : wp.x) * 0.11 - time * 1.6)); glowC += vec3(0.62, 0.36, 1.0) * ln * (0.55 + 2.6 * run);`,
   /* 6 lawn */ `
     float bl = tn(wp * 0.7).g; c *= 0.86 + bl * 0.34; float mow = step(0.0, sin(wp.x * 1.4)); c *= 0.95 + mow * 0.10; relief += bl * 0.6 * near0;`,
-  /* 7 garage concrete: trowel mottling, joints, stains, tyre marks */ `
+  /* 7 workshop concrete: trowel mottling, joints, stains, tyre marks */ `
     c *= 0.86 + 0.26 * n2 + 0.10 * (n3 - 0.5); vec2 f = abs(fract((wp + vec2(0.0, 1.0)) / vec2(7.0, 5.5)) - 0.5) * vec2(7.0, 5.5); float j = smoothstep(0.045, 0.02, min(3.5 - f.x, 2.75 - f.y)); c *= 1.0 - 0.55 * j; relief -= j * 1.4;
     float st = smoothstep(0.60, 0.78, tn(wp * 0.05 + 0.23).r) * 0.45 + smoothstep(2.2, 0.4, length(wp - vec2(-3.4, 3.2)) + n2 * 1.6) * 0.62; c *= 1.0 - st * 0.72; gloss = 0.30 + st * 0.9;
     float crk = smoothstep(0.035, 0.0, tn(wp * 0.018 + 0.1).a) * smoothstep(0.5, 0.7, n1); c *= 1.0 - crk * 0.5;

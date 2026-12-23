@@ -1,5 +1,5 @@
 // =============================================================================
-// ui.js — HUD, menus (title, character select, inventory/gear, garage
+// ui.js — HUD, menus (title, character select, inventory/gear, workshop
 // stations, co-op lobby, settings, controls, quest log), dynamic button prompts
 // that auto-switch between Keyboard / Touch / Xbox / PlayStation glyphs, and a
 // spatial focus system so every menu is navigable with a controller.
@@ -26,8 +26,8 @@ export function glyphHTML(action, set) {
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-const BUFF_ICON = { flask: 'flask', speed: 'bolt', haste: 'fast', plumbus_dmg: 'plumbus', plumbus_shield: 'shield', soar: 'launch' };
-const TIPS = ['Hold aim to steady your shots and see further.', 'Shoot red barrels and crystals: the blast hurts everything nearby.', 'Dodge through an attack to take no damage.', 'Clear every camp to wake the Dimension Boss.', 'Scrap spare gear for parts, then spend them in the Garage.', 'Stronger gear unlocks as your level goes up.', 'Hold jump while falling to glide.', 'Your head start in every fight: shoot first, from range.'];
+const BUFF_ICON = { flask: 'flask', speed: 'bolt', haste: 'fast', gourd_dmg: 'lucky_gourd', gourd_shield: 'shield', soar: 'launch' };
+const TIPS = ['Hold aim to steady your shots and see further.', 'Shoot red barrels and crystals: the blast hurts everything nearby.', 'Dodge through an attack to take no damage.', 'Clear every camp to wake the Realm Boss.', 'Scrap spare gear for parts, then spend them at the Workbench.', 'Stronger gear unlocks as your level goes up.', 'Hold jump while falling to glide.', 'Your head start in every fight: shoot first, from range.'];
 
 export class UI {
   constructor(game) {
@@ -160,8 +160,8 @@ export class UI {
     cont.classList.toggle('hidden', !sr);
     cont.classList.toggle('default-focus', !!sr); play.classList.toggle('default-focus', !sr);
     play.classList.toggle('primary', !sr);
-    if (sr) cont.textContent = `⏵ Continue Run — ${sr.dimName || 'Dimension'} · Depth ${sr.spec.depth}`;
-    this.$('title-sub').textContent = save.story.complete ? `Level ${save.level || 1} · Multiverse saved. Endless madness awaits.` : `Level ${save.level || 1} · Story: ${STORY[Math.min(save.story.chapter, STORY.length - 1)].title}`;
+    if (sr) cont.textContent = `⏵ Continue Run — ${sr.dimName || 'Run'} · Depth ${sr.spec.depth}`;
+    this.$('title-sub').textContent = save.story.complete ? `Level ${save.level || 1} · Every lantern lit. Endless madness awaits.` : `Level ${save.level || 1} · Story: ${STORY[Math.min(save.story.chapter, STORY.length - 1)].title}`;
     this.$('title-char').textContent = CHARACTERS[save.selectedChar].name;
     { const mp = this.game.mp; this.$('title-coop').textContent = mp.inParty ? `· ${mp.party.members.length}/4 in lobby` : '· friends & private parties'; }
   }
@@ -173,7 +173,7 @@ export class UI {
       const c = CHARACTERS[id], unlocked = !!save.unlocked[id];
       return `<button class="char-card focusable ${id === save.selectedChar ? 'selected default-focus' : ''} ${unlocked ? '' : 'locked'}" data-cmd="charPick" data-arg="${id}" data-hover="char:${id}" style="--accent:${c.color}">
         <div class="face">${this.face(id)}</div><div class="char-name">${esc(c.name)}</div><div class="char-title">${esc(c.title)}</div>
-        ${unlocked ? (id === save.selectedChar ? '<div class="char-tag">SELECTED</div>' : '') : `<div class="char-tag lock">🔒 ${c.unlock?.seeds || 0} Mega Seeds${c.unlock?.rescue ? ' or rescue' : ''}</div>`}</button>`;
+        ${unlocked ? (id === save.selectedChar ? '<div class="char-tag">SELECTED</div>' : '') : `<div class="char-tag lock">🔒 ${c.unlock?.seeds || 0} Star Seeds${c.unlock?.rescue ? ' or rescue' : ''}</div>`}</button>`;
     }).join('');
     this.renderCharDetail(sel);
   }
@@ -187,11 +187,11 @@ export class UI {
       <li><b>${glyphHTML('special', this.glyphSet)} ${esc(c.special.name)}</b> <span class="muted">(${c.special.cd}s)</span></li>
       <li><b>${glyphHTML('alt', this.glyphSet)} ${esc(c.alt.name)}</b> <span class="muted">(${c.alt.cd}s)</span></li>
       <li class="muted">Passive: ${esc(c.passive)}</li>${c.signature ? `<li class="muted">Signature weapon: ${esc(WEAPONS[c.signature].name)}</li>` : ''}</ul>
-      <p class="muted">Mega Seeds: <b>${save.megaSeeds}</b></p>`;
+      <p class="muted">Star Seeds: <b>${save.starSeeds}</b></p>`;
     const btn = this.$('char-confirm');
     btn.dataset.arg = id;
-    btn.textContent = unlocked ? (save.selectedChar === id ? 'Selected ✓' : 'Select Character') : `Unlock (${c.unlock?.seeds} Mega Seeds)`;
-    btn.disabled = !unlocked && save.megaSeeds < (c.unlock?.seeds || 0);
+    btn.textContent = unlocked ? (save.selectedChar === id ? 'Selected ✓' : 'Select Character') : `Unlock (${c.unlock?.seeds} Star Seeds)`;
+    btn.disabled = !unlocked && save.starSeeds < (c.unlock?.seeds || 0);
     this.game.previewCharacter(id);
   }
   render_inventory() {
@@ -205,9 +205,9 @@ export class UI {
     this.$('inv-loadout').innerHTML = `<h3>Equipped</h3>
       <div class="slots">${[0, 1, 2, 3].map((i) => slot(inv.weapons[i], 'weapon', 'invSlot', i, 'Weapon ' + (i + 1), st.slot === i)).join('')}</div>
       <div class="slots two">${slot(inv.gadget, 'gadget', 'invUnequip', 'gadget', 'Gadget')}${slot(inv.armor, 'armor', 'invUnequip', 'armor', 'Armor')}</div>
-      <p class="muted small">Select a weapon slot, then pick a weapon to place it there. ${inv.inRun ? 'Items found this run are <b>lost on death</b> unless you portal home.' : 'Your stash is safe in the Garage.'}</p>`;
+      <p class="muted small">Select a weapon slot, then pick a weapon to place it there. ${inv.inRun ? 'Items found this run are <b>lost on death</b> unless you take the way home.' : 'Your stash is safe in the Yard.'}</p>`;
     const items = inv.items;
-    this.$('inv-items').innerHTML = `<h3>${inv.inRun ? 'Backpack (this run)' : 'Garage Stash'} <span class="muted">${items.length} items</span></h3>
+    this.$('inv-items').innerHTML = `<h3>${inv.inRun ? 'Backpack (this run)' : 'Yard Stash'} <span class="muted">${items.length} items</span></h3>
       <div class="item-list">${items.length ? items.map((it) => {
         const r = RARITIES[it.rarity];
         return `<div class="item-row"><button class="item focusable ${itemReqLevel(it) > g.playerLevel() ? 'lvlocked' : ''}" data-cmd="invEquip" data-arg="${it.uid}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="kind">${it.kind}</span> ${it.kind === 'weapon' ? '' : icon(it.id)} ${esc(itemName(it))}</button><button class="scrap focusable" data-cmd="invScrap" data-arg="${it.uid}" data-hover="item:${it.uid}" title="Scrap for parts">⚙ ${scrapValue(it)}</button></div>`;
@@ -233,18 +233,18 @@ export class UI {
     const inRun = this.game.run.active;
     const home = this.$('pause-home');
     home.dataset.confirm = ''; home.textContent = inRun ? "🏠 Home (lose run loot)" : '🏠 Home';
-    home.title = inRun ? 'Leave the run and go back to the Garage. Use the portal home after the boss to keep loot.' : '';
+    home.title = inRun ? 'Leave the run and go back to the Lantern Yard. Use the way home after the boss to keep loot.' : '';
     const g = this.game, lv = g.playerLevel();
     const nexts = [...Object.values(ABILITY_UNLOCKS), ...Object.values(ITEM_LEVELS)].filter((n) => n > lv);
     const hint = lv >= MAX_LEVEL ? 'Max level!' : `Level ${lv} · ${g.save.data.xp}/${xpToNext(lv)} XP${nexts.length ? ` · next unlock at level ${Math.min(...nexts)}` : ''}`;
-    this.$('pause-sub').textContent = `${inRun ? `${g.world.dim.name} · Depth ${g.run.depth}` : "Rick's Garage"} — ${hint}`;
+    this.$('pause-sub').textContent = `${inRun ? `${g.world.dim.name} · Depth ${g.run.depth}` : 'The Lantern Yard'} — ${hint}`;
   }
   render_upgrades() {
     const g = this.game, save = g.save.data, up = save.upgrades;
     const rows = g.upgradeList().map((u) => `<div class="up-row"><div><b>${esc(u.name)}</b> <span class="muted">Lv ${u.level}/${u.max}</span><div class="muted small">${esc(u.desc)}</div></div>
-      <button class="focusable buy" data-cmd="buyUpgrade" data-arg="${u.key}" ${u.level >= u.max || save.schmeckles < u.cost || save.parts < u.parts ? 'disabled' : ''}>${u.level >= u.max ? 'MAX' : `${u.cost} 🪙${u.parts ? ` + ${u.parts} ⚙` : ''}`}</button></div>`).join('');
+      <button class="focusable buy" data-cmd="buyUpgrade" data-arg="${u.key}" ${u.level >= u.max || save.glints < u.cost || save.parts < u.parts ? 'disabled' : ''}>${u.level >= u.max ? 'MAX' : `${u.cost} 🪙${u.parts ? ` + ${u.parts} ⚙` : ''}`}</button></div>`).join('');
     this.$('upgrade-list').innerHTML = rows;
-    this.$('upgrade-wallet').innerHTML = `🪙 <b>${save.schmeckles}</b> Schmeckles &nbsp; ⚙ <b>${save.parts}</b> Parts &nbsp; 🌱 <b>${save.megaSeeds}</b> Mega Seeds`;
+    this.$('upgrade-wallet').innerHTML = `🪙 <b>${save.glints}</b> Glints &nbsp; ⚙ <b>${save.parts}</b> Parts &nbsp; 🌱 <b>${save.starSeeds}</b> Star Seeds`;
   }
   render_missions() {
     const g = this.game, save = g.save.data;
@@ -252,16 +252,16 @@ export class UI {
       const done = i < save.story.chapter || (save.story.complete && i === STORY.length - 1);
       const can = g.quests.canStartChapter(i);
       const boss = BOSS_TYPES[ch.boss];
-      const lockMsg = ch.requires && save.story.keycards.length < ch.requires ? `Requires ${ch.requires} keycards` : 'Locked';
+      const lockMsg = ch.requires && save.story.keycards.length < ch.requires ? `Requires ${ch.requires} Spire Keys` : 'Locked';
       return `<button class="mission focusable ${done ? 'done' : ''} ${i === save.story.chapter && !save.story.complete ? 'default-focus' : ''}" data-cmd="startStory" data-arg="${i}" ${can ? '' : 'disabled'}>
         <div class="m-title">${esc(ch.title)} ${done ? '✓' : ''}</div><div class="muted small">${esc(ch.intro)}</div><div class="m-boss">Boss: ${esc(boss.name)}${ch.keycard ? ` · Reward: ${esc(ch.keycard)}` : ''}${can ? '' : ` · 🔒 ${lockMsg}`}</div></button>`;
     }).join('');
     const lv = g.playerLevel();
     const bounties = '<h3 class="m-sec">🎯 Side Bounties <span class="muted small">repeatable, unlocked by level</span></h3>' + BOUNTIES.map((b, i) => {
       const can = lv >= b.minLevel, n = (save.bounties || {})[b.id] || 0;
-      return `<button class="mission focusable ${n ? 'done' : ''}" data-cmd="startBounty" data-arg="${i}" ${can ? '' : 'disabled'}><div class="m-title">${esc(b.title)} ${n ? `✓×${n}` : ''}</div><div class="muted small">${esc(b.intro)}</div><div class="m-boss">Boss: ${esc(BOSS_TYPES[b.boss].name)} · Reward: 🪙${b.schmeckles}${b.seeds ? ` 🌱${b.seeds}` : ''}${can ? '' : ` · 🔒 Level ${b.minLevel}`}</div></button>`;
+      return `<button class="mission focusable ${n ? 'done' : ''}" data-cmd="startBounty" data-arg="${i}" ${can ? '' : 'disabled'}><div class="m-title">${esc(b.title)} ${n ? `✓×${n}` : ''}</div><div class="muted small">${esc(b.intro)}</div><div class="m-boss">Boss: ${esc(BOSS_TYPES[b.boss].name)} · Reward: 🪙${b.glints}${b.seeds ? ` 🌱${b.seeds}` : ''}${can ? '' : ` · 🔒 Level ${b.minLevel}`}</div></button>`;
     }).join('');
-    this.$('mission-list').innerHTML = list + bounties + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Portal Run</div><div class="muted small">Randomised dimensions, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
+    this.$('mission-list').innerHTML = list + bounties + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Run</div><div class="muted small">Randomised realms, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
   }
   render_mp() {
     const g = this.game, mp = g.mp, d = mp.data, party = mp.party, host = mp.role === 'host';
@@ -276,7 +276,7 @@ export class UI {
     if (party) {
       const rows = party.members.map((m) => `<li><span>${m.code === party.hostCode ? '👑 ' : ''}<b>${esc(m.name)}</b> <span class="muted small">${esc(m.code)}</span></span>${host && m.code !== d.code && !started ? `<button class="focusable ghost" data-cmd="mpKick" data-arg="${m.code}">Remove</button>` : ''}</li>`).join('');
       left.push(`<div class="panel inset"><h3>${esc(party.name)} — ${party.members.length}/4</h3><ul class="mp-list">${rows || '<li class="muted">Connecting to the host…</li>'}</ul>
-        ${host ? `<div class="row"><button class="focusable primary default-focus" data-cmd="mpStart" ${started ? 'disabled' : ''}>▶ Play — go to Rick's Garage</button></div><p class="muted small">Progress in this party (levels, gear, story, bounties) is saved only with this group and never touches your single-player save.</p>` : '<p class="muted small">Waiting for the host to press Play…</p>'}
+        ${host ? `<div class="row"><button class="focusable primary default-focus" data-cmd="mpStart" ${started ? 'disabled' : ''}>▶ Play — go to the Lantern Yard</button></div><p class="muted small">Progress in this party (levels, gear, story, bounties) is saved only with this group and never touches your single-player save.</p>` : '<p class="muted small">Waiting for the host to press Play…</p>'}
         <div class="row"><button class="focusable" data-cmd="mpLeave">${started ? 'Leave party' : 'Leave lobby'}</button></div></div>`);
     } else {
       const saved = Object.entries(d.parties).sort((a, b) => b[1].last - a[1].last);
@@ -365,11 +365,11 @@ export class UI {
     this.$('quest-log').innerHTML = STORY.map((ch, i) => {
       const done = i < save.story.chapter || (save.story.complete && i === STORY.length - 1);
       return `<div class="qlog ${done ? 'done' : ''} ${i === save.story.chapter ? 'cur' : ''}"><b>${esc(ch.title)}</b> ${done ? '✓' : i === save.story.chapter ? '◀ current' : ''}<p class="muted small">${esc(ch.intro)}</p></div>`;
-    }).join('') + `<p class="muted">Keycards: ${save.story.keycards.length}/4 · Allies rescued: ${save.story.rescued.length}/3 · Deaths: ${save.stats.deaths} · Best endless depth: ${save.stats.bestDepth}</p><button class="focusable" data-cmd="back">Back</button>`;
+    }).join('') + `<p class="muted">Spire Keys: ${save.story.keycards.length}/4 · Allies rescued: ${save.story.rescued.length}/3 · Deaths: ${save.stats.deaths} · Best endless depth: ${save.stats.bestDepth}</p><button class="focusable" data-cmd="back">Back</button>`;
   }
   render_phoenix(d) {
     if (!d) return;
-    this.$('phoenix-stats').innerHTML = `<div class="kv"><span>Depth reached</span><b>${d.depth}</b></div><div class="kv"><span>Enemies defeated</span><b>${d.kills}</b></div><div class="kv"><span>Schmeckles collected (kept)</span><b>${d.schmeckles}</b></div><div class="kv"><span>Mega Seeds collected (kept)</span><b>${d.megaSeeds}</b></div><div class="kv"><span>Run items lost</span><b>${d.lost}</b></div>`;
+    this.$('phoenix-stats').innerHTML = `<div class="kv"><span>Depth reached</span><b>${d.depth}</b></div><div class="kv"><span>Enemies defeated</span><b>${d.kills}</b></div><div class="kv"><span>Glints collected (kept)</span><b>${d.glints}</b></div><div class="kv"><span>Star Seeds collected (kept)</span><b>${d.starSeeds}</b></div><div class="kv"><span>Run items lost</span><b>${d.lost}</b></div>`;
   }
   render_victory() {}
 
@@ -401,14 +401,14 @@ export class UI {
     this.set('hp-text', `${Math.ceil(p.hp)} / ${st.maxHp}`);
     this.show('shield-bar', st.shieldMax > 0 || p.shield > 0);
     this.setStyle('shield-fill', 'width', `${Math.min(100, (p.shield / Math.max(1, st.shieldMax || 60)) * 100)}%`);
-    this.show('rage-bar', p.armor?.id === 'purge_suit');
+    this.show('rage-bar', p.armor?.id === 'thorn');
     this.setStyle('rage-fill', 'width', `${p.rageT > 0 ? (p.rageT / 8) * 100 : p.rage}%`);
     this.$('rage-bar').classList.toggle('raging', p.rageT > 0);
     const buffs = [];
-    if (p.charId === 'morty' && p.hp < st.maxHp * 0.4) buffs.push('😱 Panic');
+    if (p.charId === 'tumbler' && p.hp < st.maxHp * 0.4) buffs.push('⚡ Overclock');
     if (p.rageT > 0) buffs.push('😡 Rage');
     if (p.carT > 0) buffs.push(`🚗 ${p.carT.toFixed(0)}s`);
-    if (p.squanchT > 0) buffs.push(`🐱 ${p.squanchT.toFixed(0)}s`);
+    if (p.bulkT > 0) buffs.push(`⛰ ${p.bulkT.toFixed(0)}s`);
     if (p.clawsT > 0) buffs.push(`🗡️ ${p.clawsT.toFixed(0)}s`);
     for (const [k, b] of Object.entries(p.buffs)) buffs.push(`${icon(BUFF_ICON[k] || 'spark')} ${b.t.toFixed(0)}s`);
     this.set('buffs', buffs.map((b) => `<span>${withIcons(b)}</span>`).join(''), 'innerHTML');
@@ -453,8 +453,8 @@ export class UI {
     }
     // currencies
     const s = g.save.data;
-    this.set('cur-schm', String(s.schmeckles)); this.set('cur-seeds', String(s.megaSeeds)); this.set('cur-parts', String(s.parts));
-    this.set('dim-label', g.world.kind === 'hub' ? "Rick's Garage — C-137" : `${g.world.dim.name} · Depth ${g.run.depth}`);
+    this.set('cur-schm', String(s.glints)); this.set('cur-seeds', String(s.starSeeds)); this.set('cur-parts', String(s.parts));
+    this.set('dim-label', g.world.kind === 'hub' ? 'The Lantern Yard' : `${g.world.dim.name} · Depth ${g.run.depth}`);
     // quest tracker
     this.qtT -= dt;
     if (this.qtT <= 0) {
@@ -516,7 +516,7 @@ export class UI {
     const el = this.$('rhythm');
     el.classList.toggle('hidden', !on);
     if (!on) return;
-    el.innerHTML = `<div class="rh-title">SHOW ME WHAT YOU GOT!</div><div class="rh-beats">${Array.from({ length: total }, (_, i) => `<i class="${i < beat ? 'past' : i === beat ? 'now' : ''} ${i % 2 === 0 ? 'ring' : ''}"></i>`).join('')}</div><div class="rh-hint">${glyphHTML('jump', this.glyphSet)} Jump the rings!</div>`;
+    el.innerHTML = `<div class="rh-title">RING IT BACK TO ME!</div><div class="rh-beats">${Array.from({ length: total }, (_, i) => `<i class="${i < beat ? 'past' : i === beat ? 'now' : ''} ${i % 2 === 0 ? 'ring' : ''}"></i>`).join('')}</div><div class="rh-hint">${glyphHTML('jump', this.glyphSet)} Jump the rings!</div>`;
   }
 
   /* ---------------- announcements & toasts ---------------- */

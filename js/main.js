@@ -19,7 +19,10 @@ import { Environment, sunVector } from './environment.js';
 import { Multiplayer, makeCode, cleanCode } from './multiplayer.js';
 import { TouchLayout } from './touch_layout.js';
 import { settingDefaults } from './settings_schema.js';
-import { buildCharacter, blinkRig, setModelDetail, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
+import { setModelDetail, buildProp, G, toonMaterial, makeRng, clamp, damp, TAU } from './models.js';
+import { buildCharacter, blinkRig, viewer } from './cast.js';
+import { loadModels } from './assets.js';
+import { upgradeSave, SAVE_VERSION } from './save_upgrade.js';
 
 /* ----------------------------------------------------------------------------
  * localStorage save manager
@@ -33,14 +36,14 @@ export class SaveManager {
     const pistol = makeItem('weapon', 'plasma_pistol', 0);
     const defaultWs = location.protocol === 'https:' ? `wss://${location.host}/ws` : `ws://${location.hostname || 'localhost'}:8787/ws`;
     return {
-      version: 1, schmeckles: 0, megaSeeds: 0, parts: 0,
-      unlocked: { rick: true, morty: true }, selectedChar: 'rick',
+      version: SAVE_VERSION, glints: 0, starSeeds: 0, parts: 0,
+      unlocked: { wren: true, tumbler: true }, selectedChar: 'wren',
       upgrades: { hp: 0, damage: 0, cooldown: 0, luck: 0, weapons: {} },
       stash: [pistol], loadout: { weapons: [pistol.uid], gadget: null, armor: null },
       mp: { code: '', friends: [], parties: {} },
       level: 1, xp: 0, bounties: {}, story: { chapter: 0, keycards: [], rescued: [], complete: false },
       stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
-      settings: { ...settingDefaults(), soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'garage', coopRtc: true, playerName: 'Rick-' + Math.floor(Math.random() * 900 + 100) },
+      settings: { ...settingDefaults(), soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'lantern', coopRtc: true, playerName: 'Lantern-' + Math.floor(Math.random() * 900 + 100) },
     };
   }
   load() {
@@ -48,7 +51,7 @@ export class SaveManager {
     try {
       const raw = localStorage.getItem(this.key);
       if (!raw) return this.finish(d);
-      const s = JSON.parse(raw);
+      const s = upgradeSave(JSON.parse(raw));
       const merge = (base, over) => { for (const k in over) { if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object') merge(base[k], over[k]); else if (over[k] !== undefined) base[k] = over[k]; } return base; };
       const out = merge(d, s);
       if (!(s.settings && s.settings.soloDefault)) { out.settings.bots = 0; out.settings.soloDefault = true; }
@@ -241,7 +244,7 @@ class Game {
   }
   previewCharacter(id) {
     if (this.previewId === id && this.previewRig) return;
-    if (this.previewRig) this.previewScene.remove(this.previewRig.root);
+    if (this.previewRig) { this.previewScene.remove(this.previewRig.root); this.previewRig.dispose(); }
     this.previewId = id;
     this.previewRig = buildCharacter(id);
     const h = this.previewRig.dims.height;
@@ -278,7 +281,7 @@ class Game {
     this.state = 'play';
     this.ui.setHudVisible(true);
     this.onMenuStateChanged();
-    this.cinema.arrival({ kicker: 'Dimension C-137', title: "Rick's Garage", sub: 'Walk to a station and interact' });
+    this.cinema.arrival({ kicker: 'Between the realms', title: 'The Lantern Yard', sub: 'Walk to a station and interact' });
   }
   loadHub({ phoenix = false } = {}) {
     this.combat.clear(); this.enemies.clear(); this.fx.clear(); this.ui.clearWorldText();
@@ -290,7 +293,7 @@ class Game {
     this.placeParty(spawn, true);
     this.camYaw = Math.PI; this.camPitch = 0.3;
     this.music.setTrack(this.world.dim.music, 0); this.audio.setSpace(6);
-    if (phoenix) { this.fx.smoke(spawn.clone(), 20, 0xb8ffd8, 1.2); this.fx.burst(spawn.clone().add(new THREE.Vector3(0, 1, 0)), 0x6cff4c, 40, 8); }
+    if (phoenix) { this.fx.smoke(spawn.clone(), 20, 0xffe2b0, 1.2); this.fx.burst(spawn.clone().add(new THREE.Vector3(0, 1, 0)), 0xffb85a, 40, 8); }
   }
   ensureParty() {
     const sel = this.save.data.selectedChar;
@@ -318,7 +321,7 @@ class Game {
     for (let i = 0; i < n; i++) {
       const charId = pool[i % pool.length];
       const depth = this.run.depth || 1;
-      const wpool = ['plasma_pistol', 'freeze_ray', 'snake_holster', 'laser_whip', 'shrink_ray', 'particle_beam'];
+      const wpool = ['plasma_pistol', 'freeze_ray', 'serpent_launcher', 'laser_whip', 'shrink_ray', 'prism_bracer'];
       const weapons = [makeItem('weapon', rng.pick(wpool), Math.min(3, Math.floor(depth / 3)))];
       const bot = new Player(this, { kind: 'bot', charId, name: CHARACTERS[charId].name + ' (AI)', loadout: { weapons, gadget: makeItem('gadget', rng.pick(Object.keys(GADGETS)), 0), armor: rng() < 0.5 ? makeItem('armor', rng.pick(Object.keys(ARMORS)), 0) : null } });
       bot.pos.copy(this.localPlayer.pos).add(new THREE.Vector3((i - 1) * 2, 0, -2));
@@ -339,13 +342,13 @@ class Game {
       if (p.dead || p.downed) { p.dead = false; p.downed = false; p.hp = p.stats.maxHp * 0.5; }
       if (fullHeal) p.hp = p.stats.maxHp;
       p.yaw = Math.PI; p.syncRoot();
-      p.stopBeam(); p.carT = 0; p.squanchT = 0; p.clawsT = 0; p.grapple = null;
+      p.stopBeam(); p.carT = 0; p.bulkT = 0; p.clawsT = 0; p.grapple = null;
     }
   }
 
   /* ---------------- runs ---------------- */
   startRun(mode, chapter = 0) {
-    if (this.coop.active && !this.coop.isHost) { this.toast('Only the host can open the portal — wait for them!', '#ffb030'); return; }
+    if (this.coop.active && !this.coop.isHost) { this.toast('Only the host can open the rift — wait for them!', '#ffb030'); return; }
     if (this.save.data.suspendedRun) this.toast('Your saved run was replaced by this new one.', '#ffb030');
     this.save.data.suspendedRun = null;
     const spec = this.run.start(mode, chapter);
@@ -361,7 +364,7 @@ class Game {
     }
     this.state = 'transition';
     this.ui.closeAll();
-    this.ui.showLoading(`Portal to ${DIMENSIONS[spec.dimId].name}…`);
+    this.ui.showLoading(`Rift to ${DIMENSIONS[spec.dimId].name}…`);
     this.audio.play('portal');
     this.input.setGameplayLock(false);
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -389,7 +392,7 @@ class Game {
   }
   goDeeper() {
     if (this.run.mode !== 'endless') { this.returnToHub({ banked: true }); return; }
-    if (this.coop.active && !this.coop.isHost) { this.toast('The host controls the portal.', '#ffb030'); return; }
+    if (this.coop.active && !this.coop.isHost) { this.toast('The host controls the rift.', '#ffb030'); return; }
     this.save.data.stats.bestDepth = Math.max(this.save.data.stats.bestDepth, this.run.depth);
     const spec = this.run.advance();
     this.enterDimension(spec);
@@ -404,13 +407,13 @@ class Game {
     if (this.coop.active && this.coop.isHost && !fromNet) this.coop.send('hub', { banked });
     this.state = 'transition';
     this.ui.closeAll();
-    this.ui.showLoading(phoenix ? 'Operation Phoenix: cloning…' : 'Portaling home…');
+    this.ui.showLoading(phoenix ? 'Relighting your lantern…' : 'Heading home…');
     requestAnimationFrame(() => requestAnimationFrame(() => {
       try { this.loadHub({ phoenix }); }
       finally {
         this.ui.hideLoading(); this.state = 'play'; this.ui.setHudVisible(true); this.onMenuStateChanged();
         this.save.save();
-        if (banked) this.ui.announce('Loot banked!', 'Run items moved to your Garage stash');
+        if (banked) this.ui.announce('Loot banked!', 'Run items moved to your stash in the Yard');
         if (phoenix && this._phoenix) { this.audio.play('phoenix'); this.ui.openScreen('phoenix', this._phoenix); }
       }
     }));
@@ -445,7 +448,7 @@ class Game {
       this.ui.announce('Camp cleared!', camp.cell ? 'Free the captive!' : 'A reward chest appeared');
       this.audio.play('victory');
       if (camp.cell) { const it = w.interactables.find((i) => i.cell === camp.cell); if (it) it.enabled = true; }
-      if (this.campsDone()) this.ui.announce('The Dimension Boss awaits!', w.cells.length && !w.cells.every((c) => c.freed) ? 'Free every captive first' : 'Head to the red arena ☠');
+      if (this.campsDone()) this.ui.announce('The Realm Boss awaits!', w.cells.length && !w.cells.every((c) => c.freed) ? 'Free every captive first' : 'Head to the red arena ☠');
     } else if (d.k === 'cell') {
       const cell = w.cells[d.id]; if (cell && !cell.freed) this.freeCell(cell, true);
     }
@@ -460,12 +463,12 @@ class Game {
     if (cell.freed) return;
     cell.freed = true;
     const it = this.world.interactables.find((i) => i.cell === cell); if (it) it.enabled = false;
-    this.fx.burst(cell.prop.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x6cff4c, 40, 8);
+    this.fx.burst(cell.prop.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xffb85a, 40, 8);
     this.combat.flashPortal(cell.rig.root.position.clone(), 0);
     this.world.root.remove(cell.rig.root);
     this.audio.play('keycard');
     this.quests.onAllyRescued(cell.allyId);
-    this.ui.announce(`${CHARACTERS[cell.allyId].name} rescued!`, 'Now playable from the Cloning Pod');
+    this.ui.announce(`${CHARACTERS[cell.allyId].name} rescued!`, 'Now playable from the Wake Lantern');
     if (!remote && this.coop.active) this.coop.send('obj', { k: 'cell', id: cell.id });
   }
   checkBossTrigger() {
@@ -489,7 +492,7 @@ class Game {
     const w = this.world, a = w.bossArena;
     const at = boss?.parts?.[0]?.pos?.clone() || a.pos.clone();
     at.y = w.heightAt(at.x, at.z);
-    this.ui.announce('DIMENSION BOSS DEFEATED!', this.run.mode === 'story' ? 'Grab the keycard' : this.run.mode === 'bounty' ? 'Bounty complete — take the exit portal to collect' : 'Portal Gun charged — go deeper or bank your loot');
+    this.ui.announce('REALM BOSS DEFEATED!', this.run.mode === 'story' ? 'Grab the Spire Key' : this.run.mode === 'bounty' ? 'Bounty complete — take the exit rift to collect' : 'Rift Compass charged — go deeper or bank your loot');
     this.audio.play('victory');
     this.shake(1.2, at); this.cinema.bossKill(at.clone().add(new THREE.Vector3(0, 2, 0)));
     // shared loot: every peer rolls its own boss drop
@@ -500,8 +503,8 @@ class Game {
     if (this.run.mode === 'bounty') {
       const bt = this.run.bounty, sv = this.save.data;
       sv.bounties = sv.bounties || {}; sv.bounties[bt.id] = (sv.bounties[bt.id] || 0) + 1;
-      this.grantLoot({ items: [], schmeckles: bt.schmeckles, parts: 4, health: 1, megaseed: bt.seeds }, at);
-      this.toast(`Bounty reward: ${bt.schmeckles} Schmeckles${bt.seeds ? ` and ${bt.seeds} Mega Seed${bt.seeds > 1 ? 's' : ''}` : ''}`, '#ffd040');
+      this.grantLoot({ items: [], glints: bt.glints, parts: 4, health: 1, starseed: bt.seeds }, at);
+      this.toast(`Bounty reward: ${bt.glints} Glints${bt.seeds ? ` and ${bt.seeds} Star Seed${bt.seeds > 1 ? 's' : ''}` : ''}`, '#ffd040');
       this.save.save();
     }
     if (this.run.mode === 'story') {
@@ -511,7 +514,7 @@ class Game {
     }
     w.openExitPortal(a.pos.clone().add(new THREE.Vector3(0, 0, -6)));
     const exit = w.interactables.find((i) => i.id === 'exitportal');
-    if (exit && this.run.mode !== 'endless') exit.label = 'Enter Portal — Return to Garage';
+    if (exit && this.run.mode !== 'endless') exit.label = 'Enter the Rift — Return to the Yard';
     if (this.coop.active && this.coop.isHost && !remote) this.coop.send('bossdown', {});
   }
 
@@ -523,10 +526,10 @@ class Game {
   }
   grantLoot(loot, pos) {
     for (const it of loot.items) this.addItem(it);
-    if (loot.schmeckles) { const coins = Math.min(8, Math.ceil(loot.schmeckles / 10)); for (let i = 0; i < coins; i++) this.world.spawnPickup('schmeckles', pos, Math.ceil(loot.schmeckles / coins)); }
+    if (loot.glints) { const coins = Math.min(8, Math.ceil(loot.glints / 10)); for (let i = 0; i < coins; i++) this.world.spawnPickup('glints', pos, Math.ceil(loot.glints / coins)); }
     for (let i = 0; i < loot.parts; i++) this.world.spawnPickup('parts', pos, 1);
     if (loot.health) this.world.spawnPickup('health', pos, 25);
-    if (loot.megaseed) this.world.spawnPickup('megaseed', pos, loot.megaseed);
+    if (loot.starseed) this.world.spawnPickup('starseed', pos, loot.starseed);
   }
   openChest(chest, remote = false) {
     if (!remote) this.addXp(10);
@@ -541,16 +544,16 @@ class Game {
   }
   onPickup(kind, amount, pos) {
     const s = this.save.data, p = this.localPlayer;
-    if (kind === 'schmeckles') { s.schmeckles += amount; this.run.stats.schmeckles += amount; this.audio.play('coin'); this.damageNumber(p.center(), amount, { color: '#ffd040', prefix: '+🪙' }); }
+    if (kind === 'glints') { s.glints += amount; this.run.stats.glints += amount; this.audio.play('coin'); this.damageNumber(p.center(), amount, { color: '#ffd040', prefix: '+🪙' }); }
     else if (kind === 'parts') { s.parts += amount; this.run.stats.parts += amount; this.audio.play('pickup'); this.damageNumber(p.center(), amount, { color: '#c8d0d8', prefix: '+⚙' }); }
     else if (kind === 'health') { p.heal(amount); this.audio.play('heal'); }
-    else if (kind === 'megaseed') { s.megaSeeds += amount; this.run.stats.megaSeeds += amount; this.audio.play('keycard'); this.ui.announce('Mega Seed!', 'Spend Mega Seeds at the Cloning Pod to unlock characters'); }
+    else if (kind === 'starseed') { s.starSeeds += amount; this.run.stats.starSeeds += amount; this.audio.play('keycard'); this.ui.announce('Star Seed!', 'Spend Star Seeds at the Wake Lantern to unlock characters'); }
     else if (kind === 'keycard') {
       this.run.keycardCollected = true;
       this.quests.onBossDefeated(this.run);
       this.audio.play('keycard');
       const ch = STORY[this.run.chapter];
-      this.ui.announce(`${ch.keycard} acquired!`, `${s.story.keycards.length}/4 Citadel Keycards — portal home to continue`);
+      this.ui.announce(`${ch.keycard} acquired!`, `${s.story.keycards.length}/4 Spire Keys — head home to continue`);
     }
     this.save.saveSoon();
   }
@@ -575,10 +578,10 @@ class Game {
   onLevelUp(L) {
     const p = this.localPlayer;
     const gains = [];
-    for (const [key, need] of Object.entries(ABILITY_UNLOCKS)) if (need === L && key !== 'dodge') gains.push(key === 'gadget' ? 'Meeseeks Box' : p.def[key].name);
+    for (const [key, need] of Object.entries(ABILITY_UNLOCKS)) if (need === L && key !== 'dodge') gains.push(key === 'gadget' ? 'Spore Jar' : p.def[key].name);
     if (ABILITY_UNLOCKS.gadget === L) {
       const s = this.save.data;
-      if (!p.gadget && !s.stash.some((i) => i.kind === 'gadget')) { const box = makeItem('gadget', 'meeseeks_box', 0); s.stash.push(box); s.loadout.gadget = box.uid; p.setLoadout({ gadget: box }); }
+      if (!p.gadget && !s.stash.some((i) => i.kind === 'gadget')) { const box = makeItem('gadget', 'spore_jar', 0); s.stash.push(box); s.loadout.gadget = box.uid; p.setLoadout({ gadget: box }); }
     }
     this.ui.announce(`LEVEL ${L}!`, gains.length ? `New ability: ${gains.join(', ')}` : 'Health and damage up — check your gear for new unlocks');
     this.audio.play('keycard'); this.save.save();
@@ -594,11 +597,11 @@ class Game {
     if (this.coop.active && this.coop.isHost) this.coop.send('ekill', { id: e.id, p: vArr(e.pos), t: e.type });
   }
 
-  /* ---------------- death / revive / Operation Phoenix ---------------- */
+  /* ---------------- death / revive / relight ---------------- */
   onPlayerDowned(p) {
     const others = this.party.filter((m) => m !== p && m.canAct);
     p.setDowned(others.length ? 25 : 0.6);
-    if (p === this.localPlayer) this.ui.announce(others.length ? 'DOWNED!' : 'YOU DIED', others.length ? 'Hold on — a teammate can revive you' : 'Operation Phoenix initiating…');
+    if (p === this.localPlayer) this.ui.announce(others.length ? 'DOWNED!' : 'YOU DIED', others.length ? 'Hold on — a teammate can revive you' : 'Your lantern is going out…');
     else this.toast(`${p.kind === 'remote' ? p.name : p.def.name} is down! Revive them!`, '#ff6a6a');
   }
   onPlayerBledOut(p) { p.downed = false; p.dead = true; p.root.visible = false; }
@@ -608,20 +611,20 @@ class Game {
     if (!members.length || members.some((m) => m.canAct)) return;
     if (members.some((m) => m.downed && m.downT > 0 && members.some((o) => o !== m && o.canAct))) return;
     if (this.coop.active && !this.coop.isHost) return; // host decides
-    this.operationPhoenix();
+    this.relight();
   }
-  operationPhoenix() {
+  relight() {
     const s = this.save.data;
     s.stats.deaths++;
     const p = this.localPlayer;
     const lost = this.run.backpack.length + [...p.weapons, p.gadget, p.armor].filter((it) => it && !it.signature && !s.stash.some((x) => x.uid === it.uid)).length;
-    this._phoenix = { depth: this.run.depth, kills: this.run.stats.kills, schmeckles: this.run.stats.schmeckles, megaSeeds: this.run.stats.megaSeeds, lost };
+    this._phoenix = { depth: this.run.depth, kills: this.run.stats.kills, glints: this.run.stats.glints, starSeeds: this.run.stats.starSeeds, lost };
     this.returnToHub({ banked: false, phoenix: true });
   }
 
   /* ---------------- multiplayer parties (own save slot) ---------------- */
   get solo() { return this._solo || this.save; }
-  /** The party starts: switch to its private save slot, link up and go to the Garage. */
+  /** The party starts: switch to its private save slot, link up and go to the Lantern Yard. */
   beginPartySession(p) {
     this.audio.init();
     this.ui.closeAll();
@@ -699,9 +702,9 @@ class Game {
     else if (d.k === 'beam') { const b = this.combat.createBeam(d.c); this.combat.updateBeam(b, new THREE.Vector3(...d.a), new THREE.Vector3(...d.b)); setTimeout(() => this.combat.removeBeam(b), 110); }
     else if (d.k === 'gadget') {
       const pos = new THREE.Vector3(...d.p);
-      this.fx.burst(pos.clone().add(new THREE.Vector3(0, 1, 0)), 0x6cff4c, 16, 5);
-      if (d.id === 'time_crystal' && this.isAuthority) { const owner = [...this.remote.values()].find((p) => p.pos.distanceTo(pos) < 3); if (owner) this.combat.addTimeZone(owner, 14, 6); }
-      if (d.id === 'meeseeks_box') this.audio.play('meeseeks', { pos });
+      this.fx.burst(pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffb85a, 16, 5);
+      if (d.id === 'sand_dial' && this.isAuthority) { const owner = [...this.remote.values()].find((p) => p.pos.distanceTo(pos) < 3); if (owner) this.combat.addTimeZone(owner, 14, 6); }
+      if (d.id === 'spore_jar') this.audio.play('sporeling', { pos });
     } else if (d.k === 'ability') this.fx.burst(new THREE.Vector3(...d.p).add(new THREE.Vector3(0, 1, 0)), 0xffffff, 12, 5);
   }
 
@@ -803,10 +806,10 @@ class Game {
   upgradeList() {
     const up = this.save.data.upgrades;
     const base = [
-      { key: 'hp', name: 'Plumbus-Infused Vitality', desc: '+10% max health', max: 10, c: 40 },
-      { key: 'damage', name: 'Kalaxian Crystal Amplifier', desc: '+8% damage with everything', max: 10, c: 50 },
-      { key: 'cooldown', name: 'Microverse Battery', desc: '-5% ability & gadget cooldowns', max: 8, c: 65 },
-      { key: 'luck', name: 'Lucky Mr. Poopybutthole Charm', desc: '+0.15 luck (better loot, bigger magnet)', max: 6, c: 80 },
+      { key: 'hp', name: 'Hearty Gourd Stew', desc: '+10% max health', max: 10, c: 40 },
+      { key: 'damage', name: 'Hand-Cut Focus Crystal', desc: '+8% damage with everything', max: 10, c: 50 },
+      { key: 'cooldown', name: 'Kiln-Fired Battery', desc: '-5% ability & gadget cooldowns', max: 8, c: 65 },
+      { key: 'luck', name: 'Barnaby\'s Spare Dice', desc: '+0.15 luck (better loot, bigger magnet)', max: 6, c: 80 },
     ].map((u) => ({ ...u, level: up[u.key], cost: Math.round(u.c * Math.pow(up[u.key] + 1, 1.25)), parts: Math.floor(up[u.key] / 2) }));
     const weapons = LOOT_WEAPONS.map((id) => { const lvl = up.weapons[id] || 0; return { key: 'w:' + id, name: `Workbench: ${id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}`, desc: '+10% damage for this weapon type', max: 5, level: lvl, cost: 80 * (lvl + 1), parts: 2 * (lvl + 1) }; });
     return [...base, ...weapons];
@@ -814,8 +817,8 @@ class Game {
   buyUpgrade(key) {
     const u = this.upgradeList().find((x) => x.key === key);
     const s = this.save.data;
-    if (!u || u.level >= u.max || s.schmeckles < u.cost || s.parts < u.parts) return;
-    s.schmeckles -= u.cost; s.parts -= u.parts;
+    if (!u || u.level >= u.max || s.glints < u.cost || s.parts < u.parts) return;
+    s.glints -= u.cost; s.parts -= u.parts;
     if (key.startsWith('w:')) s.upgrades.weapons[key.slice(2)] = u.level + 1; else s.upgrades[key]++;
     this.localPlayer.setLoadout({});
     this.audio.play('chest'); this.toast(`Upgraded ${u.name} → Lv ${u.level + 1}`, '#6cff4c');
@@ -825,8 +828,8 @@ class Game {
     const s = this.save.data;
     if (!s.unlocked[id]) {
       const cost = CHARACTERS[id].unlock?.seeds || 0;
-      if (s.megaSeeds < cost) { this.toast('Not enough Mega Seeds!', '#ff6a6a'); return; }
-      s.megaSeeds -= cost; s.unlocked[id] = true;
+      if (s.starSeeds < cost) { this.toast('Not enough Star Seeds!', '#ff6a6a'); return; }
+      s.starSeeds -= cost; s.unlocked[id] = true;
       this.toast(`${CHARACTERS[id].name} unlocked!`, '#6cff4c'); this.audio.play('keycard');
     }
     s.selectedChar = id; this.save.save();
@@ -834,7 +837,7 @@ class Game {
       const pos = this.localPlayer.pos.clone();
       this.ensureParty();
       this.localPlayer.pos.copy(pos); this.localPlayer.syncRoot();
-      this.fx.smoke(pos.clone(), 16, 0xb8ffd8, 1); this.audio.play('phoenix');
+      this.fx.smoke(pos.clone(), 16, 0xffe2b0, 1); this.audio.play('phoenix');
     }
     this.ui.render('chars', { focus: id });
   }
@@ -879,7 +882,7 @@ class Game {
         else if (arg.startsWith('item:')) { ui.invState.detail = arg.slice(5); ui.renderItemDetail(ui.invState.detail); }
         break;
       case 'charPick': ui.renderCharDetail(arg); if (s.unlocked[arg]) this.selectCharacter(arg); break;
-      case 'charConfirm': { const id = arg || ui.charFocus, ch = CHARACTERS[id]; if (!s.unlocked[id] && ch?.unlock?.seeds) { this.confirm({ title: `Unlock ${ch.name}?`, body: `Costs 🌱 <b>${ch.unlock.seeds}</b> Mega Seeds (you have ${s.megaSeeds}).`, yes: 'Yes, unlock', no: 'No' }, () => this.selectCharacter(id)); } else this.selectCharacter(id); break; }
+      case 'charConfirm': { const id = arg || ui.charFocus, ch = CHARACTERS[id]; if (!s.unlocked[id] && ch?.unlock?.seeds) { this.confirm({ title: `Unlock ${ch.name}?`, body: `Costs 🌱 <b>${ch.unlock.seeds}</b> Star Seeds (you have ${s.starSeeds}).`, yes: 'Yes, unlock', no: 'No' }, () => this.selectCharacter(id)); } else this.selectCharacter(id); break; }
       case 'invSlot': { const i = +arg; if (ui.invState.slot === i && this.localPlayer.weapons[i]) this.invUnequip(i); else { ui.invState.slot = i; ui.render('inventory'); } break; }
       case 'invEquip': this.invEquip(arg); break;
       case 'invUnequip': this.invUnequip(arg); break;
@@ -893,7 +896,7 @@ class Game {
       case 'coopMode': s.settings.coopMode = arg; this.save.save(); ui.render('coop'); break;
       case 'coopConnect': this.connectCoop(); break;
       case 'coopDisconnect': this.coop.disconnect(); this.refreshBotsIfPlaying(); ui.render('coop'); break;
-      case 'genRoom': s.settings.coopRoom = 'rick-' + Math.random().toString(36).slice(2, 7); this.save.save(); ui.render('coop'); break;
+      case 'genRoom': s.settings.coopRoom = 'wren-' + Math.random().toString(36).slice(2, 7); this.save.save(); ui.render('coop'); break;
       case 'botsMinus': s.settings.bots = clamp(s.settings.bots - 1, 0, 3); this.save.save(); this.refreshBotsIfPlaying(); ui.render(ui.top()); break;
       case 'botsPlus': s.settings.bots = clamp(s.settings.bots + 1, 0, 3); this.save.save(); this.refreshBotsIfPlaying(); ui.render(ui.top()); break;
       case 'settingsTab': ui.setSettingsTab(arg); break;
@@ -938,7 +941,7 @@ class Game {
   }
   saveAndQuit() {
     const kept = this.suspendRun();
-    if (this.run.active) { this.loseRunLoot(); this.run.active = false; } // the run lives on in the save, not in the Garage
+    if (this.run.active) { this.loseRunLoot(); this.run.active = false; } // the run lives on in the save, not in the Yard
     this.combat.clear(); this.enemies.clear(); this.audio.stopAllLoops();
     this.save.save();
     if (this.mp.inParty) this.mp.leave();
@@ -963,7 +966,7 @@ class Game {
     if (el.type === 'range') s[key] = parseFloat(el.value);
     else if (el.type === 'checkbox') s[key] = el.checked;
     else if (key === 'coopUrl') s.coopUrl = el.value.trim();
-    else if (key === 'coopRoom') s.coopRoom = el.value.trim() || 'garage';
+    else if (key === 'coopRoom') s.coopRoom = el.value.trim() || 'lantern';
     else if (key === 'playerName') s.playerName = el.value.trim().slice(0, 18) || 'Player';
     if (key === 'fullscreen') { if (s.fullscreen) this.enterFullscreen(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
     this.applyAllSettings();
@@ -1019,7 +1022,7 @@ class Game {
     this.pendingMission = { mode, chapter };
     this.world.setHubPortalOpen(true);
     this.audio.play('portal', { pos: this.world.hubPortal.pos });
-    this.ui.announce('Portal opened!', mode === 'story' ? STORY[chapter].title : mode === 'bounty' ? `Bounty: ${BOUNTIES[chapter].title}` : 'Endless Portal Run');
+    this.ui.announce('Rift open!', mode === 'story' ? STORY[chapter].title : mode === 'bounty' ? `Bounty: ${BOUNTIES[chapter].title}` : 'Endless Run');
   }
   onMenuStateChanged() {
     const playing = this.state === 'play' && !this.ui.stack.length;
@@ -1055,7 +1058,7 @@ class Game {
   updateInteract(act) {
     const p = this.localPlayer, w = this.world;
     if (p.downed) { this.ui.setPrompt(`Downed! ${p.downT > 0 ? `Bleeding out ${p.downT.toFixed(0)}s — wait for a revive` : ''}`, 'interact', p.reviveProgress); return; }
-    if (!p.canAct) { this.ui.setPrompt('Spectating — your team must finish the dimension'); return; }
+    if (!p.canAct) { this.ui.setPrompt('Spectating — your team must finish the realm'); return; }
     const downed = this.party.find((m) => m !== p && m.downed && !m.dead && m.pos.distanceTo(p.pos) < 2.6);
     if (downed) { this.ui.setPrompt(`Hold to revive ${downed.kind === 'remote' ? downed.name : downed.def.name}`, 'interact', downed.reviveProgress); return; }
     let best = null, bd = Infinity;
@@ -1150,6 +1153,7 @@ class Game {
     const { f, right, aimDir } = rig, camPos = rig.pos;
     const weight = this.cinema.mix(rig);
     rig.apply(rdt, this.camera, this.cinema._p, this.cinema._l, weight);
+    viewer.copy(this.camera.position);
     // local actions (camera-relative movement)
     const act = { move: { x: 0, z: 0 }, aimPoint: null, attack: false, jump: false, jumpHeld: false, dodge: false, special: false, alt: false, gadget: false, interact: false, interactHeld: false, swap: 0, slot: null, aiming: false };
     if (s) {
@@ -1191,16 +1195,19 @@ function showBootError(msg) {
   const el = document.getElementById('boot-error');
   if (!el) return;
   el.classList.remove('hidden');
-  el.innerHTML = `<h2>Wubba lubba dub-dub… something broke.</h2><pre>${String(msg).replace(/</g, '&lt;')}</pre><p>Make sure you serve the folder over HTTP (not file://) and that cdn.jsdelivr.net is reachable for Three.js.</p>`;
+  el.innerHTML = `<h2>Something broke.</h2><pre>${String(msg).replace(/</g, '&lt;')}</pre><p>Make sure you serve the folder over HTTP (not file://) and that cdn.jsdelivr.net is reachable for Three.js.</p>`;
 }
 window.addEventListener('error', (e) => { if (!window.__game) showBootError(e.message); });
-try {
+// The sculpted models arrive first (one compressed file); then the game starts.
+const bootBar = document.getElementById('boot-load');
+loadModels((k) => bootBar?.style.setProperty('--k', k.toFixed(3))).then(() => {
   window.__game = new Game();
   window.game = window.__game;
-} catch (e) {
-  console.error(e);
+  bootBar?.classList.add('done'); setTimeout(() => bootBar?.remove(), 600);
+}).catch((e) => {
+  console.error(e); bootBar?.remove();
   showBootError(e.stack || e.message);
-}
+});
 // Installable app (Add to Home Screen / Install): register the pass-through service worker.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

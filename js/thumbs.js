@@ -3,7 +3,7 @@
 // and HUD, made with the game's own renderer the first time each is needed.
 // =============================================================================
 import * as THREE from 'three';
-import { buildCharacter, buildWeapon } from './models.js';
+import { buildCharacter, buildWeapon } from './cast.js';
 
 const cache = new Map();
 let scene, cam, rt, lut;
@@ -31,11 +31,11 @@ const safe = (key, fn) => { if (!cache.has(key)) { let u = ''; try { u = fn(); }
 
 export const portrait = (renderer, id) => safe('c:' + id, () => {
   const rig = buildCharacter(id); rig.root.rotation.y = 0.42; rig.root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(rig.bones.head), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), r = Math.max(s.x, s.y, s.z) * 0.56;
-  return shoot(renderer, rig.root, 72, 72, (cam) => { const d = r / Math.tan(cam.fov * Math.PI / 360) + r * 0.4; cam.position.set(c.x, c.y + r * 0.12, c.z + d); cam.lookAt(c); });
+  const d = rig.dims, r = d.headR * 1.75, c = rig.bones.head.localToWorld(new THREE.Vector3(...(d.hc || [0, d.headR, 0]))); c.y += d.headR * 0.12;
+  return shoot(renderer, rig.root, 72, 72, (cam) => { const q = r / Math.tan(cam.fov * Math.PI / 360) + r * 0.4; cam.position.set(c.x, c.y + r * 0.12, c.z + q); cam.lookAt(c); });
 });
 export const weaponThumb = (renderer, id) => safe('w:' + id, () => {
   const g = new THREE.Group(), m = buildWeapon(id); g.add(m); m.rotation.set(0, Math.PI / 2, 0); g.rotation.set(0.18, 0.30, 0.10); g.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  const box = new THREE.Box3().setFromObject(g, true), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
   return shoot(renderer, g, 104, 52, (cam) => { const hh = Math.max(s.y, s.x / 2) * 0.56, d = hh / Math.tan(cam.fov * Math.PI / 360) + s.z / 2; cam.position.set(c.x, c.y, c.z + d); cam.lookAt(c); });
 });

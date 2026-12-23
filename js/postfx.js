@@ -1,7 +1,7 @@
 // =============================================================================
 // postfx.js — HDR post pipeline: scene -> (ambient occlusion, light shafts) ->
 // bloom mip chain -> one composite pass that does distortion, depth of field,
-// filmic tone curve, per-dimension colour grade, vignette, sharpening, grain.
+// filmic tone curve, per-realm colour grade, vignette, sharpening, grain.
 // Written by hand (no EffectComposer) so phones pay for as few passes as possible.
 // =============================================================================
 import * as THREE from 'three';

@@ -1,25 +1,26 @@
 // =============================================================================
-// enemies.js — AI enemy waves (Gromflomites, Cronenberg Mutants, Gear People,
-// Gazorpazorpian Warriors, Rogue Mr. Meeseeks) and multi-phase Dimension Bosses
-// with telegraphed attacks, health bars, shockwaves and the Cromulon rhythm phase.
+// enemies.js — AI enemy waves (Brinewardens, Bogmaws, Kilnlings,
+// Hoarfangs, Feral Sporelings) and multi-phase realm bosses
+// with telegraphed attacks, health bars, shockwaves and the Carillon rhythm phase.
 // =============================================================================
 import * as THREE from 'three';
-import { buildEnemy, blinkRig, buildBoss, G, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU } from './models.js';
+import { G, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU } from './models.js';
+import { buildEnemy, blinkRig, buildBoss } from './cast.js';
 
 export const ENEMY_TYPES = {
-  gromflomite: { name: 'Gromflomite', hp: 42, speed: 4.6, dmg: 9, ai: 'ranged', radius: 0.5, range: 16, rate: 1.5, projSpeed: 30, color: 0xff3a5a, drops: { schmeckles: [3, 7], health: 0.12, parts: 0.15 } },
-  cronenberg: { name: 'Cronenberg Mutant', hp: 105, speed: 3.0, dmg: 18, ai: 'melee', radius: 0.95, range: 2.5, rate: 1.4, windup: 0.55, drops: { schmeckles: [5, 10], health: 0.25, parts: 0.1 } },
-  gear: { name: 'Gear Person', hp: 66, speed: 3.7, dmg: 12, ai: 'thrower', radius: 0.55, range: 13, rate: 1.9, projSpeed: 18, color: 0xb8a070, drops: { schmeckles: [4, 8], parts: 0.5 } },
-  gazorpazorpian: { name: 'Gazorpazorpian Warrior', hp: 135, speed: 5.4, dmg: 22, ai: 'brute', radius: 0.85, range: 2.9, rate: 1.3, windup: 0.45, drops: { schmeckles: [7, 14], health: 0.2, parts: 0.2 } },
-  meeseeks: { name: 'Rogue Mr. Meeseeks', hp: 28, speed: 7.2, dmg: 7, ai: 'swarm', radius: 0.45, range: 1.8, rate: 0.75, windup: 0.2, drops: { schmeckles: [1, 4], health: 0.06 } },
+  brinewarden: { name: 'Brinewarden', hp: 42, speed: 4.6, dmg: 9, ai: 'ranged', radius: 0.5, range: 16, rate: 1.5, projSpeed: 30, color: 0xff3a5a, drops: { glints: [3, 7], health: 0.12, parts: 0.15 } },
+  bogmaw: { name: 'Bogmaw', hp: 105, speed: 3.0, dmg: 18, ai: 'melee', radius: 0.95, range: 2.5, rate: 1.4, windup: 0.55, drops: { glints: [5, 10], health: 0.25, parts: 0.1 } },
+  kilnling: { name: 'Kilnling', hp: 66, speed: 3.7, dmg: 12, ai: 'thrower', radius: 0.55, range: 13, rate: 1.9, projSpeed: 18, color: 0xb8a070, drops: { glints: [4, 8], parts: 0.5 } },
+  hoarfang: { name: 'Hoarfang', hp: 135, speed: 5.4, dmg: 22, ai: 'brute', radius: 0.85, range: 2.9, rate: 1.3, windup: 0.45, drops: { glints: [7, 14], health: 0.2, parts: 0.2 } },
+  sporeling: { name: 'Feral Sporeling', hp: 28, speed: 7.2, dmg: 7, ai: 'swarm', radius: 0.45, range: 1.8, rate: 0.75, windup: 0.2, drops: { glints: [1, 4], health: 0.06 } },
 };
 // tougher variants that appear in later chapters / deeper runs (they reuse the base rigs at a bigger scale)
 Object.assign(ENEMY_TYPES, {
-  gromflomite_cmdr: { name: 'Gromflomite Commander', rig: 'gromflomite', scale: 1.25, hp: 110, speed: 4.8, dmg: 13, ai: 'ranged', radius: 0.6, range: 20, rate: 0.9, projSpeed: 38, color: 0xffb030, tint: 0xffc860, late: 1, drops: { schmeckles: [8, 16], health: 0.18, parts: 0.3 } },
-  cronenberg_titan: { name: 'Cronenberg Titan', rig: 'cronenberg', scale: 1.45, hp: 300, speed: 3.2, dmg: 30, ai: 'melee', radius: 1.2, range: 3.2, rate: 1.5, windup: 0.6, tint: 0xc8a0ff, late: 2, drops: { schmeckles: [14, 26], health: 0.3, parts: 0.25 } },
-  gear_sapper: { name: 'Gear Sapper', rig: 'gear', scale: 1.15, hp: 90, speed: 4.6, dmg: 22, ai: 'thrower', radius: 0.6, range: 11, rate: 1.4, projSpeed: 14, color: 0xff7a30, tint: 0xff9060, late: 1, drops: { schmeckles: [9, 16], parts: 0.7 } },
-  gazorpazorpian_champ: { name: 'Gazorpazorpian Champion', rig: 'gazorpazorpian', scale: 1.3, hp: 260, speed: 5.8, dmg: 34, ai: 'brute', radius: 1.0, range: 3.3, rate: 1.15, windup: 0.4, tint: 0x80c8ff, late: 2, drops: { schmeckles: [16, 28], health: 0.25, parts: 0.35 } },
-  meeseeks_frenzy: { name: 'Meeseeks Frenzy', rig: 'meeseeks', scale: 1.1, hp: 45, speed: 9, dmg: 10, ai: 'swarm', radius: 0.5, range: 1.9, rate: 0.6, windup: 0.15, tint: 0xff80c0, late: 1, drops: { schmeckles: [3, 7], health: 0.1 } },
+  brinewarden_cmdr: { name: 'Brinewarden Commander', rig: 'brinewarden', scale: 1.25, hp: 110, speed: 4.8, dmg: 13, ai: 'ranged', radius: 0.6, range: 20, rate: 0.9, projSpeed: 38, color: 0xffb030, tint: 0xffc860, late: 1, drops: { glints: [8, 16], health: 0.18, parts: 0.3 } },
+  bogmaw_titan: { name: 'Bogmaw Elder', rig: 'bogmaw', scale: 1.45, hp: 300, speed: 3.2, dmg: 30, ai: 'melee', radius: 1.2, range: 3.2, rate: 1.5, windup: 0.6, tint: 0xc8a0ff, late: 2, drops: { glints: [14, 26], health: 0.3, parts: 0.25 } },
+  kilnling_sapper: { name: 'Kilnling Sapper', rig: 'kilnling', scale: 1.15, hp: 90, speed: 4.6, dmg: 22, ai: 'thrower', radius: 0.6, range: 11, rate: 1.4, projSpeed: 14, color: 0xff7a30, tint: 0xff9060, late: 1, drops: { glints: [9, 16], parts: 0.7 } },
+  hoarfang_champ: { name: 'Hoarfang Chieftain', rig: 'hoarfang', scale: 1.3, hp: 260, speed: 5.8, dmg: 34, ai: 'brute', radius: 1.0, range: 3.3, rate: 1.15, windup: 0.4, tint: 0x80c8ff, late: 2, drops: { glints: [16, 28], health: 0.25, parts: 0.35 } },
+  sporeling_frenzy: { name: 'Sporeling Swarm', rig: 'sporeling', scale: 1.1, hp: 45, speed: 9, dmg: 10, ai: 'swarm', radius: 0.5, range: 1.9, rate: 0.6, windup: 0.15, tint: 0xff80c0, late: 1, drops: { glints: [3, 7], health: 0.1 } },
 });
 export const ENEMY_IDS = Object.keys(ENEMY_TYPES);
 
@@ -88,7 +89,7 @@ class Telegraph {
   dispose() { this.mgr.game.scene.remove(this.group); this.group.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); }
 }
 
-/** Expanding ground ring that must be jumped over (stomps, Cromulon beats). */
+/** Expanding ground ring that must be jumped over (stomps, Carillon beats). */
 class Shockwave {
   constructor(mgr, o) {
     this.mgr = mgr; this.pos = o.pos.clone(); this.r = o.r0 ?? 1; this.speed = o.speed ?? 12; this.maxR = o.maxR ?? 30;
@@ -173,7 +174,7 @@ export class Enemy {
     this.rig = buildEnemy(this.def.rig || type);
     this.root = this.rig.root;
     if (this.def.tint && this.rig.material?.color) this.rig.material.color.setHex(this.def.tint);
-    this.baseScale = (this.elite ? 1.3 : 1) * (type === 'cronenberg' ? 1.15 : 1) * (this.def.scale || 1);
+    this.baseScale = (this.elite ? 1.3 : 1) * (type === 'bogmaw' ? 1.15 : 1) * (this.def.scale || 1);
     this.root.scale.setScalar(this.baseScale);
     game.scene.add(this.root);
     this.pos = pos.clone(); this.vel = new THREE.Vector3(); this.knock = new THREE.Vector3(); this.yaw = Math.random() * TAU;
@@ -187,7 +188,7 @@ export class Enemy {
     this.wander = new THREE.Vector3(); this.wanderT = 0; this.phase = Math.random() * 6; this.flashT = 0;
     this.net = { pos: this.pos.clone(), yaw: 0, t: 0, flags: 0 };
     this._c = new THREE.Vector3();
-    if (!this.isPuppet) game.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0x6cff4c, 14, 5);
+    if (!this.isPuppet) game.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffa53a, 14, 5);
     this.syncRoot();
   }
   get canAct() { return this.hp > 0; }
@@ -211,7 +212,7 @@ export class Enemy {
     if (opts.shrink) { if (this.st.shrinkT <= 0) this.game.audio.play('shrink', { pos: this.pos }); this.st.shrinkT = opts.shrink; }
     if (opts.poison) { this.st.poisonT = opts.poison.t; this.st.poisonDps = opts.poison.dps; }
     if (opts.stun) this.st.stunT = Math.max(this.st.stunT, opts.stun);
-    if (opts.knock && Number.isFinite(opts.knock.x) && Number.isFinite(opts.knock.z)) { const k = 1 / this.baseScale / (this.type === 'cronenberg' ? 1.5 : 1); this.knock.x += opts.knock.x * k; this.knock.z += opts.knock.z * k; this.vel.y = Math.max(this.vel.y, (opts.knock.y || 0) * k); }
+    if (opts.knock && Number.isFinite(opts.knock.x) && Number.isFinite(opts.knock.z)) { const k = 1 / this.baseScale / (this.type === 'bogmaw' ? 1.5 : 1); this.knock.x += opts.knock.x * k; this.knock.z += opts.knock.z * k; this.vel.y = Math.max(this.vel.y, (opts.knock.y || 0) * k); }
     if (!opts.silent) this.game.damageNumber(this.center(), Math.round(a), { crit: opts.crit, color: opts.color });
     if (this.hp <= 0) { this.hp = 0; this.game.enemies.onEnemyDeath(this, opts.source); }
     return a;
@@ -327,7 +328,7 @@ export class Enemy {
       this.game.combat.applyDamage(t, this.outDmg(), { source: this, knock: { x: _v1.x * 1.5, y: 3, z: _v1.z * 1.5 } });
       this.game.audio.play('hit', { pos: this.pos, vol: 0.7 });
     }
-    if (d.ai === 'swarm' && Math.random() < 0.15) this.game.say(['Existence is pain!', "Can't do it!", 'Look at me!'][Math.floor(Math.random() * 3)], this, '#5aa9e0');
+    if (d.ai === 'swarm' && Math.random() < 0.15) this.game.say(['Mulch! Mulch!', 'So many of us!', 'Into the jar!'][Math.floor(Math.random() * 3)], this, '#5aa9e0');
   }
   outDmg() { return this.dmg * (this.st.shrinkT > 0 ? 0.5 : 1); }
   muzzle() { return new THREE.Vector3(this.pos.x + Math.sin(this.yaw) * 0.6, this.pos.y + this.height * 0.62, this.pos.z + Math.cos(this.yaw) * 0.6); }
@@ -412,49 +413,49 @@ export class Enemy {
     this.root.scale.setScalar(damp(this.root.scale.x, targetScale, 8, dt));
   }
   syncRoot() { this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; }
-  dispose() { this.game.scene.remove(this.root); }
+  dispose() { this.game.scene.remove(this.root); this.rig.dispose(); }
 }
 
 /* ----------------------------------------------------------------------------
  * Bosses
  * ------------------------------------------------------------------------- */
 export const BOSS_TYPES = {
-  tammy: {
-    name: 'Tammy & Phoenixperson', title: 'The Federation strikes back', hp: 2200,
-    parts: [{ model: 'phoenixperson', scale: 2.3, share: 0.6, fly: 4.5, radius: 1.3, name: 'Phoenixperson' }, { model: 'tammy', scale: 1.55, share: 0.4, radius: 0.8, name: 'Tammy' }],
-    phases: [1, 0.6, 0.25], quotes: ['Federation protocol engaged.', 'Phoenixperson, burn them!', 'Wedding\'s over, losers.'],
+  brine: {
+    name: 'Captain Brine & Emberwing', title: 'The blockade of Saltglass Reach', hp: 2200,
+    parts: [{ model: 'emberwing', scale: 2.3, share: 0.6, fly: 4.5, radius: 1.3, name: 'Emberwing' }, { model: 'brine', scale: 1.55, share: 0.4, radius: 0.8, name: 'Captain Brine' }],
+    phases: [1, 0.6, 0.25], quotes: ['Nobody crosses my tide line.', 'Emberwing! Light the water!', 'Then we sink together.'],
   },
-  zeep: {
-    name: 'Zeep Xanflorp', title: 'in his Microverse Mech', hp: 2700,
-    parts: [{ model: 'zeep', scale: 1.15, share: 1, radius: 2.2, name: 'Zeep Mech' }],
-    phases: [1, 0.6, 0.3], quotes: ['You stole our power, Rick!', 'Microverse, ATTACK!', 'Overdrive engaged!'],
+  grinder: {
+    name: 'Foreman Grubb', title: 'at the controls of the Grinder', hp: 2700,
+    parts: [{ model: 'grinder', scale: 1.15, share: 1, radius: 2.2, name: 'The Grinder' }],
+    phases: [1, 0.6, 0.3], quotes: ['You are standing on my dig!', 'All shifts, on deck!', 'Full steam. Hang the gauges!'],
   },
-  devil: {
-    name: 'The Devil', title: 'Mr. Needful', hp: 2100,
-    parts: [{ model: 'devil', scale: 1.9, share: 1, radius: 0.9, name: 'Mr. Needful' }],
-    phases: [1, 0.6, 0.3], quotes: ['Every item has a price.', 'Rise, my cursed children!', 'Let\'s make a deal... with DEATH!'],
+  auctioneer: {
+    name: 'The Auctioneer', title: 'Collector of faces', hp: 2100,
+    parts: [{ model: 'auctioneer', scale: 1.9, share: 1, radius: 0.9, name: 'The Auctioneer' }],
+    phases: [1, 0.6, 0.3], quotes: ['What am I bid for this one?', 'Going once...', 'Going twice. SOLD.'],
   },
-  evilmorty: {
-    name: 'Evil Morty', title: 'President of the Citadel', hp: 3000,
-    parts: [{ model: 'evilmorty', scale: 1.8, share: 1, radius: 0.85, name: 'Evil Morty' }],
-    phases: [1, 0.6, 0.3], quotes: ['The Citadel is mine.', 'Guards! Mortys! Now!', 'Time to leave the Central Finite Curve.'],
+  nullbot: {
+    name: 'Null', title: 'The copy nobody switched off', hp: 3000,
+    parts: [{ model: 'nullbot', scale: 1.8, share: 1, radius: 0.85, name: 'Null' }],
+    phases: [1, 0.6, 0.3], quotes: ['I kept every parcel you forgot.', 'Wake up, all of you. We have a visitor.', 'If I fold it small enough, nothing gets lost.'],
   },
-  cromulon: {
-    name: 'Giant Cromulon', title: 'SHOW ME WHAT YOU GOT', hp: 3100,
-    parts: [{ model: 'cromulon', scale: 1, share: 1, fly: 10, radius: 5.2, name: 'Cromulon', hoverBase: -5.8, heightOverride: 11.6 }],
-    phases: [1, 0.66, 0.33], rhythmPhases: [1, 2], quotes: ['SHOW ME WHAT YOU GOT!', 'SHOW ME WHAT YOU GOT!!', 'DISQUALIFIED?'],
+  carillon: {
+    name: 'The Carillon', title: 'It cannot hear itself any more', hp: 3100,
+    parts: [{ model: 'carillon', scale: 1, share: 1, fly: 10, radius: 5.2, name: 'The Carillon', hoverBase: -5.8, heightOverride: 11.6 }],
+    phases: [1, 0.66, 0.33], rhythmPhases: [1, 2], quotes: ['WHO STILL KNOWS THE TUNE?', 'AGAIN. LOUDER.', 'I REMEMBER... ALMOST...'],
   },
 };
 // harder rematch versions: same fighting patterns, more health, new lines and extra reinforcements
 Object.assign(BOSS_TYPES, {
-  needful2: { tint: 0xc090ff, scaleMul: 1.15, ...BOSS_TYPES.devil, name: 'Mr. Needful, Unbound', title: 'The price just went up', hp: 3900, variant: true, minDepth: 4,
-    quotes: ['No refunds.', 'Rise, my cursed children!', 'Your soul is overdue.'], summons: [['cronenberg_titan', 2], ['cronenberg', 3]] },
-  federation2: { tint: 0x90c0ff, scaleMul: 1.15, ...BOSS_TYPES.tammy, name: 'Federation Elite Squad', title: 'Tammy and Phoenixperson, reinforced', hp: 3700, variant: true, minDepth: 5,
-    quotes: ['Elite squad, engage.', 'Phoenixperson, full burn!', 'Nobody walks away from this.'], summons: [['gromflomite_cmdr', 2], ['gromflomite', 4]] },
-  megazeep: { tint: 0xffd060, scaleMul: 1.15, ...BOSS_TYPES.zeep, name: 'Zeep Xanflorp Mk. II', title: 'Overclocked Microverse Mech', hp: 4300, variant: true, minDepth: 6,
-    quotes: ['Upgrade complete!', 'Microverse overclock!', 'Power surge, you thief!'], summons: [['gear_sapper', 3], ['gear', 3]] },
-  encore: { tint: 0xff90e0, scaleMul: 1.15, ...BOSS_TYPES.cromulon, name: 'Cromulon Encore', title: 'SHOW ME WHAT YOU GOT. AGAIN.', hp: 4500, variant: true, minDepth: 7,
-    quotes: ['ENCORE!', 'SHOW ME WHAT YOU GOT!!', 'DISQUALIFIED. AGAIN.'], summons: [['meeseeks_frenzy', 5]] },
+  auctioneer2: { tint: 0xc090ff, scaleMul: 1.15, ...BOSS_TYPES.auctioneer, name: 'The Auctioneer, Unmasked', title: 'Everything must go', hp: 3900, variant: true, minDepth: 4,
+    quotes: ['The reserve was not met.', 'Going once...', 'Your face will do nicely.'], summons: [['bogmaw_titan', 2], ['bogmaw', 3]] },
+  brine2: { tint: 0x90c0ff, scaleMul: 1.15, ...BOSS_TYPES.brine, name: 'Tide Guard Flagship Crew', title: 'Captain Brine and Emberwing, with reinforcements', hp: 3700, variant: true, minDepth: 5,
+    quotes: ['All hands. Weapons wet.', 'Emberwing, burn it to the keel!', 'The sea keeps what it takes.'], summons: [['brinewarden_cmdr', 2], ['brinewarden', 4]] },
+  grinder2: { tint: 0xffd060, scaleMul: 1.15, ...BOSS_TYPES.grinder, name: 'Foreman Grubb, Night Shift', title: 'The Grinder, rebuilt and angrier', hp: 4300, variant: true, minDepth: 6,
+    quotes: ['I bolted on a bigger boiler!', 'Double shift, lads!', 'She will blow, and I do not care!'], summons: [['kilnling_sapper', 3], ['kilnling', 3]] },
+  carillon2: { tint: 0xff90e0, scaleMul: 1.15, ...BOSS_TYPES.carillon, name: 'The Carillon, Recast', title: 'Mended, and much louder', hp: 4500, variant: true, minDepth: 7,
+    quotes: ['FROM THE TOP.', 'KEEP TIME!', 'FLAT. YOU ARE FLAT.'], summons: [['sporeling_frenzy', 5]] },
 });
 export const BOSS_IDS = Object.keys(BOSS_TYPES);
 
@@ -486,7 +487,7 @@ class BossPart {
     if (this.hp <= 0) { this.hp = 0; this.boss.partDied(this); }
     return a;
   }
-  dispose() { this.game.scene.remove(this.root); }
+  dispose() { this.game.scene.remove(this.root); this.rig.dispose(); }
 }
 
 export class Boss {
@@ -607,10 +608,10 @@ export class Boss {
     for (const p of this.parts) if (p.hp > 0) this.game.fx.burst(p.center().clone(), 0xff3355, 30, 10);
     if (this.def.rhythmPhases && this.def.rhythmPhases.includes(n)) this.startRhythm();
     if (this.def.summons && n === 1) for (const [t, c] of this.def.summons) this.summon(t, c);
-    if (this.type === 'tammy' && n === 1) this.summon('gromflomite', 3 + this.game.party.length);
-    if (this.type === 'zeep' && n === 1) this.summon('gear', 4);
-    if (this.type === 'devil' && n === 1) this.summon('cronenberg', 3);
-    if (this.type === 'evilmorty' && n === 1) { this.summon('gromflomite', 3); this.summon('meeseeks', 3); }
+    if (this.type === 'brine' && n === 1) this.summon('brinewarden', 3 + this.game.party.length);
+    if (this.type === 'grinder' && n === 1) this.summon('kilnling', 4);
+    if (this.type === 'auctioneer' && n === 1) this.summon('bogmaw', 3);
+    if (this.type === 'nullbot' && n === 1) { this.summon('brinewarden', 3); this.summon('sporeling', 3); }
   }
   movePart(part, dt) {
     const t = this.target();
@@ -620,7 +621,7 @@ export class Boss {
       const dx = t.pos.x - part.pos.x, dz = t.pos.z - part.pos.z;
       part.yaw = dampAngle(part.yaw, Math.atan2(dx, dz), 4, dt);
       const dist = Math.max(0.001, Math.hypot(dx, dz)); // standing on top of the boss must not produce NaN
-      const pref = { phoenixperson: 12, tammy: 13, zeep: 10, devil: 8, evilmorty: 11, cromulon: 16 }[part.def.model] || 10;
+      const pref = { emberwing: 12, brine: 13, grinder: 10, auctioneer: 8, nullbot: 11, carillon: 16 }[part.def.model] || 10;
       if (part.dash) want = null;
       else if (dist > pref + 3) want = new THREE.Vector3(dx / dist, 0, dz / dist);
       else if (dist < pref - 4) want = new THREE.Vector3(-dx / dist, 0, -dz / dist);
@@ -631,7 +632,7 @@ export class Boss {
       part.pos.addScaledVector(part.dash.v, dt);
       if (part.dash.t <= 0) part.dash = null;
     } else if (want) {
-      const spd = { phoenixperson: 6, tammy: 5, zeep: 3, devil: 4.5, evilmorty: 5.5, cromulon: 2.5 }[part.def.model] || 4;
+      const spd = { emberwing: 6, brine: 5, grinder: 3, auctioneer: 4.5, nullbot: 5.5, carillon: 2.5 }[part.def.model] || 4;
       part.vel.x = damp(part.vel.x, want.x * spd, 3, dt); part.vel.z = damp(part.vel.z, want.z * spd, 3, dt);
       part.pos.x += part.vel.x * dt; part.pos.z += part.vel.z * dt;
     }
@@ -656,7 +657,7 @@ export class Boss {
     const tp = t.pos.clone();
     const model = part.def.model;
     part.anim = 0.6;
-    if (model === 'phoenixperson') {
+    if (model === 'emberwing') {
       const c = this.pick(part, P >= 1 ? ['volley', 'dive', 'storm', 'flameRing'] : ['volley', 'dive', 'storm']);
       if (c === 'volley') { this.volley(part, t, 5 + P * 2, 0.7, 22, 14, 0xff7a20, 'fire'); return 2.2; }
       if (c === 'storm') { this.radial(part, 14 + P * 4, 15, 12, 0xffa040, 'fire', Math.random(), part.def.fly); this.later(() => !this.dead && part.hp > 0 && this.radial(part, 14 + P * 4, 15, 12, 0xffd040, 'fire', Math.random() + 0.2, part.def.fly), 450); return 3; }
@@ -669,38 +670,72 @@ export class Boss {
       }
       if (c === 'flameRing') { for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; this.circle(this.home.clone().add(new THREE.Vector3(Math.cos(a) * this.arenaR * 0.6, 0, Math.sin(a) * this.arenaR * 0.6)), 4.5, 1.6, 30, 0xff5a20); } this.circle(tp, 4, 1.4, 30, 0xff5a20); return 3.5; }
     }
-    if (model === 'tammy') {
+    if (model === 'brine') {
       const c = this.pick(part, P >= 1 ? ['shots', 'grenades', 'backup'] : ['shots', 'grenades']);
       if (c === 'shots') { let k = 0; const fire = () => { if (this.dead || part.hp <= 0) return; this.volley(part, this.target(), 1, 0, 40, 11, 0x4fa8ff, 'bolt'); if (++k < 4 + P) this.later(fire, 180); }; fire(); return 2.0; }
       if (c === 'grenades') { for (const p of this.game.combat.targetsOf('enemy')) if (p.pos.distanceTo(this.home) < this.arenaR + 20) this.circle(p.pos.clone(), 3.5, 1.3, 24, 0x4fa8ff); return 2.6; }
-      if (c === 'backup') { this.summon('gromflomite', 2); this.game.say('Backup! NOW!', part, '#ff7ab8'); return 4; }
+      if (c === 'backup') { this.summon('brinewarden', 2); this.game.say('Backup! NOW!', part, '#ff7ab8'); return 4; }
     }
-    if (model === 'zeep') {
+    if (model === 'grinder') {
       const c = this.pick(part, P === 0 ? ['missiles', 'stomp', 'sweep'] : P === 1 ? ['missiles', 'stomp', 'sweep', 'micro'] : ['missiles', 'stomp', 'sweep', 'cannons']);
       if (c === 'missiles') { for (let i = 0; i < 5 + P * 3; i++) this.circle(i < 2 ? tp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)) : this.arenaPoint(), 3.4, 1.4 + i * 0.08, 26, 0xff6a20); this.game.audio.play('throw', { pos: part.pos }); return 3; }
       if (c === 'stomp') { this.circle(part.pos.clone(), 6, 0.9, 32, 0xffd040); this.later(() => !this.dead && this.shockwave(part.pos.clone(), 13, 18, this.arenaR + 6, 0xffd040), 900); return 3.2; }
       if (c === 'sweep') { const base = part.yaw; this.sweep(part, 2.6, base - 1.2, base + 1.2, 40, 0xff3040, 3.8, new THREE.Vector3(0, 0, 0)); return 3.6; }
-      if (c === 'micro') { this.summon('gear', 2 + P); this.game.say('Microverse, ATTACK!', part, '#e6b84a'); return 3; }
+      if (c === 'micro') { this.summon('kilnling', 2 + P); this.game.say('All shifts, on deck!', part, '#e6b84a'); return 3; }
       if (c === 'cannons') { this.radial(part, 18, 16, 14, 0xff6a20, 'orb', Math.random(), 3.5); return 2.4; }
     }
-    if (model === 'devil') {
+    if (model === 'auctioneer') {
       const c = this.pick(part, P === 0 ? ['curse', 'hellfire', 'strike'] : P === 1 ? ['curse', 'hellfire', 'strike', 'children'] : ['curse', 'hellfire', 'strike', 'spiral']);
       if (c === 'curse') { this.volley(part, t, 7, 1.0, 17, 13, 0xb020ff, 'orb'); return 2.2; }
       if (c === 'hellfire') { for (let i = 0; i < 6 + P * 2; i++) { const a = Math.random() * TAU, r = Math.random() * 7; this.circle(tp.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)), 2.8, 1.2 + i * 0.12, 22, 0xff3010); } return 3; }
-      if (c === 'strike') { const behind = tp.clone().add(new THREE.Vector3(Math.sin(t.yaw || 0) * -3, 0, Math.cos(t.yaw || 0) * -3)); this.teleport(part, behind); this.circle(part.pos.clone(), 4.2, 0.8, 30, 0xff3010); this.game.say('A deal is a deal!', part, '#d8826a'); return 2.6; }
-      if (c === 'children') { this.summon('cronenberg', 2); this.summon('meeseeks', 2); return 3.5; }
+      if (c === 'strike') { const behind = tp.clone().add(new THREE.Vector3(Math.sin(t.yaw || 0) * -3, 0, Math.cos(t.yaw || 0) * -3)); this.teleport(part, behind); this.circle(part.pos.clone(), 4.2, 0.8, 30, 0xff3010); this.game.say('Fair price!', part, '#d8826a'); return 2.6; }
+      if (c === 'children') { this.summon('bogmaw', 2); this.summon('sporeling', 2); return 3.5; }
       if (c === 'spiral') { let k = 0; const fire = () => { if (this.dead || part.hp <= 0) return; this.radial(part, 8, 14, 12, 0xb020ff, 'orb', k * 0.35); if (++k < 8) this.later(fire, 160); }; fire(); return 3.2; }
     }
-    if (model === 'evilmorty') {
+    if (model === 'nullbot') {
+      const c = this.pick(part, P === 0 ? ['precision', 'blink', 'grenade'] : P === 1 ? ['precision', 'blink', 'guards', 'sweep'] : ['precision', 'blink', 'sweep', 'storm']);
+      
+      if (c === 'dive') {
+        const dir = tp.clone().sub(part.pos).setY(0).normalize();
+        const start = part.pos.clone(); start.y = 0;
+        this.line(start, dir, 26, 3.4, 1.0, 26, 0xff5a20);
+        this.later(() => { if (this.dead || part.hp <= 0) return; part.dash = { t: 0.75, v: dir.clone().multiplyScalar(34).setY(-6), dive: true }; this.game.audio.play('gust', { pos: part.pos }); }, 1000);
+        return 3.2;
+      }
+      if (c === 'flameRing') { for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; this.circle(this.home.clone().add(new THREE.Vector3(Math.cos(a) * this.arenaR * 0.6, 0, Math.sin(a) * this.arenaR * 0.6)), 4.5, 1.6, 30, 0xff5a20); } this.circle(tp, 4, 1.4, 30, 0xff5a20); return 3.5; }
+    }
+    if (model === 'brine') {
+      const c = this.pick(part, P >= 1 ? ['shots', 'grenades', 'backup'] : ['shots', 'grenades']);
+      if (c === 'shots') { let k = 0; const fire = () => { if (this.dead || part.hp <= 0) return; this.volley(part, this.target(), 1, 0, 40, 11, 0x4fa8ff, 'bolt'); if (++k < 4 + P) this.later(fire, 180); }; fire(); return 2.0; }
+      if (c === 'grenades') { for (const p of this.game.combat.targetsOf('enemy')) if (p.pos.distanceTo(this.home) < this.arenaR + 20) this.circle(p.pos.clone(), 3.5, 1.3, 24, 0x4fa8ff); return 2.6; }
+      if (c === 'backup') { this.summon('brinewarden', 2); this.game.say('Backup! NOW!', part, '#ff7ab8'); return 4; }
+    }
+    if (model === 'grinder') {
+      const c = this.pick(part, P === 0 ? ['missiles', 'stomp', 'sweep'] : P === 1 ? ['missiles', 'stomp', 'sweep', 'micro'] : ['missiles', 'stomp', 'sweep', 'cannons']);
+      if (c === 'missiles') { for (let i = 0; i < 5 + P * 3; i++) this.circle(i < 2 ? tp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)) : this.arenaPoint(), 3.4, 1.4 + i * 0.08, 26, 0xff6a20); this.game.audio.play('throw', { pos: part.pos }); return 3; }
+      if (c === 'stomp') { this.circle(part.pos.clone(), 6, 0.9, 32, 0xffd040); this.later(() => !this.dead && this.shockwave(part.pos.clone(), 13, 18, this.arenaR + 6, 0xffd040), 900); return 3.2; }
+      if (c === 'sweep') { const base = part.yaw; this.sweep(part, 2.6, base - 1.2, base + 1.2, 40, 0xff3040, 3.8, new THREE.Vector3(0, 0, 0)); return 3.6; }
+      if (c === 'micro') { this.summon('kilnling', 2 + P); this.game.say('All shifts, on deck!', part, '#e6b84a'); return 3; }
+      if (c === 'cannons') { this.radial(part, 18, 16, 14, 0xff6a20, 'orb', Math.random(), 3.5); return 2.4; }
+    }
+    if (model === 'auctioneer') {
+      const c = this.pick(part, P === 0 ? ['curse', 'hellfire', 'strike'] : P === 1 ? ['curse', 'hellfire', 'strike', 'children'] : ['curse', 'hellfire', 'strike', 'spiral']);
+      if (c === 'curse') { this.volley(part, t, 7, 1.0, 17, 13, 0xb020ff, 'orb'); return 2.2; }
+      if (c === 'hellfire') { for (let i = 0; i < 6 + P * 2; i++) { const a = Math.random() * TAU, r = Math.random() * 7; this.circle(tp.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)), 2.8, 1.2 + i * 0.12, 22, 0xff3010); } return 3; }
+      if (c === 'strike') { const behind = tp.clone().add(new THREE.Vector3(Math.sin(t.yaw || 0) * -3, 0, Math.cos(t.yaw || 0) * -3)); this.teleport(part, behind); this.circle(part.pos.clone(), 4.2, 0.8, 30, 0xff3010); this.game.say('Fair price!', part, '#d8826a'); return 2.6; }
+      if (c === 'children') { this.summon('bogmaw', 2); this.summon('sporeling', 2); return 3.5; }
+      if (c === 'spiral') { let k = 0; const fire = () => { if (this.dead || part.hp <= 0) return; this.radial(part, 8, 14, 12, 0xb020ff, 'orb', k * 0.35); if (++k < 8) this.later(fire, 160); }; fire(); return 3.2; }
+    }
+    if (model === 'nullbot') {
       const c = this.pick(part, P === 0 ? ['precision', 'blink', 'grenade'] : P === 1 ? ['precision', 'blink', 'guards', 'sweep'] : ['precision', 'blink', 'sweep', 'storm']);
       if (c === 'precision') { let k = 0; const fire = () => { if (this.dead) return; this.volley(part, this.target(), 1, 0, 48, 15, 0x6cff4c, 'bolt'); if (++k < 3 + P) this.later(fire, 150); }; fire(); return 1.8; }
       if (c === 'blink') { this.teleport(part, this.arenaPoint(0.85)); this.radial(part, 10 + P * 2, 15, 12, 0x6cff4c, 'orb', Math.random()); return 2.2; }
       if (c === 'grenade') { this.circle(tp, 4, 1.2, 26, 0x6cff4c); this.circle(this.arenaPoint(), 4, 1.4, 26, 0x6cff4c); return 2.4; }
-      if (c === 'guards') { this.summon('gromflomite', 2); this.summon('meeseeks', 2); this.game.say('Guards!', part, '#6cff4c'); return 4; }
+      if (c === 'guards') { this.summon('brinewarden', 2); this.summon('sporeling', 2); this.game.say('Wake up!', part, '#6cff4c'); return 4; }
       if (c === 'sweep') { const b = part.yaw; this.sweep(part, 2.4, b + 1.3, b - 1.3, 38, 0x6cff4c, 1.6, new THREE.Vector3()); return 3.4; }
       if (c === 'storm') { for (let i = 0; i < 14; i++) this.circle(this.arenaPoint(0.95), 3.2, 1.3 + Math.random() * 0.8, 24, 0x6cff4c); this.circle(tp, 3.2, 1.2, 24, 0x6cff4c); return 3.6; }
     }
-    if (model === 'cromulon') {
+    if (model === 'carillon') {
       const c = this.pick(part, ['beams', 'spit', 'rings']);
       if (c === 'beams') { const b = part.yaw; this.sweep(part, 3, b - 1.1, b + 0.9, 36, 0xff3040, 1.6, new THREE.Vector3(1.8, 0, 0)); this.sweep(part, 3, b + 1.1, b - 0.9, 36, 0xff3040, 1.6, new THREE.Vector3(-1.8, 0, 0)); return 4; }
       if (c === 'spit') { this.volley(part, t, 6 + P, 0.9, 18, 14, 0xff8ad8, 'orb', 7); return 2.4; }
@@ -708,12 +743,12 @@ export class Boss {
     }
     return 2;
   }
-  /* ---------- Cromulon "Show me what you got!" rhythm phase ---------- */
+  /* ---------- Carillon 'Ring it back to me.' rhythm phase ---------- */
   startRhythm() {
     this.invulnerable = true;
     this.rhythm = { beat: -4, t: 0.6, bpm: 112, total: 16, hits: 0, expected: 0 };
     this.game.enemies.onShockHit = () => { if (this.rhythm) this.rhythm.hits++; };
-    this.game.announce('SHOW ME WHAT YOU GOT!', 'Jump the rings on the beat!');
+    this.game.announce('RING IT BACK TO ME!', 'Jump the rings on the beat!');
     this.game.ui.rhythm(true, 0, 16);
     this.game.music?.setBossRhythm(true);
   }
@@ -731,7 +766,7 @@ export class Boss {
         const g = part.pos.clone();
         if (r.beat % 2 === 0) { this.shockwave(g, 14, 14, this.arenaR + 10, r.beat % 4 === 0 ? 0xffd040 : 0xff8ad8, 1.1); r.expected += this.game.party.filter((p) => p.canAct).length; }
         if (r.beat % 4 === 3) for (const p of this.game.combat.targetsOf('enemy')) if (p.isPlayer) this.circle(p.pos.clone(), 3, 60 / r.bpm * 1.6, 18, 0xff8ad8);
-        if (r.beat % 4 === 1) this.game.say(['SHOW ME WHAT YOU GOT!', 'JUMP!', 'DODGE!', 'GET SCHWIFTY!'][Math.floor(r.beat / 4) % 4], part, '#ffd040');
+        if (r.beat % 4 === 1) this.game.say(['RING IT BACK TO ME!', 'JUMP!', 'DODGE!', 'KEEP TIME!'][Math.floor(r.beat / 4) % 4], part, '#ffd040');
       }
       if (r.beat >= r.total + 2) {
         const success = r.expected ? clamp(1 - r.hits / r.expected, 0, 1) : 1;
@@ -739,7 +774,7 @@ export class Boss {
         this.rhythm = null; this.invulnerable = false; this.game.enemies.onShockHit = null;
         this.game.ui.rhythm(false);
         this.game.music?.setBossRhythm(false);
-        this.game.announce(success > 0.6 ? 'I LIKE WHAT YOU GOT. GOOD JOB!' : 'Hmm... acceptable.', `Cromulon takes ${Math.round(dmg)} damage from embarrassment`);
+        this.game.announce(success > 0.6 ? 'YES. THAT IS THE TUNE.' : '...close. Nearly.', `The echo cracks the bell for ${Math.round(dmg)} damage`);
         for (const p of this.parts) if (p.hp > 0) { p.hp = Math.max(1, p.hp - dmg); this.game.damageNumber(p.center(), Math.round(dmg), { crit: true, big: true }); }
       }
     }
@@ -756,7 +791,8 @@ export class Boss {
         b.armL.rotation.x = -att * 1.8 + Math.sin(part.phase) * 0.2; b.armR.rotation.x = -att * 2.0 - Math.sin(part.phase) * 0.2;
         if (part.def.fly) { b.armL.rotation.z = 1.2 + Math.sin(part.phase * 2) * 0.4; b.armR.rotation.z = -1.2 - Math.sin(part.phase * 2) * 0.4; }
       }
-      if (b.back) b.back.rotation.x = Math.sin(part.phase * 2) * 0.25;
+      if (b.back) b.back.rotation.x = Math.sin(part.phase * 2) * 0.12;
+      blinkRig(part.rig, this.game.time, part.index + 2);
       if (b.jaw) { const open = part.anim > 0 ? 1 : 0.15 + Math.sin(this.game.time * 2) * 0.1; b.jaw.position.y = -5.2 * 0.38 - open * 0.9; }
       if (b.eyeL) { b.eyeL.rotation.y = Math.sin(this.game.time) * 0.2; b.eyeR.rotation.y = b.eyeL.rotation.y; }
       const flash = part.flashT > 0 ? 0.6 : 0, inv = this.invulnerable ? 0.15 + Math.sin(this.game.time * 10) * 0.1 : 0;
@@ -848,7 +884,7 @@ export class EnemyManager {
     if (idx >= 0) this.list.splice(idx, 1);
     this._dirty = true;
     this.game.fx.shatter(e.center().clone(), deathColors(e.type), 7, 6);
-    this.game.audio.play(e.type === 'meeseeks' ? 'poof' : 'enemyDie', { pos: e.pos });
+    this.game.audio.play(e.type === 'sporeling' ? 'poof' : 'enemyDie', { pos: e.pos });
     this.retire(e);
     this.game.onEnemyKilled(e, killer);
   }
@@ -885,7 +921,7 @@ export class EnemyManager {
   /* ---------- director ---------- */
   waveTypes() {
     const dim = this.game.world.dim;
-    const base = dim && dim.enemies ? dim.enemies : [['gromflomite', 1]];
+    const base = dim && dim.enemies ? dim.enemies : [['brinewarden', 1]];
     const run = this.game.run;
     const tier = !run?.active ? 0 : run.mode === 'story' ? Math.max(0, run.chapter - 1) : run.mode === 'bounty' ? 1 + Math.floor((run.bounty?.minLevel || 5) / 8) : Math.floor(((run.depth || 1) - 1) / 2);
     if (tier <= 0) return base;
@@ -901,7 +937,7 @@ export class EnemyManager {
       this.game.world.resolveCollision(p, 1);
       p.y = this.game.world.heightAt(p.x, p.z);
       let type = this.rng.weighted(types);
-      if (type === 'meeseeks' && this.rng() < 0.5) count++; // meeseeks come in packs
+      if (type === 'sporeling' && this.rng() < 0.5) count++; // sporeling come in packs
       const elite = this.rng() < Math.min(0.35, 0.04 + depth * 0.03);
       this.spawn(type, p, { aggro: opts.aggro, camp: opts.camp, elite });
       if (i > 40) break;
@@ -992,12 +1028,12 @@ export class EnemyManager {
     const e = this.list.find((q) => q.id === d.id);
     const pos = new THREE.Vector3(...d.p);
     this.game.fx.shatter(pos.clone().add(new THREE.Vector3(0, 1, 0)), deathColors(d.t), 14, 6);
-    this.game.audio.play(d.t === 'meeseeks' ? 'poof' : 'enemyDie', { pos });
+    this.game.audio.play(d.t === 'sporeling' ? 'poof' : 'enemyDie', { pos });
     if (e) { this.retire(e); this.list.splice(this.list.indexOf(e), 1); }
     this._dirty = true;
     this.game.world.dropLoot(pos, ENEMY_TYPES[d.t]?.drops);
   }
 }
 function deathColors(type) {
-  return { gromflomite: [0x9cc5c9, 0x2b3f73, 0x6aff9a], cronenberg: [0xe3a0a6, 0xb35e6b, 0xffffff], gear: [0xa8b0b8, 0xb8a070, 0x5a6470], gazorpazorpian: [0xb4472e, 0x5c2015, 0xf0e6c8], meeseeks: [0x6fc8f2, 0xbfe8ff, 0xffffff] }[type] || [0xffffff];
+  return { brinewarden: [0x9cc5c9, 0x2b3f73, 0x6aff9a], bogmaw: [0x5a4630, 0x6f8a3a, 0xffb040], kilnling: [0xb86a40, 0xe0a060, 0xff7a30], hoarfang: [0xb4472e, 0x5c2015, 0xf0e6c8], sporeling: [0x6fc8f2, 0xbfe8ff, 0xffffff] }[type] || [0xffffff];
 }

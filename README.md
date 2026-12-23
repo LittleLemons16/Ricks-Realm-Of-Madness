@@ -1,8 +1,8 @@
 # Rick's Realm of Madness
 
-A 3D cel-shaded, open-world roguelike portal adventure that runs in the browser. It is built with plain HTML, CSS, JavaScript and **Three.js** (r170, loaded as an ES module from a CDN). There is no build step and nothing to install.
+An open-world 3D roguelike across six broken realms that runs in the browser. It is built with plain HTML, CSS, JavaScript and **Three.js** (r170, loaded as an ES module from a CDN). There is no build step and nothing to install.
 
-> A fan-made parody project inspired by *Rick and Morty*. It is not affiliated with Adult Swim or the show's creators.
+> The characters, enemies, worlds, items and story are original to this game.
 
 ## Quick start
 
@@ -48,37 +48,37 @@ It then launches full screen from its icon. The service worker caches nothing, s
 
 ## How to play
 
-You start in **Rick's Garage** (the hub). Walk up to a station and press interact:
+You start in **the Lantern Yard** (the hub). Walk up to a station and press interact:
 
 | Station | What it does |
 |---|---|
-| **Portal Console** | Choose a story chapter or an Endless Portal Run. The garage portal then opens; walk into it. |
-| **Cloning Pod** | Select or unlock characters (unlock with Mega Seeds, or by rescuing allies). |
-| **Workbench** | Spend Schmeckles and Parts on permanent upgrades (HP, damage, cooldowns, luck, per-weapon). |
+| **Rift Console** | Choose a story chapter, a bounty or an Endless Run. The rift then opens; walk into it. |
+| **Wake Lantern** | Select or unlock characters (unlock with Star Seeds, or by rescuing allies). |
+| **Workbench** | Spend Glints and Parts on permanent upgrades (HP, damage, cooldowns, luck, per-weapon). |
 | **Armory** | Inventory: equip weapons, gadgets and armor, or scrap items for parts. |
-| **Interdimensional Terminal** | Co-op lobby. |
+| **Signal Desk** | Co-op lobby. |
 
-In each **dimension**, clear the enemy camps and free any captives. Then enter the red boss arena (☠ on the compass) and beat the **Dimension Boss**. That charges the Portal Gun:
+In each **realm**, clear the enemy camps and free any captives. Then enter the red boss arena (☠ on the compass) and beat the **Realm Boss**. That charges the Rift Compass:
 
-- **Go Deeper**: the next, harder random dimension (endless mode).
-- **Portal Home**: bank everything you found this run into your Garage stash.
+- **Go Deeper**: the next, harder random realm (endless mode).
+- **Way Home**: bank everything you found this run into your stash.
 
-**Operation Phoenix:** if your whole party goes down, you wake up as a fresh clone in the Garage. Schmeckles, Mega Seeds and parts are kept; un-banked run loot is lost.
+**When you fall:** if your whole party goes down, your lantern relights in the Yard. Glints, Star Seeds and parts are kept; un-banked run loot is lost.
 
-**Story:** collect the four Citadel Keycards (Cronenberg Wasteland, Gazorpazorp, Gear World, Froopyland). Then infiltrate the Citadel, rescue Birdperson, Squanchy and Mr. Poopybutthole, and stop Evil Morty.
+**Story:** collect the four Spire Keys (Saltglass Reach, the Sunken Mire, the Chime Gardens, Kiln Hollow). Then enter the Null Spire, rescue Ossian, Old Tarn and Barnaby Croke, and shut down Null.
 
-**Selective destruction:** crystals, crates, scrap, trees, boulders and barricades break and drop Schmeckles, health orbs and parts. Buildings, terrain and quest props are indestructible.
+**Selective destruction:** crystals, crates, scrap, trees, boulders and barricades break and drop Glints, health orbs and parts. Buildings, terrain and quest props are indestructible.
 
 ### Characters
 
 | | Health | Signature kit |
 |---|---|---|
-| **Rick** | low | Portal dash, laser turrets, Rick's flask |
-| **Morty** | medium | Panic speed buffs, car-morph ram, decoy |
-| **Summer** | medium | Energy claws, grappling hook |
-| **Birdperson** | medium | Wing-glide, gust knockback, twin plasma rifles |
-| **Squanchy** | high | Squanch-juice brute form (10 s), ground slam |
-| **Mr. Poopybutthole** | medium | Extreme luck, cane-whip combos, distraction taunts |
+| **Wren Halloway**, storm engineer | low | Static step, coil sentries, a healing tonic |
+| **Tumbler**, courier robot | medium | Overclock below 40% health, folds into a buggy, exploding decoy |
+| **Kestra Vey**, cliff runner | medium | Light picks, climbing line |
+| **Ossian**, moth knight | medium | Double jump and glide, dust gale, twin plasma rifles |
+| **Old Tarn**, tortoise brawler | high | Mountain form (10 s), landslide slam |
+| **Barnaby Croke**, bullfrog gambler | medium | Extreme luck, cane-whip combos, table talk |
 
 ### Controls
 
@@ -90,7 +90,7 @@ Button prompts switch automatically to whichever device you used last. The touch
 | Look / aim | Mouse (click to lock) | Right stick | Drag right side |
 | Attack | Left mouse | RT | FIRE |
 | Gadget | Right mouse / F | LT | GADGET |
-| Dodge / portal dash | Shift | B | DASH |
+| Dodge / dash | Shift | B | DASH |
 | Jump / glide (hold) | Space | A | JUMP |
 | Interact / revive (hold) | E | X | USE |
 | Special | Q | Y | SKILL |
@@ -118,7 +118,7 @@ Menus can be navigated with the arrow keys, WASD, the D-pad or the left stick. C
 
 ## Multiplayer (friends & private parties)
 
-Title screen → **Multiplayer**. Every player has a 6-character **friend code**; swap codes, add each other, then one player **creates a lobby** and invites friends (or shares the *join link*). Up to 4 players. When the host presses **Play**, everyone lands in Rick's Garage together.
+Title screen → **Multiplayer**. Every player has a 6-character **friend code**; swap codes, add each other, then one player **creates a lobby** and invites friends (or shares the *join link*). Up to 4 players. When the host presses **Play**, everyone lands in the Lantern Yard together.
 
 * Progress in a party (level, gear, story, bounties, currency) lives in its own save slot per party and is **never mixed with your single-player save**. Only the people in that party share it; each keeps their own copy on their device. Use **Saved parties → Continue** to pick it back up.
 * No game server: players connect peer-to-peer through PeerJS (loaded on demand from a CDN, free public broker). Friends show "online" while they have the Multiplayer screen open; everyone must be online at the same time.
@@ -146,30 +146,39 @@ style.css                responsive layout for the HUD, menus and touch controls
 ui.css                   the visual skin on top of it: typography, glass panels, title screen, HUD
 fonts/                   Saira (variable font), SIL Open Font License, see fonts/OFL.txt
 js/main.js               renderer, lighting, game loop, state machine,
-                         interactions, loot/run flow, Operation Phoenix, localStorage saves
+                         interactions, loot/run flow, death and return, localStorage saves
 js/input.js              keyboard/mouse + touch (virtual stick, buttons) + gamepad (standard mapping)
-js/models.js             procedural smooth high-segment characters, weapons, armor, bosses, props;
-                         toon gradient material + inverted-hull ink outlines
+models/models.bin        every sculpted model (heroes, enemies, bosses, weapons, armor, gadgets, props), compressed,
+                         three detail levels each; made by tools/bake
+js/assets.js             loads models.bin and builds posable rigs and static meshes from it
+js/heromat.js            the physically based surface shader those models use (skin, cloth, metal, fur...)
+js/cast.js               which model each character, enemy, weapon and item uses; blinking, coat tails,
+                         wings, springy parts and detail level by distance
+js/save_upgrade.js       brings saves from before the new cast up to date
+js/models.js             simple world props (trees, rocks, plants), toon material + ink outlines, shared math and noise helpers
 js/gfx.js                quality levels and the shared lighting/haze shader patches
 js/postfx.js             HDR post-processing: bloom, contact shadows, light shafts, grading, shockwaves
-js/environment.js        per-dimension looks: sky, planets, skyline, terrain material, grass, motes
-js/stage.js              title-screen scene and the garage's set dressing and lamps
+js/environment.js        per-realm looks: sky, planets, skyline, terrain material, grass, motes
+js/stage.js              title-screen scene and the workshop's set dressing and lamps
 js/fx.js                 explosions, smoke, muzzle flashes, impacts, decals, dissolving bodies
 js/camera.js             follow camera with recoil and landing springs, cinematics, slow motion
 js/icons.js, thumbs.js   vector icons, and portraits/weapon pictures rendered from the 3D models
-js/world.js              terrain, Rick's Garage hub, Citadel, dimension generation, swirling
-                         portal shader, selective destruction, pickups
+js/world.js              terrain, the Lantern Yard hub, realm generation, the rift
+                         shader, selective destruction, pickups
 js/combat.js             characters, weapons, gadgets, armor, loot tables, player controller,
-                         projectiles/beams, allies (Meeseeks, turrets, decoys), AI bot brain
+                         projectiles/beams, allies (sporelings, sentries, decoys), AI bot brain
 js/enemies.js            enemy types + AI, telegraphed hazards, multi-phase bosses
-                         (incl. the Cromulon "Show me what you got!" rhythm phase)
+                         (incl. the Carillon's jump-on-the-beat phase)
 js/story_multiplayer.js  procedural Web Audio SFX + music, story quests, run manager,
                          co-op networking (BroadcastChannel / WebSocket / WebRTC)
 js/ui.js                 HUD, menus, controller focus navigation, dynamic button glyphs
 server/relay.js          zero-dependency static server + RFC 6455 WebSocket relay
+tools/bake/              sculpting tools that write models/models.bin (only needed to change a model)
 ```
 
-**Saving:** progress auto-saves every 30 seconds and whenever you leave or close the tab, including the run you're in. The pause menu has **🏠 Home** (back to the Garage; during a run it asks twice, because un-banked loot is lost), **⚙ Settings** and **💾 Save & Quit**. Save & Quit stores your current run, and the title screen then offers **Continue Run**.
+**Changing a model:** the sculpts are code in `tools/bake/models/`. Run `npm install` once inside `tools/bake`, then `node bake.mjs <model id> ...` rebuilds those models and repacks `models/models.bin`. Raise the `?v=` number in `js/assets.js` so browsers fetch the new file.
+
+**Saving:** progress auto-saves every 30 seconds and whenever you leave or close the tab, including the run you're in. The pause menu has **🏠 Home** (back to the Lantern Yard; during a run it asks twice, because un-banked loot is lost), **⚙ Settings** and **💾 Save & Quit**. Save & Quit stores your current run, and the title screen then offers **Continue Run**.
 
 Progress saves to `localStorage` under the key `rrom_save_v1`. To erase it, use Settings → Erase save.
 
