@@ -5,11 +5,17 @@
 // =============================================================================
 import * as THREE from 'three';
 import { InputManager } from './input.js';
-import { World, FX, DIMENSIONS, makePortal, SHARED_TIME } from './world.js';
+import { World, DIMENSIONS, makePortal, SHARED_TIME } from './world.js';
+import { FX } from './fx.js';
+import { CameraRig, Cinema } from './camera.js';
+import { TitleStage } from './stage.js';
 import { Player, CombatSystem, BotBrain, CHARACTERS, CHARACTER_ORDER, GADGETS, ARMORS, LOOT_WEAPONS, makeItem, rollLoot, itemName, scrapValue, RARITIES, vArr, itemReqLevel, ABILITY_UNLOCKS, MAX_LEVEL, xpToNext, levelFromXp } from './combat.js';
 import { EnemyManager } from './enemies.js';
 import { AudioFX, Music, QuestManager, RunManager, CoopSession, STORY, BOUNTIES } from './story_multiplayer.js';
 import { UI } from './ui.js';
+import { gfx, setTier, atmosState, syncAtmos, QUALITY_ORDER, QUALITY_NAMES } from './gfx.js';
+import { PostFX } from './postfx.js';
+import { Environment, sunVector } from './environment.js';
 import { Multiplayer, makeCode, cleanCode } from './multiplayer.js';
 import { TouchLayout } from './touch_layout.js';
 import { settingDefaults } from './settings_schema.js';
@@ -67,17 +73,18 @@ class Game {
   constructor() {
     this.canvas = document.getElementById('game');
     this.save = new SaveManager();
-    { // phones and Performance mode get lighter character/prop meshes; desktops keep full detail
-      const coarse = matchMedia?.('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
-      setModelDetail(this.save.data.settings.quality === 'low' ? 0.5 : coarse ? 0.7 : 1);
-    }
     const S = this.save.data.settings;
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.coarse = !!(matchMedia?.('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches);
+    if (S.gfxv !== 1) { S.gfxv = 1; if (S.quality !== 'low') S.quality = this.coarse ? 'medium' : 'high'; } // first run of the new renderer: pick a tier for the device
+    setTier(S.quality); setModelDetail(this.coarse ? Math.min(gfx.detail, 0.7) : gfx.detail);
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !gfx.post, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = S.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.applyQuality();
+    this.post = new PostFX(this.renderer);
+    this.env = new Environment();
+    this.camRig = new CameraRig(this); this.cinema = new Cinema(this);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1400);
     this.scene.add(this.camera);
@@ -86,16 +93,19 @@ class Game {
     this.ambient = new THREE.AmbientLight(0xffffff, 0.35);
     this.sun = new THREE.DirectionalLight(0xffffff, 2.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 });
-    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.mapSize.set(gfx.shadow, gfx.shadow);
+    Object.assign(this.sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 220 });
+    this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 2.2;
     this.scene.add(this.hemi, this.ambient, this.sun, this.sun.target);
+    this.applyQuality();
 
     this.input = new InputManager(this.canvas, document.getElementById('touch-ui'));
     this.input.sensitivity = S.sens; this.input.invertY = S.invertY;
     this.audio = new AudioFX(); this.audio.setVolumes({ master: S.master, music: S.music });
     this.music = new Music(this.audio);
     this.fx = new FX(this.scene);
+    this.fx.groundAt = (x, z) => this.world.heightAt(x, z);
+    this.fx.onShock = (pos, k, dur, size) => this.post.shockwave(pos, k, dur, size);
     this.world = new World(this);
     this.combat = new CombatSystem(this);
     this.enemies = new EnemyManager(this);
@@ -150,9 +160,37 @@ class Game {
       if (p && p.then) p.then(lock).catch(() => {}); else lock();
     } catch (e) { /* not allowed right now; the next tap retries */ }
   }
+  /** Apply the current quality tier to the renderer (geometry-side settings take effect with the next dimension). */
   applyQuality() {
-    const q = this.save.data.settings.quality;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'low' ? 1 : 2) * (this.save.data.settings.resolution ?? 1));
+    const S = this.save.data.settings;
+    setTier(S.quality);
+    this.pixelCap = gfx.pixelRatio;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, gfx.pixelRatio) * (S.resolution ?? 1));
+    if (this.sun.shadow.mapSize.x !== gfx.shadow) { this.sun.shadow.mapSize.set(gfx.shadow, gfx.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    this.post.configure(gfx); this.fx?.syncLights();
+  }
+  /** Dynamic resolution: trade pixels for frame rate so busy fights stay smooth. */
+  tuneResolution(raw) {
+    const S = this.save.data.settings;
+    if (S.autoRes === false || document.hidden || raw > 0.4) { this._slow = 0; return; }
+    this._ft = (this._ft ?? raw) * 0.93 + raw * 0.07; this._drT = (this._drT || 0) + raw;
+    if (this._drT < 1.2) return;
+    this._drT = 0;
+    const cur = this.post.enabled ? this.post.scale : (this._directScale || 1), target = this.coarse ? 1 / 45 : 1 / 55;
+    let next = cur;
+    if (this._ft > target * 1.12) next = cur - (this._ft > target * 1.6 ? 0.15 : 0.08); else if (this._ft < target * 0.8 || this._ft < 1 / 58) next = cur + 0.04;
+    if (next < cur) { this._cap = clamp(next, 0.55, 1); this._capT = this.time + 20; } // remember what was too much, so the picture does not keep pulsing between two sizes
+    else if (this.time < (this._capT || 0)) next = Math.min(next, this._cap);
+    next = clamp(next, 0.55, 1);
+    if (Math.abs(next - cur) > 0.01) {
+      if (this.post.enabled) this.post.setScale(next); else { this._directScale = next; this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, gfx.pixelRatio) * (S.resolution ?? 1) * next); }
+    }
+    // still too slow at the lowest resolution: step the whole tier down once it has been bad for a while
+    this._slow = next <= 0.56 && this._ft > 1 / 24 ? (this._slow || 0) + 1 : 0;
+    if (this._slow >= 5 && S.quality !== 'low' && this.state === 'play') {
+      this._slow = 0; S.quality = QUALITY_ORDER[QUALITY_ORDER.indexOf(S.quality) - 1]; this.applyQuality(); this.resize(); this.save.save();
+      this.toast(`Graphics set to ${QUALITY_NAMES[S.quality]} to keep the game smooth. You can change it in Settings.`, '#9ee6ff');
+    }
   }
   resize() {
     // Use the *visible* viewport: on phones innerHeight/100vh can include browser bars that hide part of the screen.
@@ -164,6 +202,7 @@ class Game {
     const ui = Math.max(0.7, Math.min(1.25, Math.min(w / 900, h / 440)));
     root.setProperty('--ui-scale', ui.toFixed(3));
     this.renderer.setSize(w, h, false);
+    this.post.resize();
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     if (this.previewCam) { this.previewCam.aspect = w / h; this.previewCam.updateProjectionMatrix(); }
   }
@@ -177,27 +216,27 @@ class Game {
   sceneKey() { return this.world.kind === 'dimension' ? 'd' + this.run.seed : 'hub'; }
 
   /* ---------------- atmosphere ---------------- */
-  setAtmosphere({ sky, fog, fogNear = 45, fogFar = 200, sun, hemi, sunIntensity = 2.2 }) {
-    this.scene.fog = new THREE.Fog(fog, fogNear, fogFar);
-    this.scene.background = new THREE.Color(sky[1]);
-    this.hemi.color.set(hemi[0]); this.hemi.groundColor.set(hemi[1]);
-    this.sun.color.set(sun); this.sun.intensity = sunIntensity;
+  setAtmosphere(L) {
+    this.look = L;
+    this.scene.fog = new THREE.Fog(L.fog, L.near, L.far);
+    this.scene.background = null; // the sky dome covers the whole view
+    this.hemi.color.set(L.hemi[0]); this.hemi.groundColor.set(L.hemi[1]); this.hemi.intensity = L.hemiI; this.ambient.intensity = 0.22;
+    this.sun.color.set(L.sunColor); this.sun.intensity = L.sunI;
+    this.fx.setLook(L); this._atmos = null; this.useLook(L);
+  }
+  /** Point the shared haze, light direction and colour grade at a look (the world and the title stage each have one). */
+  useLook(L) {
+    if (this._atmos === L) return; this._atmos = L;
+    const a = atmosState;
+    a.sunDir.copy(sunVector(L.sun)); a.sunHaze.set(L.haze); a.zenithHaze.set(L.zenith); a.sunStrength = L.hazeK;
+    [a.falloff, a.density, a.baseY] = L.height; a.maxHaze = L.maxHaze; a.cloudStrength = L.cloudShadow;
+    this.post.setGrade(L.grade, true);
   }
 
   /* ---------------- title / character preview scene ---------------- */
   buildPreviewScene() {
-    const s = new THREE.Scene();
-    s.background = new THREE.Color(0x07121a);
-    s.add(new THREE.HemisphereLight(0xcfffe0, 0x203040, 1.6));
-    const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 6, 5); s.add(key);
-    const rim = new THREE.DirectionalLight(0x6cff4c, 2.0); rim.position.set(-4, 3, -4); s.add(rim);
-    const portal = makePortal(3.4); portal.position.set(0, -0.6, -4.5); s.add(portal);
-    this.previewPortal = portal;
-    const ped = new THREE.Mesh(G.cyl(1.3, 1.5, 0.4, 48), toonMaterial({ color: 0x3a4450 })); ped.position.y = -0.2; s.add(ped);
-    const ring = new THREE.Mesh(G.torus(1.4, 0.05, 10, 64), new THREE.MeshBasicMaterial({ color: 0x6cff4c })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.02; s.add(ring);
-    this.previewScene = s;
-    this.previewCam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
-    this.previewCam.position.set(-1.6, 1.7, 6.2); this.previewCam.lookAt(-1.4, 1.1, 0);
+    this.stage = new TitleStage(makePortal);
+    this.previewScene = this.stage.scene; this.previewCam = this.stage.cam;
     this.previewCharacter(this.save.data.selectedChar);
   }
   previewCharacter(id) {
@@ -213,9 +252,11 @@ class Game {
   animatePreview(dt) {
     if (!this.previewRig) return;
     const r = this.previewRig, b = r.bones, t = this.time;
-    r.root.rotation.y = Math.sin(t * 0.6) * 0.6 + 0.3;
+    const inChars = this.ui.isOpen('chars');
+    this.stage.update(dt, t, inChars ? 'chars' : 'title');
+    r.root.rotation.y = (inChars ? 0.25 : -0.42) + Math.sin(t * 0.35) * 0.16;
     b.armL.rotation.z = 0.15 + Math.sin(t * 2) * 0.05; b.armR.rotation.z = -0.15 - Math.sin(t * 2) * 0.05;
-    b.armR.rotation.x = Math.sin(t * 1.3) * 0.2; b.head.rotation.y = Math.sin(t * 0.9) * 0.3;
+    b.armR.rotation.x = Math.sin(t * 1.3) * 0.2; b.head.rotation.y = Math.sin(t * 0.55) * 0.22; b.head.rotation.x = Math.sin(t * 0.4) * 0.06;
     b.torso.position.y = Math.sin(t * 2.2) * 0.015;
     if (b.foreL) { b.foreL.rotation.x = -0.2 - Math.sin(t * 1.7) * 0.06; b.foreR.rotation.x = -0.25 + Math.sin(t * 1.3) * 0.12; }
     blinkRig(r, t, 2);
@@ -237,18 +278,18 @@ class Game {
     this.state = 'play';
     this.ui.setHudVisible(true);
     this.onMenuStateChanged();
-    this.ui.announce("Rick's Garage", 'Walk to a station and interact');
+    this.cinema.arrival({ kicker: 'Dimension C-137', title: "Rick's Garage", sub: 'Walk to a station and interact' });
   }
   loadHub({ phoenix = false } = {}) {
     this.combat.clear(); this.enemies.clear(); this.fx.clear(); this.ui.clearWorldText();
-    this.audio.stopAllLoops();
+    this.audio.stopAllLoops(); this.cinema.clear(); this.camRig.snap();
     this.world.loadHub();
     this.pendingMission = null;
     this.ensureParty();
     const spawn = phoenix ? this.world.podPos : this.world.spawn;
     this.placeParty(spawn, true);
     this.camYaw = Math.PI; this.camPitch = 0.3;
-    this.music.setTrack(this.world.dim.music, 0);
+    this.music.setTrack(this.world.dim.music, 0); this.audio.setSpace(6);
     if (phoenix) { this.fx.smoke(spawn.clone(), 20, 0xb8ffd8, 1.2); this.fx.burst(spawn.clone().add(new THREE.Vector3(0, 1, 0)), 0x6cff4c, 40, 8); }
   }
   ensureParty() {
@@ -325,13 +366,13 @@ class Game {
     this.input.setGameplayLock(false);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       try {
-        this.combat.clear(); this.enemies.clear(); this.fx.clear(); this.ui.clearWorldText(); this.audio.stopAllLoops();
+        this.combat.clear(); this.enemies.clear(); this.fx.clear(); this.ui.clearWorldText(); this.audio.stopAllLoops(); this.cinema.clear(); this.camRig.snap();
         this.world.loadDimension(spec.dimId, spec.seed, { depth: spec.depth, cells: spec.cells });
         this.ensureParty();
         this.placeParty(this.world.spawn);
         this.bossHandled = false; this.run.bossDefeated = false; this.run.keycardCollected = false;
         if (opts.objectives) this.applyObjectiveState(opts.objectives);
-        this.music.setTrack(DIMENSIONS[spec.dimId].music, 1);
+        this.music.setTrack(DIMENSIONS[spec.dimId].music, 1); this.audio.setSpace(this.look.style);
         this.camYaw = Math.PI; this.camPitch = 0.3;
         if (this.coop.active && this.coop.isHost && !opts.fromNet) this.coop.send('load', { spec });
       } finally {
@@ -341,9 +382,9 @@ class Game {
         this.onMenuStateChanged();
       }
       const d = DIMENSIONS[spec.dimId];
-      if (spec.mode === 'story') { const ch = STORY[spec.chapter]; this.ui.announce(ch.title, d.name); this.toast(ch.intro, '#9ee6ff'); }
-      else if (spec.mode === 'bounty') { const bt = BOUNTIES[spec.chapter]; this.ui.announce(`Bounty: ${bt.title}`, d.name); this.toast(bt.intro, '#ffd040'); }
-      else this.ui.announce(d.name, `Endless Run · Depth ${spec.depth}`);
+      if (spec.mode === 'story') { const ch = STORY[spec.chapter]; this.cinema.arrival({ kicker: ch.title, title: d.name, sub: 'Clear the camps, then face the boss' }); this.toast(ch.intro, '#9ee6ff'); }
+      else if (spec.mode === 'bounty') { const bt = BOUNTIES[spec.chapter]; this.cinema.arrival({ kicker: `Bounty: ${bt.title}`, title: d.name, sub: 'Hunt the target' }); this.toast(bt.intro, '#ffd040'); }
+      else this.cinema.arrival({ kicker: `Endless Run · Depth ${spec.depth}`, title: d.name, sub: 'Clear the camps, then face the boss' });
     }));
   }
   goDeeper() {
@@ -437,9 +478,8 @@ class Game {
   }
   onBossSpawned(boss, puppet = false) {
     this.world.bossArena && (this.world.bossArena.triggered = true);
-    this.ui.announce(boss.def.name, boss.def.title);
+    this.cinema.boss(boss);
     this.music.setIntensity(2);
-    this.toast(`Dimension Boss: ${boss.def.name}`, '#ff5a7a');
   }
   onBossDefeated(boss, remote = false) {
     if (this.bossHandled) return;
@@ -451,7 +491,7 @@ class Game {
     at.y = w.heightAt(at.x, at.z);
     this.ui.announce('DIMENSION BOSS DEFEATED!', this.run.mode === 'story' ? 'Grab the keycard' : this.run.mode === 'bounty' ? 'Bounty complete — take the exit portal to collect' : 'Portal Gun charged — go deeper or bank your loot');
     this.audio.play('victory');
-    this.shake(0.8, at);
+    this.shake(1.2, at); this.cinema.bossKill(at.clone().add(new THREE.Vector3(0, 2, 0)));
     // shared loot: every peer rolls its own boss drop
     const rng = makeRng((this.run.seed ^ 0xb055) >>> 0);
     const loot = rollLoot(rng, { luck: this.localPlayer.stats.luck, depth: this.run.depth, boss: true });
@@ -665,6 +705,26 @@ class Game {
     } else if (d.k === 'ability') this.fx.burst(new THREE.Vector3(...d.p).add(new THREE.Vector3(0, 1, 0)), 0xffffff, 12, 5);
   }
 
+  /** Screen and sound mood from the hero's condition: low health drains colour, tightens the vignette and muffles the world. */
+  updateMood(dt, p) {
+    const hp = p.hp / p.stats.maxHp, low = this.state === 'play' && this.world.kind === 'dimension' ? clamp((0.36 - hp) / 0.36, 0, 1) : 0, fx = this.post.fx;
+    this.lowK = damp(this.lowK || 0, p.downed || p.dead ? 1 : low, 4, dt);
+    const beat = Math.pow(Math.max(0, Math.sin(this.time * (5 + this.lowK * 2.5))), 6);
+    fx.danger = this.lowK * (0.55 + 0.35 * beat); fx.saturation = 1 - this.lowK * 0.5;
+    this.audio.setMood(this.lowK); this.audio.tickAmbience(dt);
+    // the score follows the fight
+    let near = 0; for (const e of this.enemies.list) if (e.aggro && e.hp > 0 && e.pos.distanceToSquared(p.pos) < 1600) near++;
+    const want = Math.min(1, near / 3); this.music.heat = damp(this.music.heat, want, want > this.music.heat ? 2 : 0.35, dt);
+  }
+  /** The local player's shot or swing connected. */
+  onHit(target, amount, opts = {}) {
+    const killed = target.hp <= 0;
+    this.ui.hitmarker(killed ? 'kill' : opts.crit ? 'crit' : '');
+    this.audio.play(killed ? 'killTick' : 'hitTick', { pitch: opts.crit ? 1.35 : 1 });
+    if (opts.melee) { this.cinema.hitstop(opts.heavy ? 0.085 : 0.045); this.shake(opts.heavy ? 0.42 : 0.2); }
+    if (killed && !target.isBoss) { if (target.elite) { this.cinema.hitstop(0.1); this.shake(0.4); } else if (opts.crit) this.cinema.hitstop(0.05); }
+  }
+
   /* ---------------- feedback helpers ---------------- */
   say(text, anchor, color) { this.ui.say(text, anchor, color); }
   damageNumber(pos, amount, opts = {}) { if (amount > 0) this.ui.number(pos, amount, opts); if (opts.crit) this.audio.play('crit'); }
@@ -672,7 +732,7 @@ class Game {
   toast(t, c) { this.ui.toast(t, c); }
   shake(a, pos = null) {
     let k = a;
-    if (pos && this.localPlayer) k *= 1 / (1 + Math.pow(this.localPlayer.pos.distanceTo(pos) / 18, 2));
+    if (pos && this.localPlayer) k *= 1 / (1 + Math.pow(this.localPlayer.pos.distanceTo(pos) / 16, 2));
     k *= this.save.data.settings.shake ?? 1;
     this.shakeAmt = Math.min(1.5, Math.max(this.shakeAmt, k));
   }
@@ -841,7 +901,7 @@ class Game {
       case 'exportSave': this.exportSave(); break;
       case 'importSave': document.getElementById('import-file').click(); break;
       case 'editLayout': ui.closeAll(); this.touchLayout.enter(); break;
-      case 'quality': s.settings.quality = s.settings.quality === 'low' ? 'high' : 'low'; this.applyQuality(); this.applyAllSettings(); this.save.save(); ui.render('settings'); break;
+      case 'quality': s.settings.quality = QUALITY_ORDER[(QUALITY_ORDER.indexOf(s.settings.quality) + 1) % QUALITY_ORDER.length]; this.applyQuality(); this.applyAllSettings(); this.save.save(); ui.render('settings'); break;
       case 'resetSave':
         if (el && el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Press again to ERASE everything'; return; }
         this.save.reset(); location.reload(); break;
@@ -924,9 +984,10 @@ class Game {
     cl.toggle('no-hints', s.hints === false);
     cl.toggle('no-crosshair', s.crosshair === false);
     this.baseFov = s.fov;
+    if (this.camera && !this.cinema?.shot) { this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); } // so the slider previews while paused
     if (this.renderer) {
       if (this.renderer.shadowMap.enabled !== s.shadows) { this.renderer.shadowMap.enabled = s.shadows; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
-      const pr = Math.min(devicePixelRatio || 1, s.quality === 'low' ? 1 : 2) * (s.resolution ?? 1);
+      const pr = Math.min(devicePixelRatio || 1, gfx.pixelRatio) * (s.resolution ?? 1);
       if (Math.abs(this.renderer.getPixelRatio() - pr) > 0.01) { this.renderer.setPixelRatio(pr); this.resize(); }
     }
   }
@@ -1037,7 +1098,9 @@ class Game {
   /* ---------------- main loop ---------------- */
   loop(t) {
     requestAnimationFrame((tt) => this.loop(tt));
-    const dt = Math.min(0.05, Math.max(0.0001, (t - this.last) / 1000));
+    const raw = Math.max(0.0001, (t - this.last) / 1000), dt = Math.min(0.05, raw);
+    this.tuneResolution(raw);
+    this.env.tick(dt); this.post.update(dt);
     this.last = t;
     this.fps = this.fps * 0.95 + (1 / dt) * 0.05;
     const s = this.input.update(dt);
@@ -1050,60 +1113,43 @@ class Game {
         else if (s.inventory) { this.ui.openScreen('inventory'); this.blockBackUntil = performance.now() + 200; }
       } else if (s.inventory && this.ui.top() === 'inventory' && performance.now() >= this.blockBackUntil) this.ui.closeScreen();
       const paused = (this.ui.stack.length > 0 && !this.coop.active) || editing;
-      if (!paused) this.simulate(dt, this.ui.stack.length ? null : s);
-      if (this.ui.isOpen('chars')) { this.time += paused ? dt : 0; this.animatePreview(dt); this.renderer.render(this.previewScene, this.previewCam); }
-      else this.renderer.render(this.scene, this.camera);
+      if (!paused) {
+        const inp = this.ui.stack.length ? null : s;
+        this.cinema.update(dt, inp);
+        this.simulate(this.cinema.time(dt), this.cinema.locked ? null : inp, dt);
+      }
+      if (this.ui.isOpen('chars')) { this.time += paused ? dt : 0; this.animatePreview(dt); this.renderPreview(); }
+      else this.renderWorld();
     } else if (this.state === 'title' || this.state === 'transition') {
       this.time += dt;
       this.animatePreview(dt);
-      this.previewPortal.rotation.z += dt * 0.1;
-      this.renderer.render(this.previewScene, this.previewCam);
+      this.renderPreview();
     }
     this.ui.update(dt);
   }
-  simulate(dt, s) {
+  renderWorld() {
+    this.useLook(this.look);
+    syncAtmos(this.time, this.localPlayer?.pos, this.post.enabled);
+    this.env.follow(this.camera);
+    this.post.render(this.scene, this.camera, { sunDir: atmosState.sunDir, sunK: this.world.kind === 'hub' ? 0.5 : 1 });
+  }
+  renderPreview() { this.useLook(this.stage.look); syncAtmos(this.time, null, this.post.enabled); this.post.render(this.previewScene, this.previewCam, { sunDir: atmosState.sunDir, sunK: 0.8 }); }
+  /** One step of the game. dt is game time (slowed by hit-stop / slow motion), rdt is real time for the camera. */
+  simulate(dt, s, rdt = dt) {
     this.time += dt;
-    const p = this.localPlayer;
-    // camera look
+    const p = this.localPlayer, rig = this.camRig, xh = document.getElementById('crosshair');
     // aim down sights: smoothly zoom in, slow the camera a little, pull the camera in and tighten the crosshair
-    this.aimK = damp(this.aimK || 0, s && s.aiming && this.state === 'play' ? 1 : 0, 11, dt);
-    const baseFov = this.baseFov || 72;
-    const wantFov = baseFov * (1 - 0.4 * this.aimK);
-    if (Math.abs(this.camera.fov - wantFov) > 0.02) { this.camera.fov = wantFov; this.camera.updateProjectionMatrix(); }
-    document.getElementById('crosshair').classList.toggle('ads', this.aimK > 0.5);
+    this.aimK = damp(this.aimK || 0, s && s.aiming && this.state === 'play' ? 1 : 0, 11, rdt);
+    xh.classList.toggle('ads', this.aimK > 0.5);
     if (s) {
       s.look.x *= 1 - 0.45 * this.aimK; s.look.y *= 1 - 0.45 * this.aimK;
       this.camYaw -= s.look.x;
       this.camPitch = clamp(this.camPitch + s.look.y, -0.6, 1.15);
     }
-    // camera rig
-    const sc = p.squanchT > 0 ? 1.5 : p.carT > 0 ? 1.3 : 1;
-    // looking up: the camera backs off and drops a little so the player's feet stay in view even when you look at the sky
-    const upT = clamp((0.1 - this.camPitch) / 0.7, 0, 1);
-    const dist = (this.world.kind === 'hub' ? 5.2 : 6.6) * sc * (this.save.data.settings.camDist ?? 1) * (1 + 0.3 * upT) * (1 - 0.32 * this.aimK);
-    const f = this._dir.set(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
-    const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
-    const target = new THREE.Vector3(p.pos.x, p.pos.y + 1.6 * sc, p.pos.z).addScaledVector(right, 0.85 + 0.3 * this.aimK);
-    // looking up never drops the camera below the character: the rig stays level-ish behind the shoulder and the view tilts up instead
-    const rigPitch = Math.max(this.camPitch, 0.1) - 0.07 * upT;
-    const camPos = target.clone().addScaledVector(f, -dist * Math.cos(rigPitch)).add(new THREE.Vector3(0, dist * Math.sin(rigPitch), 0));
-    this.world.constrainCamera(camPos, p.pos);
-    if (this.shakeAmt > 0.001) { camPos.x += (Math.random() - 0.5) * this.shakeAmt * 0.6; camPos.y += (Math.random() - 0.5) * this.shakeAmt * 0.6; this.shakeAmt *= Math.exp(-7 * dt); }
-    this.camera.position.copy(camPos);
-    const look = target.clone().addScaledVector(f, 3);
-    look.y -= Math.sin(Math.max(this.camPitch, 0.1)) * 1.2;
-    if (upT > 0) {
-      // tilt up as far as the field of view allows while the feet remain at the bottom edge of the screen
-      const horiz = Math.hypot(camPos.x - p.pos.x, camPos.z - p.pos.z) || 1;
-      const feetDrop = Math.atan2(camPos.y - p.pos.y, horiz);
-      const eMax = Math.max(0, (this.camera.fov * Math.PI / 360) - feetDrop - 0.05);
-      const e = upT * eMax;
-      const hd = this._dir2 || (this._dir2 = new THREE.Vector3());
-      hd.set(f.x * Math.cos(e), Math.sin(e), f.z * Math.cos(e)).multiplyScalar(20).add(camPos);
-      look.lerp(hd, Math.min(1, upT * 1.5));
-    }
-    this.camera.lookAt(look);
-    const aimDir = look.clone().sub(camPos).normalize();
+    rig.update(rdt, p);
+    const { f, right, aimDir } = rig, camPos = rig.pos;
+    const weight = this.cinema.mix(rig);
+    rig.apply(rdt, this.camera, this.cinema._p, this.cinema._l, weight);
     // local actions (camera-relative movement)
     const act = { move: { x: 0, z: 0 }, aimPoint: null, attack: false, jump: false, jumpHeld: false, dodge: false, special: false, alt: false, gadget: false, interact: false, interactHeld: false, swap: 0, slot: null, aiming: false };
     if (s) {
@@ -1111,7 +1157,7 @@ class Game {
       Object.assign(act, { attack: s.attack, jump: s.jump, jumpHeld: s.jumpHeld, dodge: s.dodge, special: s.special, alt: s.alt, gadget: s.gadget, interact: s.interact, interactHeld: s.interactHeld, swap: s.swap, slot: s.slot, aiming: s.aiming });
     }
     act.aimPoint = this.computeAim(camPos, aimDir);
-    document.getElementById('crosshair').classList.toggle('on-target', this.aimOnTarget);
+    xh.classList.toggle('on-target', this.aimOnTarget);
     // hub: no combat aiming lock needed; still allow testing weapons
     p.update(dt, act);
     for (const m of this.party) {
@@ -1120,13 +1166,17 @@ class Game {
       else m.update(dt, null);
     }
     this.combat.update(dt);
-    this.enemies.update(dt);
+    this.enemies.update(dt); this.fx.drawBars(this.enemies.list, dt);
     this.world.update(dt);
     this.fx.update(dt);
     // sun follows the player for crisp local shadows
-    this.sun.position.set(p.pos.x + 30, p.pos.y + 55, p.pos.z + 18);
-    this.sun.target.position.copy(p.pos);
+    { // the shadow box leads the camera a little and moves in whole texels, so shadow edges never crawl
+      const texel = 84 / gfx.shadow, sd = atmosState.sunDir, tx = p.pos.x + f.x * 16, tz = p.pos.z + f.z * 16;
+      this.sun.target.position.set(Math.round(tx / texel) * texel, Math.round(p.pos.y * 2) / 2, Math.round(tz / texel) * texel);
+      this.sun.position.copy(this.sun.target.position).addScaledVector(sd, 95);
+    }
     this.audio.setListener(camPos, this.camYaw);
+    this.updateMood(rdt, p);
     if (s) this.updateInteract(act); else this.ui.setPrompt(null);
     if (this.world.kind === 'hub' && this.world.hubPortal?.open && this.pendingMission && Math.hypot(p.pos.x - this.world.hubPortal.pos.x, p.pos.z - this.world.hubPortal.pos.z) < 1.6) this.launchPending();
     if (this.world.kind === 'dimension') { this.checkBossTrigger(); this.checkWipe(); }

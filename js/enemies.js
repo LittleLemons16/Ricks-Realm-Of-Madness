@@ -406,7 +406,8 @@ export class Enemy {
     const frozen = this.st.frozenT > 0;
     const flash = this.flashT > 0 ? 0.7 : 0;
     this.rig.material.emissive.setRGB(flash + (this.elite ? 0.12 : 0), flash * 0.5 + (frozen ? 0.25 : 0), flash * 0.5 + (frozen ? 0.5 : 0) + (this.st.distractedT > 0 ? 0.15 : 0));
-    this.rig.material.color.setRGB(frozen ? 0.6 : 1, frozen ? 0.85 : 1, 1);
+    if (this.def.tint) this.rig.material.color.setHex(this.def.tint); else this.rig.material.color.setRGB(1, 1, 1);
+    if (frozen) { this.rig.material.color.r *= 0.6; this.rig.material.color.g *= 0.85; }
     const targetScale = this.baseScale * (this.st.shrinkT > 0 ? 0.55 : 1);
     this.root.scale.setScalar(damp(this.root.scale.x, targetScale, 8, dt));
   }
@@ -510,7 +511,7 @@ export class Boss {
   partDied(part) {
     this.game.fx.explosion(part.center().clone(), 6, 0xff5a2a);
     this.game.fx.shatter(part.center().clone(), [0xff5a2a, 0xffd040, 0xffffff], 30, 10);
-    part.dispose();
+    this.game.fx.corpse(part.rig, { vel: new THREE.Vector3(0, 2, 0), color: 0xff7a30, dur: 2.2, spin: false, pops: 6 }); part.root = new THREE.Object3D();
     if (this.parts.every((p) => p.hp <= 0)) this.die();
     else this.game.announce(`${part.def.name} is down!`, 'Finish the other one!');
   }
@@ -759,7 +760,7 @@ export class Boss {
       if (b.jaw) { const open = part.anim > 0 ? 1 : 0.15 + Math.sin(this.game.time * 2) * 0.1; b.jaw.position.y = -5.2 * 0.38 - open * 0.9; }
       if (b.eyeL) { b.eyeL.rotation.y = Math.sin(this.game.time) * 0.2; b.eyeR.rotation.y = b.eyeL.rotation.y; }
       const flash = part.flashT > 0 ? 0.6 : 0, inv = this.invulnerable ? 0.15 + Math.sin(this.game.time * 10) * 0.1 : 0;
-      part.rig.material.emissive.setRGB(flash + inv, flash * 0.5 + inv, flash * 0.5 + inv * 1.5);
+      part.rig.material.emissive.setRGB(flash + inv * 0.10, flash * 0.5 + inv * 0.16, flash * 0.5 + inv * 0.30);
       part.root.position.copy(part.pos); part.root.rotation.y = part.yaw;
     }
   }
@@ -835,15 +836,20 @@ export class EnemyManager {
     if (typeof id === 'string' && this.boss) return this.boss.parts.find((p) => p.id === id) || null;
     return this.list.find((e) => e.id === id) || null;
   }
+  /** Hand a defeated body to the effects system: it is thrown back and burns away instead of blinking out. */
+  retire(e) {
+    const k = e.knock || { x: 0, z: 0 };
+    this.game.fx.corpse(e.rig, { vel: new THREE.Vector3(clamp(k.x * 0.7, -9, 9), 4.5, clamp(k.z * 0.7, -9, 9)), color: deathColors(e.type)[2] ?? 0x6cff4c });
+    e.root = new THREE.Object3D(); // later dispose() calls must not pull the body out early
+  }
   onEnemyDeath(e, killer) {
     this.kills++;
     const idx = this.list.indexOf(e);
     if (idx >= 0) this.list.splice(idx, 1);
     this._dirty = true;
-    this.game.fx.shatter(e.center().clone(), deathColors(e.type), 14, 6);
-    this.game.fx.smoke(e.pos.clone(), 6, 0xd0d0d0, 0.8);
+    this.game.fx.shatter(e.center().clone(), deathColors(e.type), 7, 6);
     this.game.audio.play(e.type === 'meeseeks' ? 'poof' : 'enemyDie', { pos: e.pos });
-    e.dispose();
+    this.retire(e);
     this.game.onEnemyKilled(e, killer);
   }
   onBossDeath(boss) {
@@ -987,7 +993,7 @@ export class EnemyManager {
     const pos = new THREE.Vector3(...d.p);
     this.game.fx.shatter(pos.clone().add(new THREE.Vector3(0, 1, 0)), deathColors(d.t), 14, 6);
     this.game.audio.play(d.t === 'meeseeks' ? 'poof' : 'enemyDie', { pos });
-    if (e) { e.dispose(); this.list.splice(this.list.indexOf(e), 1); }
+    if (e) { this.retire(e); this.list.splice(this.list.indexOf(e), 1); }
     this._dirty = true;
     this.game.world.dropLoot(pos, ENEMY_TYPES[d.t]?.drops);
   }

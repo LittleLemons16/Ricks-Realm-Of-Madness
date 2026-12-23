@@ -7,6 +7,9 @@ import {
   G, PartBuilder, buildStatic, buildProp, buildCharacter, toonMaterial, addOutline,
   fbm2, noise2, makeRng, clamp, lerp, smoothstep, TAU,
 } from './models.js';
+import { gfx, noiseTexture } from './gfx.js';
+import { wallMaterial, garageDecor, garageLights } from './stage.js';
+import { LOOKS, makeSky, makePlanet, makeSkyline, terrainMaterial, makeGrass, makeField, makeMotes } from './environment.js';
 
 /* ----------------------------------------------------------------------------
  * Dimension definitions
@@ -100,7 +103,7 @@ export const PROP_TYPES = {
 export const SHARED_TIME = { value: 0 };
 export function createPortalMaterial(colorA = 0x6cff4c, colorB = 0x0f6a1a) {
   return new THREE.ShaderMaterial({
-    uniforms: { time: SHARED_TIME, colorA: { value: new THREE.Color(colorA) }, colorB: { value: new THREE.Color(colorB) }, open: { value: 1 } },
+    uniforms: { time: SHARED_TIME, tNoise: { value: noiseTexture() }, colorA: { value: new THREE.Color(colorA) }, colorB: { value: new THREE.Color(colorB) }, open: { value: 1 } },
     vertexShader: /* glsl */`
       uniform float time; uniform float open;
       varying vec2 vUv;
@@ -109,27 +112,34 @@ export function createPortalMaterial(colorA = 0x6cff4c, colorB = 0x0f6a1a) {
         vec3 p = position;
         float a = atan(p.y, p.x);
         float r = length(p.xy);
-        p.xy *= (1.0 + 0.07 * sin(a * 5.0 + time * 4.0) * r + 0.04 * sin(a * 9.0 - time * 6.0) * r) * open;
+        p.xy *= (1.0 + 0.045 * sin(a * 5.0 + time * 4.0) * r + 0.025 * sin(a * 9.0 - time * 6.0) * r) * open;
+        p.z -= (1.0 - r) * 0.22; // slight funnel gives the surface real depth
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
-      uniform float time; uniform vec3 colorA; uniform vec3 colorB; uniform float open;
+      uniform float time; uniform vec3 colorA; uniform vec3 colorB; uniform float open; uniform sampler2D tNoise;
       varying vec2 vUv;
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
         if (r > 1.0) discard;
-        float a = atan(p.y, p.x);
-        float swirl = a * 3.0 + r * 9.0 - time * 3.5;
-        float bands = 0.5 + 0.5 * sin(swirl);
-        float fine = 0.5 + 0.5 * sin(a * 7.0 - r * 18.0 + time * 6.0);
-        vec3 col = mix(colorB, colorA, bands * 0.75 + fine * 0.25);
-        col = mix(col, vec3(0.92, 1.0, 0.75), smoothstep(0.78, 0.98, r));
-        col += colorA * pow(max(0.0, 1.0 - r), 2.5) * 0.6;
-        float alpha = smoothstep(1.0, 0.94, r) * clamp(open, 0.0, 1.0);
+        float a = atan(p.y, p.x) / 6.28318;
+        // three log-spiral layers rotating at different speeds; noise breaks up the arms like fluid
+        float lr = log(r + 0.06);
+        float n1 = textureLod(tNoise, vec2(a * 2.0 + lr * 0.55 - time * 0.07, lr * 0.42 + time * 0.10), 0.0).r;
+        float n2 = textureLod(tNoise, vec2(a * 3.0 + lr * 0.9 - time * 0.13, lr * 0.8 + time * 0.22), 0.0).g;
+        float arms = 0.5 + 0.5 * sin(a * 6.28318 * 3.0 + lr * 7.5 - time * 2.6 + (n1 - 0.5) * 9.0);
+        float fine = smoothstep(0.42, 0.72, n2);
+        vec3 col = mix(colorB * 0.35, colorA * 0.85, smoothstep(0.15, 0.95, arms * 0.65 + n1 * 0.45));
+        col += colorA * fine * arms * 0.55;
+        col += mix(colorA, vec3(1.0), 0.55) * pow(max(0.0, 1.0 - r * 1.25), 3.0) * (1.1 + 0.25 * sin(time * 5.0));  // hot core
+        float rim = smoothstep(0.80, 0.985, r + (n2 - 0.5) * 0.14);
+        col = mix(col, mix(colorA, vec3(1.0, 1.0, 0.8), 0.35) * 1.7, rim);
+        float alpha = smoothstep(1.0, 0.95, r) * clamp(open, 0.0, 1.0);
         gl_FragColor = vec4(col, alpha);
+        #include <colorspace_fragment>
       }`,
-    transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false,
   });
 }
 /** A standing portal: swirling disc + glowing rim. */
@@ -141,157 +151,12 @@ export function makePortal(radius = 2, colorA = 0x6cff4c, colorB = 0x0f6a1a) {
   disc.position.y = radius + 0.2;
   disc.renderOrder = 2;
   group.add(disc);
-  const rim = new THREE.Mesh(G.torus(1, 0.05, 10, 72), new THREE.MeshBasicMaterial({ color: colorA }));
+  const rim = new THREE.Mesh(G.torus(1, 0.028, 10, 72), new THREE.MeshBasicMaterial({ color: colorA }));
   rim.scale.setScalar(radius * 1.02);
   rim.position.copy(disc.position);
   group.add(rim);
   group.userData = { disc, rim, mat, radius, openT: 1 };
   return group;
-}
-
-/* ----------------------------------------------------------------------------
- * Sky dome
- * ------------------------------------------------------------------------- */
-function makeSky(top, bottom, stars) {
-  const group = new THREE.Group();
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { top: { value: new THREE.Color(top).lerp(new THREE.Color(bottom), stars ? 0.2 : 0.85) }, bottom: { value: new THREE.Color(bottom) }, time: SHARED_TIME },
-    vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform float time; varying vec3 vP;
-      void main(){ float h = clamp(vP.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 c = mix(bottom, top, smoothstep(0.42, 0.95, h));
-        float swirl = 0.5 + 0.5 * sin(atan(vP.z, vP.x) * 4.0 + vP.y * 6.0 + time * 0.05);
-        c += (top - bottom) * 0.06 * swirl;
-        gl_FragColor = vec4(c, 1.0); }`,
-    side: THREE.BackSide, depthWrite: false, fog: false,
-  });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 32), mat);
-  dome.renderOrder = -10;
-  group.add(dome);
-  if (stars) {
-    const rng = makeRng(99);
-    const pts = new Float32Array(1500 * 3);
-    for (let i = 0; i < 1500; i++) {
-      const u = rng() * 2 - 1, t = rng() * TAU, r = 560;
-      const s = Math.sqrt(1 - u * u);
-      pts[i * 3] = Math.cos(t) * s * r; pts[i * 3 + 1] = Math.abs(u) * r * 0.9 + 20; pts[i * 3 + 2] = Math.sin(t) * s * r;
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-    group.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false })));
-  }
-  return group;
-}
-
-/* ----------------------------------------------------------------------------
- * Particle FX — instanced pools (one draw call per pool)
- * ------------------------------------------------------------------------- */
-export class FX {
-  constructor(scene) {
-    this.scene = scene;
-    this.pools = {
-      shard: this._pool(new THREE.IcosahedronGeometry(0.16, 0), toonMaterial({}), 700),
-      glow: this._pool(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }), 900),
-      smoke: this._pool(new THREE.SphereGeometry(0.5, 18, 12), toonMaterial({}), 300),
-    };
-    this.rings = [];
-    this._dummy = new THREE.Object3D();
-    this._col = new THREE.Color();
-  }
-  _pool(geo, mat, max) {
-    const mesh = new THREE.InstancedMesh(geo, mat, max);
-    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.count = 0; mesh.frustumCulled = false;
-    this.scene.add(mesh);
-    return { mesh, max, list: [] };
-  }
-  emit(poolName, o) {
-    const pool = this.pools[poolName];
-    if (pool.list.length >= pool.max) pool.list.shift();
-    pool.list.push({
-      pos: o.pos.clone(), vel: o.vel ? o.vel.clone() : new THREE.Vector3(), life: o.life ?? 1, max: o.life ?? 1,
-      size: o.size ?? 1, grow: o.grow ?? 0, gravity: o.gravity ?? 0, drag: o.drag ?? 0, color: new THREE.Color(o.color ?? 0xffffff),
-      rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), spin: o.spin ?? 0, floor: o.floor,
-    });
-  }
-  shatter(pos, colors, n = 16, power = 7) {
-    for (let i = 0; i < n; i++) {
-      const v = new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.4 + 0.4, (Math.random() - 0.5) * 2).normalize().multiplyScalar(power * (0.5 + Math.random() * 0.7));
-      this.emit('shard', { pos: pos.clone().add(new THREE.Vector3((Math.random() - 0.5), Math.random(), (Math.random() - 0.5))), vel: v, life: 1.2 + Math.random() * 0.8, size: 0.6 + Math.random() * 1.4, gravity: 22, drag: 0.6, color: colors[i % colors.length], spin: 8, floor: pos.y - 0.5 });
-    }
-    this.sparks(pos.clone().add(new THREE.Vector3(0, 0.6, 0)), colors[0], 8, 6);
-  }
-  sparks(pos, color = 0xffffff, n = 8, speed = 8) {
-    for (let i = 0; i < n; i++) {
-      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.4 + Math.random()));
-      this.emit('glow', { pos, vel: v, life: 0.3 + Math.random() * 0.35, size: 0.7 + Math.random() * 0.8, gravity: 10, drag: 2, color });
-    }
-  }
-  smoke(pos, n = 10, color = 0xf0f0f0, size = 1) {
-    for (let i = 0; i < n; i++) {
-      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8 + 0.2, Math.random() - 0.5).multiplyScalar(2.5);
-      this.emit('smoke', { pos: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.6, (Math.random() - 0.5) * 0.6)), vel: v, life: 0.7 + Math.random() * 0.6, size: size * (0.5 + Math.random() * 0.6), grow: 1.4, gravity: -1.5, drag: 2.2, color });
-    }
-  }
-  burst(pos, color, n = 20, speed = 10, size = 1.2) {
-    for (let i = 0; i < n; i++) {
-      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.3 + Math.random() * 0.8));
-      this.emit('glow', { pos, vel: v, life: 0.35 + Math.random() * 0.4, size: size * (0.6 + Math.random()), drag: 3, color });
-    }
-  }
-  explosion(pos, radius = 4, color = 0xffa040) {
-    this.burst(pos, color, Math.min(60, 14 + radius * 5), radius * 3.2, 1.6 + radius * 0.15);
-    this.burst(pos, 0xffffff, 10, radius * 2, 1.2);
-    this.smoke(pos, Math.min(26, 6 + radius * 2), 0x6a6a6a, 0.8 + radius * 0.12);
-    this.ring(pos, radius, color, 0.45);
-  }
-  ring(pos, radius, color = 0xffffff, dur = 0.5, thickness = 0.25) {
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-    const m = new THREE.Mesh(new THREE.RingGeometry(1 - thickness, 1, 64), mat);
-    m.rotation.x = -Math.PI / 2; m.position.copy(pos); m.position.y += 0.15; m.scale.setScalar(0.1);
-    this.scene.add(m);
-    this.rings.push({ m, t: 0, dur, radius });
-  }
-  update(dt) {
-    const d = this._dummy;
-    for (const name in this.pools) {
-      const pool = this.pools[name];
-      const list = pool.list;
-      let w = 0;
-      for (let i = 0; i < list.length; i++) {
-        const p = list[i];
-        p.life -= dt;
-        if (p.life <= 0) continue;
-        p.vel.y -= p.gravity * dt;
-        p.vel.multiplyScalar(Math.exp(-p.drag * dt));
-        p.pos.addScaledVector(p.vel, dt);
-        if (p.floor !== undefined && p.pos.y < p.floor) { p.pos.y = p.floor; p.vel.y *= -0.35; p.vel.x *= 0.6; p.vel.z *= 0.6; }
-        p.rot.x += p.spin * dt; p.rot.y += p.spin * 0.7 * dt;
-        const k = p.life / p.max;
-        const s = p.size * (name === 'smoke' ? (1 + (1 - k) * p.grow) * Math.min(1, k * 3) : name === 'glow' ? k : Math.min(1, k * 2.5));
-        d.position.copy(p.pos); d.rotation.copy(p.rot); d.scale.setScalar(Math.max(0.001, s));
-        d.updateMatrix();
-        pool.mesh.setMatrixAt(w, d.matrix);
-        this._col.copy(p.color);
-        if (name === 'glow') this._col.multiplyScalar(0.4 + k * 0.6);
-        pool.mesh.setColorAt(w, this._col);
-        list[w++] = p;
-      }
-      list.length = w;
-      pool.mesh.count = w;
-      pool.mesh.instanceMatrix.needsUpdate = true;
-      if (pool.mesh.instanceColor) pool.mesh.instanceColor.needsUpdate = true;
-    }
-    for (let i = this.rings.length - 1; i >= 0; i--) {
-      const r = this.rings[i];
-      r.t += dt;
-      const k = r.t / r.dur;
-      r.m.scale.setScalar(Math.max(0.01, r.radius * (1 - Math.pow(1 - Math.min(1, k), 3))));
-      r.m.material.opacity = 0.9 * (1 - k);
-      if (k >= 1) { this.scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); this.rings.splice(i, 1); }
-    }
-  }
-  clear() { for (const n in this.pools) { this.pools[n].list.length = 0; this.pools[n].mesh.count = 0; } for (const r of this.rings) { this.scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); } this.rings.length = 0; }
 }
 
 /* ----------------------------------------------------------------------------
@@ -323,7 +188,7 @@ function stationModel(kind) {
       case 'pod':
         p.add(G.cyl(1.0, 1.15, 0.45, 40), 0x707a88, { pos: [0, 0.22, 0] });
         p.add(G.cyl(1.0, 1.0, 0.35, 40), 0x707a88, { pos: [0, 3.3, 0] });
-        p.glowAdd(G.cyl(0.85, 0.85, 2.7, 40, 1, true), 0x7affd0, { pos: [0, 1.8, 0] });
+        p.glowAdd(G.cyl(0.85, 0.85, 2.7, 40, 1, true), 0x2f8f78, { pos: [0, 1.8, 0] }); for (let i = 0; i < 9; i++) p.glowAdd(G.sphere(0.05 + (i % 3) * 0.03, 10, 8), 0xa8ffe4, { pos: [Math.sin(i * 2.4) * 0.8, 0.75 + i * 0.26, Math.cos(i * 2.4) * 0.8] });
         p.glowAdd(G.torus(0.95, 0.05, 8, 48), 0x6cff4c, { pos: [0, 0.5, 0], rot: [Math.PI / 2, 0, 0] });
         p.glowAdd(G.torus(0.95, 0.05, 8, 48), 0x6cff4c, { pos: [0, 3.1, 0], rot: [Math.PI / 2, 0, 0] });
         for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; p.add(G.cyl(0.05, 0.05, 2.8, 12), 0x9aa4b0, { pos: [Math.sin(a) * 0.98, 1.8, Math.cos(a) * 0.98] }); }
@@ -343,7 +208,7 @@ function stationModel(kind) {
         break;
       case 'cruiser':
         p.add(G.lathe([[0, -0.6], [1.3, -0.5], [1.7, 0], [1.5, 0.35], [0.9, 0.55], [0, 0.6]], 48), 0xc8ccd0, { pos: [0, 1.1, 0], scale: [1.0, 1, 1.6] });
-        p.glowAdd(G.hemi(0.9, Math.PI / 2, 40, 16), 0x9ee6ff, { pos: [0, 1.6, -0.2], scale: [1, 0.8, 1.3] });
+        p.add(G.hemi(0.9, Math.PI / 2, 40, 16), 0x5d9db4, { pos: [0, 1.6, -0.2], scale: [1, 0.8, 1.3] }); p.add(G.torus(0.9, 0.06, 8, 40), 0x5a6470, { pos: [0, 1.6, -0.2], rot: [Math.PI / 2, 0, 0], scale: [1, 1.3, 1] }); for (const a of [-0.5, 0.5]) p.glowAdd(G.sphere(0.09, 10, 8), 0xfff0c0, { pos: [a, 1.12, 2.62] });
         p.add(G.torus(1.6, 0.08, 10, 48), 0xc23b3b, { pos: [0, 1.1, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 1.6, 1] });
         for (const sx of [1, -1]) p.add(G.capsule(0.22, 0.8, 8, 16), 0x5a6470, { pos: [sx * 1.4, 0.6, -1.4], rot: [Math.PI / 2, 0, 0] });
         p.glowAdd(G.sphere(0.2, 16, 12), 0x40e0ff, { pos: [1.4, 0.6, -2.0] });
@@ -411,17 +276,19 @@ export class World {
     this.hubPortal = null;
     this.roomBox = null;
     this._ray = new THREE.Vector3();
+    this.skyFollow = [];
   }
 
   /* ---------------- lifecycle ---------------- */
   clear() {
-    this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material?.isShaderMaterial && o.material.name !== 'outline') o.material.dispose(); });
     this.scene.remove(this.root);
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.colliders = []; this.boxes = []; this.props = []; this.interactables = []; this.chests = [];
     this.pickups = []; this.portals = []; this.camps = []; this.cells = []; this.flatZones = [];
     this.bossArena = null; this.exitPortal = null; this.hubPortal = null; this.roomBox = null; this.floraChunks = null;
+    this.skyFollow = []; this.game.env?.clear(); this.field?.tex.dispose(); this.field = null; this.gradeZones = null;
   }
 
   /* ---------------- terrain height ---------------- */
@@ -540,21 +407,22 @@ export class World {
     this.clear();
     this.kind = 'hub';
     this.dim = { id: 'hub', name: "Rick's Garage", music: { root: 45, mode: 'dorian', bpm: 88 } };
-    this.game.setAtmosphere({ sky: [0x1a3a7a, 0x9ad0ff], fog: 0x8ab8e0, fogNear: 50, fogFar: 160, sun: 0xfff1d8, hemi: [0xd8e8ff, 0x4a5a3a], sunIntensity: 2.0 });
-    this.root.add(makeSky(0x2a5aaa, 0xb8e0ff, false));
+    const L = this.look = LOOKS.hub;
+    this.game.setAtmosphere(L);
+    this.root.add(makeSky(L));
 
     // yard
-    const yard = new THREE.Mesh(new THREE.CircleGeometry(70, 64), toonMaterial({ color: 0x5aa04a }));
+    const yard = new THREE.Mesh(new THREE.CircleGeometry(400, 64), terrainMaterial(L, { vertexColors: false, color: 0x5c9c48, trail: false }));
     yard.rotation.x = -Math.PI / 2; yard.receiveShadow = true; yard.userData.disposable = true;
     this.root.add(yard);
-    const drive = new THREE.Mesh(new THREE.PlaneGeometry(10, 20), toonMaterial({ color: 0x8a8a88 }));
+    const drive = new THREE.Mesh(new THREE.PlaneGeometry(10, 20), terrainMaterial(L, { vertexColors: false, color: 0x9a9a96, trail: false, style: 7 }));
     drive.rotation.x = -Math.PI / 2; drive.position.set(0, 0.02, 21); drive.receiveShadow = true;
     this.root.add(drive);
 
     // garage shell (indestructible)
     const W = 14, D = 11, H = 7, T = 0.4;
     this.roomBox = { minX: -W, maxX: W, minZ: -D, maxZ: D, h: H };
-    const wallMat = toonMaterial({ color: 0xd8c8a8 });
+    const wallMat = wallMaterial(0xc9bb9e, 0x55676c, H);
     const wall = (w, h, d, x, y, z, color) => {
       const m = new THREE.Mesh(G.roundBox(w, h, d, 0.12, 20), color ? toonMaterial({ color }) : wallMat);
       m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; m.userData.disposable = true;
@@ -574,21 +442,24 @@ export class World {
     this.addBox(-W, -5, D - 0.3, D + 0.3, 20);
     this.addBox(5, W, D - 0.3, D + 0.3, 20);
     // floor + roof
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, D * 2), toonMaterial({ color: 0x9a9890 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, D * 2), terrainMaterial(L, { vertexColors: false, color: 0x8d8a84, trail: false, style: 7 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = 0.03; floor.receiveShadow = true;
     this.root.add(floor);
     const oil = new THREE.Mesh(new THREE.CircleGeometry(1.4, 32), toonMaterial({ color: 0x6a6a64 }));
     oil.rotation.x = -Math.PI / 2; oil.position.set(-3, 0.04, 3); this.root.add(oil);
     const roof = new THREE.Mesh(G.roundBox(W * 2 + 1.5, 0.5, D * 2 + 1.5, 0.2, 20), toonMaterial({ color: 0x6a4a3a }));
-    roof.position.set(0, H + 0.25, 0); roof.userData.disposable = true; addOutline(roof);
+    roof.position.set(0, H + 0.25, 0); roof.userData.disposable = true; roof.castShadow = true; addOutline(roof);
     this.root.add(roof);
-    // fluorescent lights
-    for (const x of [-7, 0, 7]) {
-      const tube = new THREE.Mesh(G.capsule(0.12, 3.2, 6, 12), new THREE.MeshBasicMaterial({ color: 0xf4fff0 }));
-      tube.rotation.z = Math.PI / 2; tube.position.set(x, H - 0.4, 0); this.root.add(tube);
-      const light = new THREE.PointLight(0xf0fff0, 28, 22, 1.6);
-      light.position.set(x, H - 0.9, 0); this.root.add(light);
+    // fluorescent tubes (dimmed), plus pools of coloured light at each station
+    for (const x of [-7, 7]) {
+      const tube = new THREE.Mesh(G.capsule(0.07, 3.0, 6, 12), new THREE.MeshBasicMaterial({ color: 0xdff4ff }));
+      tube.rotation.z = Math.PI / 2; tube.position.set(x, H - 0.62, 5.5); this.root.add(tube);
     }
+    const mid = new THREE.PointLight(0xe8f2ff, 11, 24, 1.4); mid.position.set(0, H - 1.0, 5); this.root.add(mid);
+    for (const l of garageLights(H)) this.root.add(l);
+    this.root.add(garageDecor(W, D, H));
+    const dust = makeMotes(L, gfx.motes, { box: [26, 6.5, 20], fixed: new THREE.Vector3(0, 3.4, 0) });
+    if (dust) { this.root.add(dust); this.game.env.add(dust); }
 
     // Smith house next door + fence + trees
     const house = stationModel('house'); house.position.set(-27, 0, 2); this.root.add(house);
@@ -646,16 +517,18 @@ export class World {
     this.edge = 138;
     const d = this.dim;
     const rng = makeRng(seed);
-    this.game.setAtmosphere({ sky: d.sky, fog: d.fog, fogNear: 45, fogFar: d.fogFar, sun: d.sun, hemi: d.hemi, sunIntensity: d.id === 'citadel' ? 1.6 : 2.2 });
-    this.root.add(makeSky(d.sky[0], d.sky[1], d.stars));
+    const L = this.look = LOOKS[d.id] || LOOKS.apocalypse;
+    this.game.setAtmosphere(L);
+    this.root.add(makeSky(L), makeSkyline(L, seed));
 
     // distant planets
     d.planets.forEach((c, i) => {
-      const a = rng() * TAU, r = 380 + i * 40;
-      const pl = new THREE.Mesh(G.sphere(30 + rng() * 40, 48, 32), toonMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, fog: false }));
-      pl.position.set(Math.cos(a) * r, 120 + rng() * 120, Math.sin(a) * r);
-      this.root.add(pl);
-      if (i === 0) { const ring = new THREE.Mesh(G.torus(70, 3, 8, 96), toonMaterial({ color: 0xffffff, fog: false })); ring.position.copy(pl.position); ring.rotation.set(1.2, 0.3, 0); this.root.add(ring); }
+      const a = rng() * TAU, r = 380 + i * 40, size = 30 + rng() * 40, hi = rng(); // (three draws, so map layouts stay identical to earlier versions)
+      // the first one hangs in the opening view, opposite the sun
+      const az = i === 0 ? L.sun[0] + (L.sun[0] > 0 ? -1.05 : 1.05) + (a / TAU - 0.5) * 0.3 : a;
+      const pl = makePlanet(c, L, size * (i === 0 ? 1.15 : 0.75), i === 0);
+      pl.position.set(Math.sin(az) * r * 1.6, 150 + hi * 140, -Math.cos(az) * r * 1.6);
+      this.root.add(pl); this.skyFollow.push({ o: pl, off: pl.position.clone() });
     });
 
     // points of interest (flattened zones)
@@ -678,30 +551,56 @@ export class World {
     const tg = new THREE.PlaneGeometry(size, size, seg, seg);
     tg.rotateX(-Math.PI / 2);
     const tp = tg.attributes.position;
-    const colors = new Float32Array(tp.count * 3);
-    const cLow = new THREE.Color(d.ground[0]), cMid = new THREE.Color(d.ground[1]), cHigh = new THREE.Color(d.ground[2]);
+    const colors = new Float32Array(tp.count * 3), trail = new Float32Array(tp.count), heights = new Float32Array(tp.count), density = new Float32Array(tp.count);
+    const [cLow, cMid, cHigh] = L.ground.map((c) => new THREE.Color(c));
     const tmp = new THREE.Color();
+    // worn trails link the spawn, every camp and the arena, so the landscape itself leads the player on
+    const hubZ = zones[0], camps = zones.filter((q) => q.kind === 'camp'), bossZ = zones.find((q) => q.kind === 'boss');
+    const paths = [...camps.map((c) => [hubZ, c]), ...camps.slice(1).map((c, i) => [camps[i], c]), [camps[camps.length - 1], bossZ], [hubZ, bossZ]];
+    const trailAt = (x, z) => {
+      const wx = x + noise2(x * 0.045, z * 0.045, this.seed + 21) * 9, wz = z + noise2(x * 0.045 + 40, z * 0.045, this.seed + 22) * 9; let best = 99;
+      for (const [p, q] of paths) { const dx = q.x - p.x, dz = q.z - p.z, t = clamp(((wx - p.x) * dx + (wz - p.z) * dz) / (dx * dx + dz * dz), 0, 1); best = Math.min(best, Math.hypot(wx - p.x - dx * t, wz - p.z - dz * t)); }
+      return 1 - smoothstep(1.4, 4.6, best);
+    };
     for (let i = 0; i < tp.count; i++) {
-      const x = tp.getX(i), z = tp.getZ(i);
-      const h = this.heightAt(x, z);
+      const x = tp.getX(i), z = tp.getZ(i), rad = Math.sqrt(x * x + z * z);
+      let h = this.heightAt(x, z);
+      heights[i] = h;
+      // beyond the playable edge the smooth bowl becomes broken cliffs with gaps, so the far skyline shows through
+      if (rad > this.edge + 5) {
+        const k = smoothstep(this.edge + 5, this.edge + 34, rad), ridge = 1 - Math.abs(noise2(x * 0.021, z * 0.021, this.seed + 31)), big = noise2(x * 0.0085, z * 0.0085, this.seed + 32) * 0.5 + 0.5;
+        const base = this.rawHeight(x, z) + Math.pow(Math.min(rad, this.edge + 5) - this.edge, 1.45) * 0.45;
+        h = base + k * (ridge * ridge * 34 * big + big * 20 - 3 + noise2(x * 0.09, z * 0.09, this.seed + 33) * 3) + smoothstep(this.edge + 5, this.edge + 14, rad) * 5;
+        h = lerp(h, -14, smoothstep(168, 180, Math.max(Math.abs(x), Math.abs(z))));
+      }
       tp.setY(i, h);
       const n = noise2(x * 0.08, z * 0.08, this.seed + 3) * 0.5 + 0.5;
       const k = clamp((h + d.amp) / (d.amp * 2.2 + 1), 0, 1);
       if (k < 0.5) tmp.copy(cLow).lerp(cMid, k * 2); else tmp.copy(cMid).lerp(cHigh, (k - 0.5) * 2);
       tmp.lerp(cMid, n * 0.25);
-      if (d.metal) { const gx = Math.abs(((x % 6) + 6) % 6 - 3), gz = Math.abs(((z % 6) + 6) % 6 - 3); if (gx > 2.85 || gz > 2.85) tmp.multiplyScalar(0.7); }
-      for (const zn of zones) {
-        if (zn.kind === 'spawn') continue;
-        const dist = Math.hypot(x - zn.x, z - zn.z);
-        if (Math.abs(dist - zn.r) < 0.7) tmp.lerp(new THREE.Color(zn.kind === 'boss' ? 0xff3355 : 0xffd040), 0.55);
-      }
       colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
+      let tr = rad < this.edge + 8 ? trailAt(x, z) : 0, clear = 0;
+      for (const zn of zones) { const dist = Math.hypot(x - zn.x, z - zn.z); const zr = zn.kind === 'spawn' ? 5 : zn.r, inZ = 1 - smoothstep(zr - 3, zr + 4, dist); clear = Math.max(clear, inZ); if (zn.kind !== 'spawn') tr = Math.max(tr, inZ * 0.62); }
+      trail[i] = tr;
+      density[i] = Math.max(0, 1 - tr * 1.5) * (1 - clear) * (rad < this.edge + 12 ? 1 : 0);
     }
     tg.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    tg.setAttribute('aTrail', new THREE.BufferAttribute(trail, 1));
     tg.computeVertexNormals();
-    const terrain = new THREE.Mesh(tg, toonMaterial({ vertexColors: true }));
-    terrain.receiveShadow = true; terrain.userData.disposable = true;
+    // no plants on steep ground
+    const tn = tg.attributes.normal;
+    for (let i = 0; i < tp.count; i++) density[i] *= smoothstep(0.72, 0.9, tn.getY(i));
+    const terrain = new THREE.Mesh(tg, terrainMaterial(L, { zones: zones.filter((q) => q.kind !== 'spawn') }));
+    terrain.receiveShadow = true; terrain.name = 'terrain';
     this.root.add(terrain);
+    // plains that run on to the horizon below the skyline
+    const plain = new THREE.Mesh(new THREE.RingGeometry(150, 900, 64, 3), terrainMaterial(L, { vertexColors: false, color: L.ground[1], trail: false }));
+    plain.rotation.x = -Math.PI / 2; plain.position.y = -12; this.root.add(plain);
+    this.field = makeField(size, seg + 1, heights, density);
+    const grass = makeGrass(L, this.field, gfx.grass);
+    if (grass) { this.root.add(grass); this.game.env.add(grass); }
+    const motes = makeMotes(L, gfx.motes);
+    if (motes) { this.root.add(motes); this.game.env.add(motes); }
 
     // indestructible structures (main buildings / landmarks)
     let propId = 0;
@@ -837,7 +736,7 @@ export class World {
   scatterFlora(rng, zones) {
     const d = this.dim;
     const plantGeo = buildProp('flora', 0, { c1: d.flora.c1, c2: d.flora.c2, key: d.id }).userData.solid.geometry;
-    const grassGeo = buildProp('grass', 0, { c1: d.grass, key: d.id }).userData.solid.geometry;
+    const grassGeo = buildProp('grass', 0, { c1: (this.look.grass?.tip ?? d.grass), key: d.id }).userData.solid.geometry;
     const bulbGeo = G.sphere(0.17, 14, 10);
     const plantMat = toonMaterial({ vertexColors: true }), grassMat = toonMaterial({ vertexColors: true }), bulbMat = new THREE.MeshBasicMaterial({});
     const count = 520, gcount = 1300, N = 5, size = (this.edge * 2) / N;
@@ -874,7 +773,7 @@ export class World {
         addOutline(plants);
         meshes.push(plants, bulbs);
       }
-      if (b.grass.length) {
+      if (b.grass.length && (!gfx.grass || !this.look.grass)) {
         const grass = new THREE.InstancedMesh(grassGeo, grassMat, b.grass.length);
         b.grass.forEach((q, k) => { dm.position.set(q.x, q.y - 0.05, q.z); dm.rotation.set(0, q.rot, 0); dm.scale.setScalar(q.sc); dm.updateMatrix(); grass.setMatrixAt(k, dm.matrix); });
         meshes.push(grass);
@@ -889,13 +788,22 @@ export class World {
   }
   /** Hide flora chunks hidden by fog (called every frame). */
   cullFlora(cam) {
-    if (!this.floraChunks || !cam) return;
-    const far = (this.scene.fog ? this.scene.fog.far : 200) + 6;
+    if (!cam) return;
+    for (const f of this.skyFollow) f.o.position.copy(f.off).add(cam.position); // infinitely distant: never shifts as you walk
+    if (!this.floraChunks) return;
+    const far = 236;
     for (const c of this.floraChunks) {
       const vis = Math.hypot(cam.position.x - c.x, cam.position.z - c.z) - c.r < far;
       for (const m of c.meshes) m.visible = vis;
     }
-    for (const p of this.props) if (p.alive) p.mesh.visible = Math.hypot(cam.position.x - p.pos.x, cam.position.z - p.pos.z) - p.radius * 3 < far;
+    for (const p of this.props) {
+      if (!p.alive) continue;
+      const dist = Math.hypot(cam.position.x - p.pos.x, cam.position.z - p.pos.z) - p.radius * 2;
+      p.mesh.visible = dist < far;
+      // ink outlines are invisible at range: skipping them halves the triangles of distant scenery
+      const ink = p.ink ??= p.mesh.userData.solid?.children.find((c) => c.userData.outline) || false;
+      if (ink) ink.visible = dist < gfx.outlineFar;
+    }
   }
 
   /* ---------------- chests & interactables ---------------- */
@@ -1018,7 +926,7 @@ export class World {
       if (u.open.value > 0.5 && Math.random() < dt * 14) {
         const a = Math.random() * TAU, r = p.userData.radius;
         const v = new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r + r + 0.2, 0).applyEuler(p.rotation).add(p.position);
-        this.game.fx.emit('glow', { pos: v, vel: new THREE.Vector3(0, 1, 0), life: 0.6, size: 1.2, color: 0x9aff7a, drag: 1 });
+        this.game.fx.emit('glow', { pos: v, vel: new THREE.Vector3(0, 1, 0), life: 0.7, size: 0.10, color: 0x9aff7a, drag: 1, stretch: 0.1 });
       }
     }
     // prop hit wobble

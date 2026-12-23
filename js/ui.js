@@ -9,6 +9,8 @@ import { CHARACTERS, CHARACTER_ORDER, WEAPONS, GADGETS, ARMORS, RARITIES, itemDe
 import { STORY, BOUNTIES } from './story_multiplayer.js';
 import { BOSS_TYPES } from './enemies.js';
 import { SETTING_TABS, SETTING_DEFS } from './settings_schema.js';
+import { icon, hasIcon, withIcons, iconize, installIcons } from './icons.js';
+import { portrait, weaponThumb } from './thumbs.js';
 
 export const GLYPHS = {
   keyboard: { attack: 'LMB', aim: 'RMB', gadget: 'F', dodge: 'Shift', jump: 'Space', interact: 'E', special: 'Q', alt: 'R', inventory: 'Tab', pause: 'Esc', swap: '1-4', confirm: 'Enter', back: 'Esc', tabs: '[ ]', move: 'WASD', look: 'Mouse' },
@@ -24,8 +26,8 @@ export function glyphHTML(action, set) {
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-const PORTRAITS = { rick: '🧪', morty: '😰', summer: '📱', birdperson: '🦅', squanchy: '🐱', poopybutthole: '🎩' };
-const ICONS = { turret: '🔫', flask: '🍶', car: '🚗', decoy: '🎭', claws: '🗡️', grapple: '🪝', gust: '🌪️', launch: '🪽', squanch: '🐱', slam: '💥', taunt: '🎩', canespin: '🌀', portal: '🌀', roll: '🤸', roll_long: '😱', wingdash: '🪶', meeseeks_box: '📦', portal_gun: '🟢', time_crystal: '💎', plumbus: '🩷' };
+const BUFF_ICON = { flask: 'flask', speed: 'bolt', haste: 'fast', plumbus_dmg: 'plumbus', plumbus_shield: 'shield', soar: 'launch' };
+const TIPS = ['Hold aim to steady your shots and see further.', 'Shoot red barrels and crystals: the blast hurts everything nearby.', 'Dodge through an attack to take no damage.', 'Clear every camp to wake the Dimension Boss.', 'Scrap spare gear for parts, then spend them in the Garage.', 'Stronger gear unlocks as your level goes up.', 'Hold jump while falling to glide.', 'Your head start in every fight: shoot first, from range.'];
 
 export class UI {
   constructor(game) {
@@ -38,6 +40,7 @@ export class UI {
     this.qtT = 0; this.invState = { slot: 0, tab: 'items', detail: null };
     this.announceQ = []; this.announceT = 0;
     this.v = new THREE.Vector3();
+    installIcons(); iconize(document.body);
     document.addEventListener('click', (e) => {
       const el = e.target.closest('[data-cmd]');
       if (el && !el.disabled) { this.game.audio.play('uiSelect'); this.game.uiCommand(el.dataset.cmd, el.dataset.arg, el); }
@@ -142,7 +145,7 @@ export class UI {
   render(id, data) {
     const fn = this['render_' + id];
     if (fn) fn.call(this, data);
-    this.refreshGlyphs();
+    this.refreshGlyphs(); iconize(this.screenEl(id));
   }
   render_confirm(d) {
     if (!d) return;
@@ -160,7 +163,7 @@ export class UI {
     if (sr) cont.textContent = `⏵ Continue Run — ${sr.dimName || 'Dimension'} · Depth ${sr.spec.depth}`;
     this.$('title-sub').textContent = save.story.complete ? `Level ${save.level || 1} · Multiverse saved. Endless madness awaits.` : `Level ${save.level || 1} · Story: ${STORY[Math.min(save.story.chapter, STORY.length - 1)].title}`;
     this.$('title-char').textContent = CHARACTERS[save.selectedChar].name;
-    { const mp = this.game.mp; this.$('title-coop').textContent = mp.inParty ? `${mp.party.members.length}/4 in lobby` : 'friends & private parties'; }
+    { const mp = this.game.mp; this.$('title-coop').textContent = mp.inParty ? `· ${mp.party.members.length}/4 in lobby` : '· friends & private parties'; }
   }
   render_chars(data) {
     const save = this.game.save.data;
@@ -169,7 +172,7 @@ export class UI {
     grid.innerHTML = CHARACTER_ORDER.map((id) => {
       const c = CHARACTERS[id], unlocked = !!save.unlocked[id];
       return `<button class="char-card focusable ${id === save.selectedChar ? 'selected default-focus' : ''} ${unlocked ? '' : 'locked'}" data-cmd="charPick" data-arg="${id}" data-hover="char:${id}" style="--accent:${c.color}">
-        <div class="char-swatch"></div><div class="char-name">${esc(c.name)}</div><div class="char-title">${esc(c.title)}</div>
+        <div class="face">${this.face(id)}</div><div class="char-name">${esc(c.name)}</div><div class="char-title">${esc(c.title)}</div>
         ${unlocked ? (id === save.selectedChar ? '<div class="char-tag">SELECTED</div>' : '') : `<div class="char-tag lock">🔒 ${c.unlock?.seeds || 0} Mega Seeds${c.unlock?.rescue ? ' or rescue' : ''}</div>`}</button>`;
     }).join('');
     this.renderCharDetail(sel);
@@ -197,7 +200,7 @@ export class UI {
     const slot = (it, cls, cmd, arg, label, selected) => {
       if (!it) return `<button class="inv-slot focusable empty ${selected ? 'sel' : ''}" data-cmd="${cmd}" data-arg="${arg}" data-hover="slot:${arg}"><span class="slot-label">${label}</span><span class="muted">Empty</span></button>`;
       const r = RARITIES[it.rarity];
-      return `<button class="inv-slot focusable ${cls} ${selected ? 'sel' : ''}" data-cmd="${cmd}" data-arg="${arg}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="slot-label">${label}</span><span class="iname">${ICONS[it.id] || ''} ${esc(itemDef(it).name)}</span><span class="rarity">${it.signature ? 'Signature' : r.name}${this.lvTag(it)}</span></button>`;
+      return `<button class="inv-slot focusable ${cls} ${selected ? 'sel' : ''}" data-cmd="${cmd}" data-arg="${arg}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="slot-label">${label}</span><span class="iname">${this.itemPic(it)}${esc(itemDef(it).name)}</span><span class="rarity">${it.signature ? 'Signature' : r.name}${this.lvTag(it)}</span></button>`;
     };
     this.$('inv-loadout').innerHTML = `<h3>Equipped</h3>
       <div class="slots">${[0, 1, 2, 3].map((i) => slot(inv.weapons[i], 'weapon', 'invSlot', i, 'Weapon ' + (i + 1), st.slot === i)).join('')}</div>
@@ -207,7 +210,7 @@ export class UI {
     this.$('inv-items').innerHTML = `<h3>${inv.inRun ? 'Backpack (this run)' : 'Garage Stash'} <span class="muted">${items.length} items</span></h3>
       <div class="item-list">${items.length ? items.map((it) => {
         const r = RARITIES[it.rarity];
-        return `<div class="item-row"><button class="item focusable ${itemReqLevel(it) > g.playerLevel() ? 'lvlocked' : ''}" data-cmd="invEquip" data-arg="${it.uid}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="kind">${it.kind}</span> ${ICONS[it.id] || ''} ${esc(itemName(it))}</button><button class="scrap focusable" data-cmd="invScrap" data-arg="${it.uid}" data-hover="item:${it.uid}" title="Scrap for parts">⚙ ${scrapValue(it)}</button></div>`;
+        return `<div class="item-row"><button class="item focusable ${itemReqLevel(it) > g.playerLevel() ? 'lvlocked' : ''}" data-cmd="invEquip" data-arg="${it.uid}" data-hover="item:${it.uid}" style="--rc:${r.color}"><span class="kind">${it.kind}</span> ${it.kind === 'weapon' ? '' : icon(it.id)} ${esc(itemName(it))}</button><button class="scrap focusable" data-cmd="invScrap" data-arg="${it.uid}" data-hover="item:${it.uid}" title="Scrap for parts">⚙ ${scrapValue(it)}</button></div>`;
       }).join('') : '<p class="muted">Nothing here yet. Smash props, open chests and beat bosses for loot!</p>'}</div>`;
     this.renderItemDetail(st.detail);
   }
@@ -347,7 +350,7 @@ export class UI {
     for (const d of SETTING_DEFS) {
       if (d.type === 'range') { const el = this.$('set-' + d.key); if (el) { const v = s[d.key] ?? d.def; el.value = v; this.$('val-' + d.key).textContent = d.fmt(+v); } }
       else if (d.type === 'toggle') { const el = this.$('set-' + d.key); if (el) el.checked = (s[d.key] ?? d.def) !== false; }
-      else if (d.type === 'button') { const el = this.$('setbtn-' + d.cmd); if (el) el.textContent = d.text(s); }
+      else if (d.type === 'button') { const el = this.$('setbtn-' + d.cmd); if (el) el.innerHTML = withIcons(esc(d.text(s))); }
     }
     const bots = this.$('set-bots'); if (bots) bots.textContent = s.bots;
   }
@@ -391,7 +394,7 @@ export class UI {
     const hpK = Math.max(0, Math.min(1, p.hp / st.maxHp));
     this.setStyle('hp-fill', 'width', `${hpK * 100}%`);
     this.setStyle('hp-trail', 'width', `${hpK * 100}%`);
-    this.set('pf-emoji', PORTRAITS[p.charId] || '🧑');
+    if (this.cache.face !== p.charId) { this.cache.face = p.charId; this.$('pf-emoji').innerHTML = this.face(p.charId); }
     this.setStyle('pf-portrait', '--pc', p.def.color);
     const hpBand = hpK <= 0.3 ? 'low' : hpK <= 0.6 ? 'mid' : '';
     if (this.cache.hpBand !== hpBand) { this.cache.hpBand = hpBand; const pf = this.$('player-frame'); pf.classList.toggle('low', hpBand === 'low'); pf.classList.toggle('mid', hpBand === 'mid'); }
@@ -407,21 +410,21 @@ export class UI {
     if (p.carT > 0) buffs.push(`🚗 ${p.carT.toFixed(0)}s`);
     if (p.squanchT > 0) buffs.push(`🐱 ${p.squanchT.toFixed(0)}s`);
     if (p.clawsT > 0) buffs.push(`🗡️ ${p.clawsT.toFixed(0)}s`);
-    for (const [k, b] of Object.entries(p.buffs)) buffs.push(`${{ flask: '🍶', speed: '⚡', haste: '⏩', plumbus_dmg: '🩷', plumbus_shield: '🛡️', soar: '🪽' }[k] || '✨'} ${b.t.toFixed(0)}s`);
-    this.set('buffs', buffs.map((b) => `<span>${b}</span>`).join(''), 'innerHTML');
+    for (const [k, b] of Object.entries(p.buffs)) buffs.push(`${icon(BUFF_ICON[k] || 'spark')} ${b.t.toFixed(0)}s`);
+    this.set('buffs', buffs.map((b) => `<span>${withIcons(b)}</span>`).join(''), 'innerHTML');
     // abilities
-    const ab = [['dodge', p.def.dodge, p.def.dodgeName, p.cd.dodge, p.cdMax.dodge], ['special', p.def.special.id, p.def.special.name, p.cd.special, p.cdMax.special], ['alt', p.def.alt.id, p.def.alt.name, p.cd.alt, p.cdMax.alt], ['gadget', p.gadget?.id, p.gadget ? GADGETS[p.gadget.id].name : 'No Gadget', p.gadget ? p.cd.gadget : 0, p.cdMax.gadget]];
-    for (const [key, icon, name, cd, max] of ab) {
-      const ic = ICONS[icon] || '•', k = Math.max(0, Math.min(1, cd / Math.max(0.01, max)));
+    const abs = [['dodge', p.def.dodge, p.def.dodgeName, p.cd.dodge, p.cdMax.dodge], ['special', p.def.special.id, p.def.special.name, p.cd.special, p.cdMax.special], ['alt', p.def.alt.id, p.def.alt.name, p.cd.alt, p.cdMax.alt], ['gadget', p.gadget?.id, p.gadget ? GADGETS[p.gadget.id].name : 'No Gadget', p.gadget ? p.cd.gadget : 0, p.cdMax.gadget]];
+    for (const [key, ab, name, cd, max] of abs) {
+      const ic = hasIcon(ab) ? icon(ab) : '', k = Math.max(0, Math.min(1, cd / Math.max(0.01, max)));
       const kStr = k.toFixed(3), tStr = cd > 0 ? cd.toFixed(cd < 3 ? 1 : 0) : '';
       const locked = !g.abilityUnlocked(key);
       for (const el of [this.$(`ab-${key}`), this.$(`tb-${key}-cd`)?.parentElement]) if (el && el.classList.contains('locked') !== locked) el.classList.toggle('locked', locked);
       const empty = key === 'gadget' && !p.gadget;
-      this.set(`ab-${key}-icon`, ic);
+      this.set(`ab-${key}-icon`, ic, 'innerHTML');
       this.set(`ab-${key}-name`, locked ? `Lv ${ABILITY_UNLOCKS[key]}` : name);
       this.setStyle(`ab-${key}`, '--cd', kStr);
       this.set(`ab-${key}-t`, tStr);
-      this.set(`tb-${key}-icon`, ic);
+      this.set(`tb-${key}-icon`, ic || icon('box'), 'innerHTML');
       this.setStyle(`tb-${key}-cd`, '--cd', kStr);
       this.set(`tb-${key}-t`, tStr);
       const state = empty ? 'empty' : cd > 0 ? 'cooling' : 'ready';
@@ -445,7 +448,7 @@ export class UI {
       this.$('weapon-slots').innerHTML = [0, 1, 2, 3].map((i) => {
         const w = p.weapons[i];
         if (!w) return `<div class="wslot empty"><span class="wnum">${i + 1}</span></div>`;
-        return `<div class="wslot ${i === p.wIndex ? 'active' : ''}" style="--rc:${RARITIES[w.rarity].color}"><span class="wnum">${i + 1}</span><span class="wname">${esc(WEAPONS[w.id].name)}</span></div>`;
+        return `<div class="wslot ${i === p.wIndex ? 'active' : ''}" style="--rc:${RARITIES[w.rarity].color}">${this.weaponPic(w.id)}<span class="wnum">${i + 1}</span><span class="wname">${esc(WEAPONS[w.id].name)}</span></div>`;
       }).join('') + `<div class="wswap">${glyphHTML('swap', this.glyphSet)}</div>`;
     }
     // currencies
@@ -458,7 +461,7 @@ export class UI {
       this.qtT = 0.4;
       const q = g.quests.tracker();
       this.set('qt-title', q.title);
-      this.set('qt-lines', q.lines.map((l) => `<li class="${l.done ? 'done' : ''}">${l.done ? '✔' : '◇'} ${esc(l.text)}</li>`).join(''), 'innerHTML');
+      this.set('qt-lines', q.lines.map((l) => `<li class="${l.done ? 'done' : ''}">${l.done ? icon('check') : icon('camp')} ${esc(l.text)}</li>`).join(''), 'innerHTML');
     }
     // boss bar
     const boss = g.enemies.boss && !g.enemies.boss.dead ? g.enemies.boss : null;
@@ -477,8 +480,9 @@ export class UI {
     const pkey = others.map((m) => `${m.netId}:${Math.ceil(m.hp)}:${m.downed}:${m.dead}:${(m.reviveProgress * 10) | 0}`).join('|');
     if (this.cache.party !== pkey) {
       this.cache.party = pkey;
-      this.$('party-frames').innerHTML = others.map((m) => `<div class="pframe ${m.downed ? 'downed' : ''} ${m.dead ? 'dead' : ''}" style="--accent:${m.def.color}"><span class="pname">${m.isBot ? '🤖 ' : '🧑 '}${esc(m.kind === 'remote' ? m.name : m.def.name)}</span><div class="pbar"><i style="width:${(m.hp / m.stats.maxHp) * 100}%"></i></div>${m.downed ? `<span class="pdown">DOWNED ${m.reviveProgress > 0 ? Math.round(m.reviveProgress * 100) + '%' : ''}</span>` : ''}</div>`).join('');
+      this.$('party-frames').innerHTML = others.map((m) => `<div class="pframe ${m.downed ? 'downed' : ''} ${m.dead ? 'dead' : ''}" style="--accent:${m.def.color}"><span class="pname">${m.isBot ? icon('bot') : icon('user')} ${esc(m.kind === 'remote' ? m.name : m.def.name)}</span><div class="pbar"><i style="width:${(m.hp / m.stats.maxHp) * 100}%"></i></div>${m.downed ? `<span class="pdown">DOWNED ${m.reviveProgress > 0 ? Math.round(m.reviveProgress * 100) + '%' : ''}</span>` : ''}</div>`).join('');
     }
+    { const p2 = Math.hypot(p.vel.x, p.vel.z), rest = (p.onGround ? Math.min(3, p2 * 0.3) : 4) * (1 - (g.aimK || 0)); this._sp = Math.max(0, (this._sp || 0) * Math.exp(-11 * dt)); this.setStyle('crosshair', '--sp', (rest + this._sp).toFixed(1)); }
     this.updateCompass();
     this.set('fps', g.save.data.settings.showFps ? `${g.fps.toFixed(0)} fps` : '');
   }
@@ -494,7 +498,7 @@ export class UI {
       if (Math.abs(d) > 1.35) return '';
       const x = 50 - (d / 1.35) * 50;
       const dist = m.cls === 'cardinal' ? '' : `<small>${Math.round(Math.hypot(m.x - p.pos.x, m.z - p.pos.z))}m</small>`;
-      return `<div class="cmark ${m.cls}" style="left:${x.toFixed(1)}%">${m.label}${dist}</div>`;
+      return `<div class="cmark ${m.cls}" style="left:${x.toFixed(1)}%">${withIcons(m.label)}${dist}</div>`;
     }).join('');
     this.set('compass-markers', html, 'innerHTML');
   }
@@ -522,7 +526,7 @@ export class UI {
     this.announceT -= dt;
     if (this.announceT <= 0 && this.announceQ.length) {
       const a = this.announceQ.shift();
-      el.innerHTML = `<div class="a-title">${esc(a.title)}</div>${a.sub ? `<div class="a-sub">${esc(a.sub)}</div>` : ''}`;
+      el.innerHTML = `<div class="a-title">${withIcons(esc(a.title))}</div>${a.sub ? `<div class="a-sub">${withIcons(esc(a.sub))}</div>` : ''}`;
       el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
       this.announceT = 2.6;
     }
@@ -536,13 +540,34 @@ export class UI {
   toast(text, color = '#e8f6ff') {
     const box = this.$('toasts');
     const el = document.createElement('div');
-    el.className = 'toast'; el.style.setProperty('--tc', color); el.textContent = text;
+    el.className = 'toast'; el.style.setProperty('--tc', color); el.innerHTML = withIcons(esc(text));
     box.prepend(el);
     while (box.children.length > 6) box.lastChild.remove();
     setTimeout(() => el.classList.add('fade'), 3800);
     setTimeout(() => el.remove(), 4500);
   }
-  showLoading(text) { this.$('loading-text').textContent = text; this.$('loading').classList.add('open'); }
+  /** Large lower-third title used when a place or a boss is introduced. */
+  titleCard({ kicker = '', title, sub = '', boss = false }) {
+    const el = this.$('titlecard'); clearTimeout(this._tc); clearTimeout(this._tc2);
+    el.innerHTML = `<div class="tc-k">${esc(kicker)}</div><div class="tc-t">${esc(title)}</div><div class="tc-l"></div>${sub ? `<div class="tc-s">${esc(sub)}</div>` : ''}`;
+    el.className = boss ? 'boss' : ''; void el.offsetWidth; el.classList.add('show');
+    this.announceT = Math.max(this.announceT, 3.2); // queued announcements wait for the card
+    this._tc = setTimeout(() => this.hideCard(true), boss ? 3300 : 4300);
+  }
+  hideCard() { const el = this.$('titlecard'); if (!el.classList.contains('show') || el.classList.contains('out')) return; el.classList.add('out'); clearTimeout(this._tc); this._tc2 = setTimeout(() => { el.className = ''; el.innerHTML = ''; }, 460); }
+  /** Confirms a hit at the crosshair: white, gold for a critical, red for a kill. */
+  hitmarker(kind = '') { if (this.game.save.data.settings.crosshair === false) return; const el = this.$('hitmark'), now = performance.now(); if (kind !== 'kill' && this._hmKill > now) return; if (kind === 'kill') this._hmKill = now + 260; el.className = ''; void el.offsetWidth; el.className = `show ${kind}`; }
+  /** Red arc on the side an attack came from. */
+  hurtFrom(pos) {
+    const g = this.game, p = g.localPlayer, box = this.$('hit-dir'); if (!p || box.children.length > 4) return;
+    const a = g.camYaw - Math.atan2(pos.x - p.pos.x, pos.z - p.pos.z), i = document.createElement('i'); i.style.transform = `rotate(${a}rad)`; box.append(i); setTimeout(() => i.remove(), 1100);
+  }
+  spread(k) { this._sp = Math.min(9, (this._sp || 0) + 2.2 + k * 2.4); }
+  face(id) { const u = portrait(this.game.renderer, id); return u ? `<img src="${u}" alt="">` : icon('user'); }
+  weaponPic(id) { const u = weaponThumb(this.game.renderer, id); return u ? `<img class="wthumb" src="${u}" alt="">` : ''; }
+  itemPic(it) { return it.kind === 'weapon' ? this.weaponPic(it.id) : icon(it.id) + ' '; }
+  showLoading(text) {
+    this.$('load-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)]; this.$('loading-text').textContent = text; this.$('loading').classList.add('open'); }
   hideLoading() { this.$('loading').classList.remove('open'); }
 
   /* ---------------- world-anchored text ---------------- */
@@ -551,7 +576,7 @@ export class UI {
     if (this.numbers.length > 40) { const old = this.numbers.shift(); old.el.remove(); }
     const el = document.createElement('div');
     el.className = 'dmg-num' + (o.crit ? ' crit' : '') + (o.big ? ' big' : '');
-    el.textContent = (o.prefix || '') + amount + (o.crit ? '!' : '');
+    el.innerHTML = withIcons(esc((o.prefix || '') + amount + (o.crit ? '!' : '')));
     if (o.color) el.style.color = typeof o.color === 'number' ? hex(o.color) : o.color;
     this.worldLayer.appendChild(el);
     this.numbers.push({ el, pos: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6)), t: 0, max: 0.9, vy: 2.2 });
