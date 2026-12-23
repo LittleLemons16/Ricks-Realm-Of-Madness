@@ -1,12 +1,12 @@
 // World props: crates, chests, barricades, cages, keys, lanterns and Wren's storm skiff. Original designs.
-import { Model, C, D, mix, clamp, sstep, noise, S, sph, ell, cap, box, cbox, cyl, rod, prism, tor, half, tube, strip, uni, sub, inter, off, shell, move, mir, turn, lathe, ring, rep } from '../kit.mjs';
+import { Model, C, D, mix, clamp, sstep, S, sph, ell, cap, box, cbox, cyl, prism, tor, tube, uni, sub, inter, move, mir, lathe, ring } from '../kit.mjs';
 import { gearS } from './shapes.mjs';
 const { sin, cos, PI, abs, max, hypot, atan2, floor } = Math;
-const Z = { dir: [0, 0, 1] }, X = { dir: [1, 0, 0] }, BRASS = 0xa87c3a, IRON = 0x30343a, AMBER = [1.7, 0.62, 0.08];
+const Z = { dir: [0, 0, 1] }, X = { dir: [1, 0, 0] }, BRASS = 0xe8b040, IRON = 0x4b5266, AMBER = [1.7, 0.62, 0.08];
 export const PROP = {};
 const model = (id, h) => { const m = new Model('prop_' + id, { dims: { height: h } }); return [m, (n, mat, c, tris, q = {}) => m.layer(n, mat, c, { res: 0.012, tris, ao: 0.22, curv: 0.02, nw: 0.8, ...q })]; };
-/** Sawn timber: grain along `ax`, every board a slightly different tone. */
-const timber = (ax, pitch, cross = 1) => (p, n, s, c) => { const u = p[ax], b = floor(p[cross] / pitch + 50), v = p[(ax + 1) % 3], w = p[(ax + 2) % 3], g = noise(u * 2.2 + b * 7, v * 34, w * 34) * 0.5 + noise(u * 5 + b * 3, v * 80, w * 80) * 0.3; s.r = clamp(0.72 + g * 0.2, 0.4, 0.95); return c.map((k) => k * (1 + g * 0.55 + ((b * 37) % 7) * 0.035 - 0.1)); };
+/** Painted boards: every board a slightly different flat tone. */
+const timber = (ax, pitch, cross = 1) => (p, n, s, c) => { const b = floor(p[cross] / pitch + 50), k = 1.05 + ((b * 37) % 7) * 0.05; return c.map((v) => v * k); };
 const rivets = (pts, r = 0.018) => pts.map((q) => sph(q, r));
 
 PROP.crate = () => {
@@ -39,7 +39,7 @@ PROP.barricade = () => {
   const [m, A] = model('barricade', 1.8), o = { res: 0.015 };
   const w = A('logs', 'wood', 0x6f4f30, 1900, { ...o, pre: timber(0, 0.5) }); w.add(uni(0, cap([-1.42, 0.92, 0], [1.42, 0.98, 0], 0.115), cap([-1.36, 0.34, -0.02], [1.40, 0.30, -0.02], 0.10)));
   const st = A('stakes', 'wood', 0x8a6a44, 2300, { ...o, pre: timber(1, 0.4, 0) }); for (let i = 0; i < 6; i++) { const x = -1.2 + i * 0.48, k = i % 2 ? 1 : -1, h = 1.62 + 0.14 * sin(i * 2.3); st.add(inter(cap([x - 0.05 * k, 0.02, -0.34 * k], [x + 0.03 * k, h, 0.30 * k], 0.082), S((X0, y, z) => { const t = clamp((h - 0.02 - y) / 0.34, 0, 1); return hypot(X0 - x - 0.03 * k, (z - 0.29 * k + (h - y) * 0.40 * k) * 0.93) - 0.004 - 0.085 * t; }, [x - 0.3, -0.1, -0.6, x + 0.3, h + 0.1, 0.6])), 0); }
-  const s = A('plates', 'metal', 0x5b6166, 1500, { ...o, d: D.cast, r: 0.55, wear: 1.2, pre: (p, n, s, c) => { const r = sstep(0.0, 0.4, noise(p[0] * 3, p[1] * 3, p[2] * 5)); s.m = 1 - r * 0.5; s.r = 0.5 + r * 0.3; return mix(c, C(0x6e4a34), r * 0.5); } });
+  const s = A('plates', 'metal', 0x9aa6b8, 1300, { ...o, r: 0.6 });
   s.add([[-0.78, 0.60, 0.21, 0.05], [0.26, 0.66, 0.23, -0.06], [1.02, 0.56, 0.20, 0.09]].map(([x, y, z, r], i) => sub(cbox([x, y, z], [i === 2 ? 0.30 : 0.40, 0.42, 0.022], 0.05, [-0.14, 0, r]), cyl([x + 0.18, y + 0.14, z], 0.04, 0.2, 0.004, Z))), 0).add([[-1.06, 0.92], [-0.50, 0.95], [-1.04, 0.32], [-0.52, 0.30], [0.0, 0.98], [0.54, 0.98], [0.02, 0.36], [0.52, 0.33], [0.82, 0.90], [1.22, 0.86]].map(([x, y]) => sph([x, y, 0.245 - (y - 0.6) * 0.14], 0.028)), 0.004);
   A('rope', 'leather', 0xb89a62, 1100, { ...o, r: 0.9 }).add([-1.2, -0.24, 0.72].flatMap((x) => [0, 0.05, -0.05].map((d) => tor([x + d, 0.94, 0.0], 0.135, 0.026, [0, 0, PI / 2 + 0.12])))); A('lampcase', 'gun', IRON, 420, o).add(uni(0, cyl([0.02, 1.16, 0.16], 0.075, 0.022, 0.006), cyl([0.02, 1.36, 0.16], 0.075, 0.018, 0.006), ...[0, 1, 2, 3].map((i) => cap([0.02 + 0.062 * cos(i * PI / 2 + 0.8), 1.16, 0.16 + 0.062 * sin(i * PI / 2 + 0.8)], [0.02 + 0.062 * cos(i * PI / 2 + 0.8), 1.36, 0.16 + 0.062 * sin(i * PI / 2 + 0.8)], 0.010)), cap([0.02, 1.10, 0.10], [0.02, 1.02, 0.06], 0.03)));
   A('lamp', 'gloss', 0xffffff, 120, { ...o, glow: true, paint: () => [2.2, 0.35, 0.12] }).add(ell([0.02, 1.26, 0.16], [0.042, 0.075, 0.042])); return m;
@@ -47,7 +47,7 @@ PROP.barricade = () => {
 /** The cage captives are held in: an iron bird cage on a stone foot. */
 PROP.cell = () => {
   const [m, A] = model('cell', 4.4), o = { res: 0.028, ao: 0.4 }, bars = (R, n, r, y0, y1) => Array.from({ length: n }, (_, i) => { const a = (i / n) * PI * 2 + PI / n; return cap([R * sin(a), y0, R * cos(a)], [R * sin(a), y1, R * cos(a)], r); });
-  A('foot', 'stone', 0x6a6c70, 1300, { ...o, pre: (p, n, s, c) => c.map((v) => v * (0.8 + 0.5 * noise(p[0] * 2, p[1] * 6, p[2] * 2))) }).add(uni(0.02, prism([0, 0.12, 0], 1.86, 0.13, 8, 0.05), cyl([0, 0.25, 0], 1.62, 0.06, 0.03)));
+  A('foot', 'stone', 0x8a90a0, 900, { ...o, r: 0.95 }).add(uni(0.02, prism([0, 0.12, 0], 1.86, 0.13, 8, 0.05), cyl([0, 0.25, 0], 1.62, 0.06, 0.03)));
   const b = A('bars', 'gun', 0x2c3036, 5200, { ...o, res: 0.022, wear: 1.3 }); b.add(bars(1.55, 14, 0.042, 0.3, 2.9), 0).add([0.42, 1.65, 2.90].map((y) => tor([0, y, 0], 1.55, 0.062)), 0.02);
   for (let i = 0; i < 14; i++) { const a = (i / 14) * PI * 2 + PI / 14; b.add(tube([[1.55 * sin(a), 2.9, 1.55 * cos(a), 0.042], [1.42 * sin(a), 3.42, 1.42 * cos(a), 0.038], [0.85 * sin(a), 3.86, 0.85 * cos(a), 0.034], [0.12 * sin(a), 4.02, 0.12 * cos(a), 0.034]], 5), 0.01); }
   A('cap', 'gold', BRASS, 1000, { ...o, res: 0.018, d: D.cast }).add(uni(0.02, lathe([[0.02, 3.94], [0.24, 3.96], [0.26, 4.02], [0.14, 4.10], [0.07, 4.18], [0.02, 4.2]], [0, 0, 0], null, 0.01), tor([0, 4.32, 0], 0.13, 0.032, X))).add(cbox([0, 1.65, 1.56], [0.17, 0.22, 0.09], 0.03), 0).cut(uni(0.004, cyl([0, 1.70, 1.66], 0.045, 0.05, 0.004, Z), box([0, 1.60, 1.66], [0.018, 0.08, 0.05], 0.004)), 0.004, C(0x0c0806));
@@ -75,7 +75,7 @@ PROP.lamppost = () => {
 /** Wake lantern: a lantern big enough to step out of. */
 PROP.wake_lantern = () => {
   const [m, A] = model('wake_lantern', 4.3), o = { res: 0.022, ao: 0.4 };
-  const b = A('brass', 'gold', BRASS, 4600, { ...o, d: D.cast, pre: (p, n, s, c) => { const k = clamp(sstep(0.05, 0.45, noise(p[0] * 3, p[1] * 2, p[2] * 3)) * 0.8, 0, 0.8); s.m = 1 - k * 0.7; s.r = 0.28 + k * 0.5; return mix(c, C(0x3f8070), k * 0.8); } });
+  const b = A('brass', 'gold', BRASS, 4600, { ...o, d: D.cast, pre: (p, n, s, c) => (n[1] > 0.55 && p[1] > 1 ? C(0x4ac0a4) : c) });
   b.add(lathe([[0.05, 0], [1.22, 0], [1.24, 0.10], [1.12, 0.16], [1.10, 0.30], [1.16, 0.36], [1.10, 0.44], [0.05, 0.46]], [0, 0, 0], null, 0.02)).add(lathe([[0.05, 3.10], [1.10, 3.10], [1.18, 3.17], [1.16, 3.26], [0.92, 3.38], [0.62, 3.58], [0.50, 3.80], [0.30, 3.86], [0.24, 3.98], [0.05, 4.0]], [0, 0, 0], null, 0.02), 0).add(tor([0, 4.12, 0], 0.17, 0.035, X), 0.02);
   for (let i = 0; i < 6; i++) { const a = i * PI / 3 + PI / 6, s = sin(a), c = cos(a); b.add(tube([[1.02 * s, 0.40, 1.02 * c, 0.050], [1.12 * s, 1.0, 1.12 * c, 0.045], [1.12 * s, 2.5, 1.12 * c, 0.045], [1.02 * s, 3.16, 1.02 * c, 0.050]], 6), 0.02).add(sph([1.12 * s, 1.75, 1.12 * c], 0.075), 0.03); }
   A('vents', 'gun', IRON, 900, o).add(ring(cbox([0, 3.62, 0.56], [0.05, 0.08, 0.05], 0.01), 8, 'y'), 0).add(cyl([0, 0.47, 0], 0.72, 0.05, 0.02), 0).add(ring(cbox([0, 0.53, 0.46], [0.05, 0.05, 0.22], 0.015), 8, 'y'), 0);
@@ -85,7 +85,7 @@ PROP.wake_lantern = () => {
 PROP.skiff = () => {
   const [m, A] = model('skiff', 3.6), o = { res: 0.026, ao: 0.5, curv: 0.04 }, y0 = 1.12;
   const half0 = (z) => { const t = (z + 0.2) / 2.75; return t > 0 ? 0.92 * Math.sqrt(max(0, 1 - t ** 2.4)) : 0.92 * (1 - 0.28 * clamp(-t, 0, 1) ** 2); }, hullF = (k) => S((x, y, z) => { const sheer = 0.16 * ((z + 0.2) / 2.4) ** 2, W = max(0.015, half0(z)) - k, v = (y - y0 - sheer + 0.62) / 0.92, keel = clamp(v, 0.0, 1.2), w = W * Math.pow(keel, 0.42); return max((abs(x) - w) * 0.72, y0 - 0.62 + sheer * 1.4 + k - y, y - y0 - 0.34 - sheer, -2.30 + k * 2 - z, z - 2.56 + k * 2) ; }, [-1, y0 - 0.7, -2.4, 1, y0 + 0.75, 2.6]);
-  const sheerY = (z) => 0.16 * ((z + 0.2) / 2.4) ** 2, plank = (p, n, s, c) => { const g = noise(p[2] * 1.5, p[1] * 26, p[0] * 2) * 0.5; s.r = 0.48 + g * 0.2; return c.map((k) => k * (1 + g * 0.22) * (0.72 + 0.28 * sstep(y0 - 0.55, y0 + 0.1, p[1]))); };
+  const sheerY = (z) => 0.16 * ((z + 0.2) / 2.4) ** 2, plank = (p, n, s, c) => (p[1] < y0 - 0.32 ? c.map((k) => k * 0.62) : c);
   const skin = sub(hullF(0), move(hullF(0.07), [0, 0.09, 0])), strake = inter(sub(hullF(-0.012), move(hullF(0.05), [0, 0.09, 0])), S((x, y, z) => abs(y - y0 - 0.23 - sheerY(z)) - 0.085, [-9, y0 - 0.2, -9, 9, y0 + 0.8, 9]), 0.006);
   A('hull', 'poly', 0x1d6070, 7200, { ...o, res: 0.022, d: D.none, pre: plank }).add(skin).add(strake, 0.004, C(0xe4d4ae), 0.004).seam([-0.40, -0.26, -0.12, 0.02].map((h) => S((x, y, z) => y - y0 - h - sheerY(z), [-9, -9, -9, 9, 9, 9])), 0.007, 0.012, 0.004).cut(uni(0, ...[-0.95, 0.0, 0.95].map((z) => cyl([0, y0 - 0.06, z], 0.07, 1.4, 0.01, X))), 0.01, C(0x0a0c0e), 0.004);
   const w = A('wood', 'wood', 0x7a5230, 3200, { ...o, pre: timber(2, 0.2, 0) }); for (const [z, hw] of [[-1.55, 0.72], [-0.55, 0.82], [0.75, 0.80]]) w.add(box([0, y0 + 0.16, z], [hw, 0.035, 0.17], 0.02), 0); w.add(box([0, y0 - 0.22, 0], [0.60, 0.03, 1.9], 0.02), 0).add([-1.25, 1.15].flatMap((z) => [mir(cap([0.98, 0.04, z], [0.46, 0.78, z], 0.075)), cap([-1.05, 0.06, z], [1.05, 0.06, z], 0.075)]), 0.01).add(cap([0, y0 - 0.1, 0.22], [0, 3.42, 0.10], 0.062, 0.04), 0);

@@ -181,7 +181,7 @@ export function mesh(shape, res) {
   const X = nx + 1, Y = ny + 1, Z = nz + 1; if (X * Y * Z > 9e7) throw new Error(`grid too big for ${shape.name}: ${X}x${Y}x${Z}`);
   const G = new Float32Array(X * Y * Z).fill(NaN), ox = b[0], oy = b[1], oz = b[2], id = (i, j, k) => (k * Y + j) * X + i, act = [];
   const diag = B * res * 0.8661;
-  for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) { const d = f(ox + (i + B / 2) * res, oy + (j + B / 2) * res, oz + (k + B / 2) * res); if (abs(d) < diag * 1.6 + 0.006) act.push(i, j, k); }
+  for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) { const d = f(ox + (i + B / 2) * res, oy + (j + B / 2) * res, oz + (k + B / 2) * res); if (abs(d) < diag * 3 + 0.006) act.push(i, j, k); }
   for (let a = 0; a < act.length; a += 3) for (let k = act[a + 2]; k <= act[a + 2] + B; k++) for (let j = act[a + 1]; j <= act[a + 1] + B; j++) for (let i = act[a]; i <= act[a] + B; i++) { const q = id(i, j, k); if (G[q] !== G[q]) G[q] = f(ox + i * res, oy + j * res, oz + k * res); }
   const vid = new Int32Array(X * Y * Z).fill(-1), P = [], E = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]], c = new Float32Array(8);
   for (let a = 0; a < act.length; a += 3) for (let k = act[a + 2]; k < act[a + 2] + B; k++) for (let j = act[a + 1]; j < act[a + 1] + B; j++) for (let i = act[a]; i < act[a] + B; i++) {
