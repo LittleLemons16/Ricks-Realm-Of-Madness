@@ -4,7 +4,7 @@
 // bot party fallback) and procedural Web Audio API sound effects + music.
 // =============================================================================
 import * as THREE from 'three';
-import { makeRng, clamp } from './models.js';
+import { makeRng, clamp, lerp, TAU } from './models.js';
 import { DIMENSION_IDS, DIMENSIONS } from './world.js';
 import { BOSS_IDS, BOSS_TYPES } from './enemies.js';
 
@@ -31,10 +31,16 @@ export class AudioFX {
     this.ctx = new AC();
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = this.vol.master;
-    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
-    this.master.connect(comp); comp.connect(c.destination);
-    this.sfx = c.createGain(); this.sfx.gain.value = this.vol.sfx; this.sfx.connect(this.master);
-    this.musicBus = c.createGain(); this.musicBus.gain.value = this.vol.music; this.musicBus.connect(this.master);
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
+    // everything passes one low-pass that closes when the hero is badly hurt
+    this.muffle = c.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000; this.muffle.Q.value = 0.5;
+    this.muffle.connect(this.master); this.master.connect(comp); comp.connect(c.destination);
+    this.sfx = c.createGain(); this.sfx.gain.value = this.vol.sfx; this.sfx.connect(this.muffle);
+    this.musicBus = c.createGain(); this.musicBus.gain.value = this.vol.music;
+    this.ducker = c.createGain(); this.musicBus.connect(this.ducker); this.ducker.connect(this.muffle);
+    // room: a generated impulse response, short and bright indoors, long and dark outdoors
+    this.reverb = c.createConvolver(); this.revIn = c.createGain(); this.revIn.gain.value = 0.2; this.sfx.connect(this.revIn); this.revIn.connect(this.reverb); this.reverb.connect(this.muffle);
+    this.musicRev = c.createGain(); this.musicRev.gain.value = 0.28; this.ducker.connect(this.musicRev); this.musicRev.connect(this.reverb);
     // shared echo for spacey sounds
     this.echo = c.createDelay(1); this.echo.delayTime.value = 0.23;
     const fb = c.createGain(); fb.gain.value = 0.32; const wet = c.createGain(); wet.gain.value = 0.35;
@@ -43,6 +49,62 @@ export class AudioFX {
     this.noiseBuf = c.createBuffer(1, len, c.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.setSpace(this.space ?? 6);
+  }
+  /* ---------------- place: reverb + ambience bed ---------------- */
+  /** style: 0 flesh, 1 desert, 2 machine, 3 meadow, 4 dead earth, 5 citadel, 6 garage */
+  setSpace(style) {
+    this.space = style; const c = this.ctx; if (!c) return;
+    const [dur, tone, send] = [[2.2, 0.35, 0.24], [2.6, 0.5, 0.16], [3.2, 0.6, 0.3], [1.5, 0.6, 0.14], [2.8, 0.4, 0.2], [3.0, 0.7, 0.3], [0.8, 0.7, 0.2]][style] || [2, 0.5, 0.2];
+    const n = Math.floor(c.sampleRate * dur), b = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const x = b.getChannelData(ch); let y = 0; for (let i = 0; i < n; i++) { const k = i / n; y += ((Math.random() * 2 - 1) - y) * lerp(tone, tone * 0.15, k); x[i] = y * Math.pow(1 - k, 3) * (i < 400 ? i / 400 : 1); } }
+    this.reverb.buffer = b; this.revIn.gain.setTargetAtTime(send, c.currentTime, 0.2);
+    this.startAmbience(style);
+  }
+  startAmbience(style) {
+    const c = this.ctx, t = c.currentTime;
+    if (this.amb) { const o = this.amb; o.g.gain.setTargetAtTime(0, t, 0.4); setTimeout(() => { for (const n of o.nodes) try { n.stop(); } catch { /* stopped */ } o.g.disconnect(); }, 2500); }
+    const g = c.createGain(); g.gain.value = 0; g.connect(this.sfx); const nodes = [];
+    const bed = (type, f, q, gain, rate, depth) => { const s = c.createBufferSource(), fl = c.createBiquadFilter(), a = c.createGain(), l = c.createOscillator(), lg = c.createGain(), l2 = c.createGain(); s.buffer = this.noiseBuf; s.loop = true; s.playbackRate.value = 0.7; fl.type = type; fl.frequency.value = f; fl.Q.value = q; a.gain.value = gain; l.frequency.value = rate; lg.gain.value = f * depth; l2.gain.value = gain * 0.55; l.connect(lg); lg.connect(fl.frequency); l.connect(l2); l2.connect(a.gain); s.connect(fl); fl.connect(a); a.connect(g); s.start(); l.start(); nodes.push(s, l); };
+    const hum = (type, f, gain) => { const o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.value = f; a.gain.value = gain; o.connect(a); a.connect(g); o.start(); nodes.push(o); };
+    if (style === 0) { bed('lowpass', 260, 2, 0.16, 0.11, 0.5); hum('sine', 48, 0.10); }
+    else if (style === 1) { bed('bandpass', 520, 1.6, 0.17, 0.07, 0.6); bed('highpass', 4200, 0.5, 0.012, 0.13, 0.2); }
+    else if (style === 2) { bed('lowpass', 180, 1, 0.16, 0.23, 0.3); hum('sawtooth', 55, 0.014); hum('sine', 110, 0.03); }
+    else if (style === 3) { bed('bandpass', 900, 0.8, 0.045, 0.09, 0.5); bed('highpass', 5200, 0.6, 0.008, 0.4, 0.1); }
+    else if (style === 4) { bed('bandpass', 380, 2.4, 0.19, 0.05, 0.6); bed('lowpass', 130, 1, 0.14, 0.03, 0.3); }
+    else if (style === 5) { hum('sine', 62, 0.06); hum('sine', 93.4, 0.03); bed('bandpass', 1400, 3, 0.02, 0.06, 0.5); }
+    else { hum('sine', 60, 0.018); hum('triangle', 120, 0.006); bed('lowpass', 300, 1, 0.02, 0.05, 0.2); }
+    g.gain.setTargetAtTime(0.55, t, 1.2); this.amb = { g, nodes }; this.ambT = 2;
+  }
+  /** Occasional one-shots that make a place feel alive (called with real time). */
+  tickAmbience(dt) {
+    if (!this.ctx || !this.amb || this.ctx.state !== 'running') return;
+    this.ambT -= dt; if (this.ambT > 0) return; this.ambT = 2.5 + Math.random() * 6;
+    const t = this.ctx.currentTime + 0.02, a = Math.random() * TAU, r = 14 + Math.random() * 14, d = this.out(0.8, { x: this.listener.pos.x + Math.cos(a) * r, z: this.listener.pos.z + Math.sin(a) * r }, true).node, R = Math.random;
+    switch (this.space) {
+      case 0: this.osc(d, 'sine', 90 + R() * 60, t, 0.9, { f1: 40, gain: 0.4, attack: 0.2 }); for (let i = 0; i < 3; i++) this.osc(d, 'sine', 300 + R() * 300, t + 0.3 + R() * 0.5, 0.09, { f1: 900, gain: 0.09 }); break;
+      case 1: this.noise(d, t, 2.4, { type: 'bandpass', f0: 300, f1: 1200, q: 4, gain: 0.28, attack: 1 }); break;
+      case 2: { const f = 180 + R() * 240; for (const m of [1, 2.76, 5.4]) this.osc(d, 'sine', f * m, t, 1.6 / m, { gain: 0.22 / m }); this.noise(d, t, 0.05, { type: 'highpass', f0: 2000, gain: 0.3 }); break; }
+      case 3: { const f = 2200 + R() * 1200; for (let i = 0; i < 4; i++) this.osc(d, 'sine', f * (1 + (i % 2) * 0.12), t + i * 0.11, 0.09, { f1: f * 1.35, gain: 0.10, attack: 0.02 }); break; }
+      case 4: this.noise(d, t, 3.2, { type: 'lowpass', f0: 160, f1: 60, gain: 0.8, attack: 0.5 }); break;
+      case 5: this.osc(d, 'sine', 880, t, 0.5, { gain: 0.05 }); this.osc(d, 'sine', 1174, t + 0.18, 0.7, { gain: 0.05 }); break;
+      default: this.osc(d, 'square', 1500 + R() * 600, t, 0.04, { gain: 0.03 }); this.osc(d, 'square', 1900, t + 0.09, 0.04, { gain: 0.03 });
+    }
+  }
+  /** 0 healthy … 1 nearly dead: the world goes dull and a heartbeat comes up. */
+  setMood(k) {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    if (Math.abs((this._mood ?? 0) - k) > 0.02) { this._mood = k; this.muffle.frequency.setTargetAtTime(20000 * Math.pow(0.05, k), t, 0.12); }
+    if (k > 0.12 && t > (this._beat || 0)) { this._beat = t + 0.95 - k * 0.3; for (const [dt, g] of [[0, 0.5], [0.17, 0.34]]) { this.osc(this.master, 'sine', 62, t + dt, 0.16, { f1: 38, gain: g * k * this.vol.sfx }); } }
+  }
+  /** Briefly pull the music down so a big sound lands. */
+  duck(k = 0.5, dur = 0.5) { if (!this.ctx) return; const g = this.ducker.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(1 - k, t); g.linearRampToValueAtTime(1, t + dur); }
+  /** Filtered, detuned tone used by the music. */
+  tone(dest, type, f, t0, dur, { gain = 0.05, attack = 0.01, cut = 2000, cut1 = null, q = 0.8, detune = 0 } = {}) {
+    const c = this.ctx, fl = c.createBiquadFilter(), g = c.createGain(); fl.type = 'lowpass'; fl.frequency.setValueAtTime(cut, t0); if (cut1) fl.frequency.exponentialRampToValueAtTime(cut1, t0 + dur * 0.8); fl.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(gain, t0 + attack); g.gain.setValueAtTime(gain, t0 + Math.max(attack, dur * 0.55)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    fl.connect(g); g.connect(dest);
+    for (const dt of detune ? [-detune, detune] : [0]) { const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = dt; o.connect(fl); o.start(t0); o.stop(t0 + dur + 0.05); }
   }
   setVolumes({ master, music, sfx }) {
     if (master != null) this.vol.master = master; if (music != null) this.vol.music = music; if (sfx != null) this.vol.sfx = sfx;
@@ -95,6 +157,7 @@ export class AudioFX {
     const { node, vol } = this.out(opts.vol ?? 1, opts.local ? null : opts.pos || null, !!ECHO[name]);
     if (vol < 0.01) { node.disconnect(); return; }
     recipe(this, node, now, opts);
+    if (DUCK[name]) this.duck(DUCK[name] * Math.min(1, vol), 0.7);
   }
   startLoop(key, name, pos) {
     if (!this.ctx || this.loops.has(key)) return;
@@ -122,14 +185,20 @@ export class AudioFX {
   stopAllLoops() { for (const k of [...this.loops.keys()]) this.stopLoop(k); }
 }
 const ECHO = { portal: 1, meeseeks: 1, timecrystal: 1, keycard: 1, victory: 1, phoenix: 1, roar: 1 };
+const DUCK = { explosion: 0.45, neutrino: 0.8, roar: 0.8, slam: 0.4, victory: 0.5 };
 const SOUNDS = {
+  // footfall by ground: soft, sandy, metal, grass, gravel, hard, concrete
+  step: (a, d, t, o) => { const [f, g, k] = [[420, 0.5, 0], [1500, 0.26, 0], [900, 0.3, 1], [2300, 0.2, 0], [1300, 0.36, 0], [1700, 0.24, 1], [1100, 0.3, 0]][o.surface] || [900, 0.3, 0], v = 0.85 + Math.random() * 0.3; a.noise(d, t, 0.07, { type: 'bandpass', f0: f * v, f1: f * 0.5, q: 0.9, gain: g }); a.osc(d, 'sine', 95 * v, t, 0.06, { f1: 50, gain: 0.22 }); if (k) a.osc(d, 'sine', 620 * v, t, 0.09, { gain: 0.035 }); },
+  hitTick: (a, d, t, o) => { a.osc(d, 'triangle', 1900 * (o.pitch || 1), t, 0.035, { f1: 1300, gain: 0.13 }); a.noise(d, t, 0.025, { type: 'highpass', f0: 5000, gain: 0.10 }); },
+  killTick: (a, d, t) => { a.osc(d, 'triangle', 1250, t, 0.06, { f1: 700, gain: 0.2 }); a.osc(d, 'sine', 150, t, 0.16, { f1: 52, gain: 0.42 }); a.osc(d, 'sine', 2500, t + 0.05, 0.14, { gain: 0.06 }); },
+
   scatter: (a, d, t) => { a.noise(d, t, 0.22, { type: 'bandpass', f0: 1800, f1: 300, q: 1, gain: 0.4 }); a.osc(d, 'square', 420, t, 0.16, { f1: 70, gain: 0.2 }); },
   katana: (a, d, t) => { a.noise(d, t, 0.12, { type: 'highpass', f0: 2500, f1: 9000, gain: 0.28 }); a.osc(d, 'sine', 1800, t, 0.18, { f1: 2600, gain: 0.07 }); a.osc(d, 'sine', 2700, t + 0.02, 0.2, { f1: 3400, gain: 0.04 }); },
   acid: (a, d, t) => { a.noise(d, t, 0.09, { type: 'bandpass', f0: 3200, f1: 1800, q: 3, gain: 0.2 }); a.osc(d, 'sawtooth', 220 + Math.random() * 60, t, 0.07, { f1: 120, gain: 0.07 }); },
   disint: (a, d, t) => { a.osc(d, 'sawtooth', 2600, t, 0.35, { f1: 90, gain: 0.2 }); a.osc(d, 'sine', 180, t, 0.4, { f1: 40, gain: 0.35 }); a.noise(d, t, 0.25, { type: 'highpass', f0: 1500, f1: 6000, gain: 0.12 }); },
   hammer: (a, d, t) => { a.osc(d, 'sine', 90, t, 0.55, { f1: 28, gain: 0.55 }); a.osc(d, 'triangle', 400, t, 0.2, { f1: 60, gain: 0.2 }); a.noise(d, t, 0.45, { type: 'lowpass', f0: 1400, f1: 80, gain: 0.4 }); },
   lobber: (a, d, t) => { a.osc(d, 'sine', 160, t, 0.22, { f1: 520, gain: 0.3 }); a.osc(d, 'square', 90, t, 0.12, { f1: 220, gain: 0.12 }); a.noise(d, t, 0.2, { type: 'bandpass', f0: 600, f1: 1800, q: 2, gain: 0.18 }); },
-  plasma: (a, d, t) => { a.osc(d, 'square', 900, t, 0.12, { f1: 200, gain: 0.12 }); a.osc(d, 'sine', 1700, t, 0.08, { f1: 500, gain: 0.15 }); },
+  plasma: (a, d, t) => { const v = 0.95 + Math.random() * 0.1; a.osc(d, 'square', 900 * v, t, 0.12, { f1: 180, gain: 0.10 }); a.osc(d, 'sine', 1700 * v, t, 0.08, { f1: 460, gain: 0.14 }); a.osc(d, 'sine', 170, t, 0.11, { f1: 55, gain: 0.34 }); a.noise(d, t, 0.045, { type: 'highpass', f0: 3200, gain: 0.16 }); },
   laser: (a, d, t, o) => { const p = o.pitch || 1; a.osc(d, 'sawtooth', 1400 * p, t, 0.16, { f1: 160 * p, gain: 0.12 }); },
   portal: (a, d, t) => {
     a.noise(d, t, 0.7, { type: 'bandpass', f0: 300, f1: 2600, q: 3, gain: 0.35, attack: 0.08 });
@@ -144,7 +213,7 @@ const SOUNDS = {
     a.noise(d, t, 0.35, { type: 'lowpass', f0: o.type === 'crystal' ? 3000 : 900, f1: 150, gain: 0.35 });
     for (let i = 0; i < (o.type === 'crystal' ? 8 : 4); i++) a.osc(d, 'sine', 2000 + Math.random() * 3500, t + Math.random() * 0.25, 0.25, { gain: 0.06 });
   },
-  explosion: (a, d, t) => { a.noise(d, t, 0.9, { type: 'lowpass', f0: 2000, f1: 120, gain: 0.55 }); a.osc(d, 'sine', 110, t, 0.6, { f1: 35, gain: 0.5 }); },
+  explosion: (a, d, t) => { a.noise(d, t, 0.05, { type: 'highpass', f0: 2500, gain: 0.5 }); a.noise(d, t, 1.1, { type: 'lowpass', f0: 2600, f1: 90, gain: 0.6 }); a.osc(d, 'sine', 120, t, 0.8, { f1: 28, gain: 0.7 }); a.noise(d, t + 0.12, 1.3, { type: 'bandpass', f0: 700, f1: 160, q: 0.8, gain: 0.2, attack: 0.1 }); for (let i = 0; i < 4; i++) a.noise(d, t + 0.25 + Math.random() * 0.6, 0.05, { type: 'bandpass', f0: 1200 + Math.random() * 2600, q: 3, gain: 0.10 }); },
   neutrino: (a, d, t) => {
     a.noise(d, t, 1.8, { type: 'lowpass', f0: 3000, f1: 60, gain: 0.7 }); a.osc(d, 'sine', 90, t, 1.4, { f1: 22, gain: 0.7 });
     a.osc(d, 'sawtooth', 1800, t, 1.0, { f1: 80, gain: 0.08 }); a.noise(d, t + 0.1, 1.2, { type: 'bandpass', f0: 6000, f1: 800, q: 2, gain: 0.15 });
@@ -202,7 +271,7 @@ const SOUNDS = {
 /** Procedural background music sequencer (bass, arpeggio, pad, drums). */
 export class Music {
   constructor(audio) {
-    this.audio = audio; this.track = null; this.intensity = 1; this.step = 0; this.nextT = 0; this.timer = null; this.rhythm = false;
+    this.audio = audio; this.track = null; this.intensity = 1; this.step = 0; this.nextT = 0; this.timer = null; this.rhythm = false; this.heat = 0;
     this.rng = makeRng(7);
   }
   setTrack(spec, intensity = 1) {
@@ -230,29 +299,31 @@ export class Music {
     }
   }
   deg(d, oct = 0) { const m = this.track.mode; const n = ((d % 7) + 7) % 7; return this.track.root + m[n] + 12 * (Math.floor(d / 7) + oct); }
+  /** One sixteenth of the score. Layers come in with danger: calm exploring, fighting (heat), boss (intensity 2). */
   note(step, t, s) {
     const a = this.audio, d = a.musicBus;
-    const bar = Math.floor(step / 16) % 4, beat = step % 16;
-    const chord = this.prog[bar];
-    const I = this.intensity;
+    const bar = Math.floor(step / 16) % 4, beat = step % 16, phrase = Math.floor(step / 64) % 4;
+    const chord = this.prog[bar], I = this.intensity;
     if (this.rhythm) { if (beat % 4 === 0) a.osc(d, 'triangle', mtof(this.deg(chord, 0)), t, s * 3, { gain: 0.12 }); return; }
+    const boss = I >= 2, H = boss ? 1 : I >= 1 ? this.heat : 0, fight = H > 0.35;
+    // pad: slow, wide, opening up with the danger
+    if (beat === 0) for (const k of [0, 2, 4]) a.tone(d, 'sawtooth', mtof(this.deg(chord + k, 0)), t, s * 16.5, { gain: 0.020, attack: s * 5, cut: 420 + H * 900, cut1: 760 + H * 1500, detune: 9 });
+    if (beat === 0) a.tone(d, 'sine', mtof(this.deg(chord, -2)), t, s * 15, { gain: 0.10, attack: 0.05, cut: 400 });
     // drums
-    if (I >= 1) {
-      if (beat % 8 === 0 || (I >= 2 && beat % 4 === 0)) a.osc(d, 'sine', 140, t, 0.22, { f1: 42, gain: 0.35 });
-      if (beat % 8 === 4) a.noise(d, t, 0.12, { type: 'bandpass', f0: 1800, q: 1, gain: 0.12 });
-      if (beat % 2 === 0) a.noise(d, t, 0.03, { type: 'highpass', f0: 8000, gain: I >= 2 ? 0.05 : 0.03 });
-    }
-    // bass
-    if (beat % 4 === 0 || (I >= 2 && beat % 4 === 2)) a.osc(d, 'sawtooth', mtof(this.deg(chord, -2) + (beat === 12 ? 7 : 0)), t, s * 1.8, { gain: 0.07 });
+    if (fight) {
+      const kick = boss ? [0, 3, 8, 11] : [0, 8, 10];
+      if (kick.includes(beat)) { a.osc(d, 'sine', 165, t, 0.24, { f1: 40, gain: 0.5 }); a.noise(d, t, 0.012, { type: 'highpass', f0: 3000, gain: 0.10 }); }
+      if (beat === 4 || beat === 12) { a.noise(d, t, 0.18, { type: 'bandpass', f0: 1900, f1: 900, q: 0.7, gain: 0.24 }); a.osc(d, 'triangle', 210, t, 0.09, { f1: 120, gain: 0.14 }); }
+      a.noise(d, t, beat % 4 === 2 ? 0.09 : 0.03, { type: 'highpass', f0: 8500, gain: (beat % 4 === 2 ? 0.05 : 0.026) * (beat % 2 ? 0.6 : 1) });
+      if (bar === 3 && beat >= 12 && phrase % 2) a.osc(d, 'sine', 210 - (beat - 12) * 28, t, 0.16, { f1: 70, gain: 0.32 });
+    } else if (I >= 1) { if (beat === 0) a.osc(d, 'sine', 90, t, 0.4, { f1: 38, gain: 0.22 }); if (beat % 8 === 4) a.noise(d, t, 0.05, { type: 'highpass', f0: 7000, gain: 0.022 }); }
+    // bass: pulsing eighths once a fight starts
+    if (fight ? beat % 2 === 0 : beat === 0 || beat === 10) a.tone(d, 'sawtooth', mtof(this.deg(chord, -2) + (beat === 14 ? 7 : 0)), t, s * (fight ? 1.7 : 5), { gain: fight ? 0.10 : 0.055, cut: fight ? 900 + H * 700 : 320, cut1: 180, q: 5, attack: 0.006 });
     // arpeggio
-    if (I >= 1 && beat % 2 === 0) {
-      const pat = [0, 2, 4, 2, 7, 4, 2, 4];
-      a.osc(d, 'square', mtof(this.deg(chord + pat[(beat / 2) % 8], 1)), t, s * 1.4, { gain: 0.022 });
-    }
-    // pad
-    if (beat === 0) for (const k of [0, 2, 4]) a.osc(d, 'triangle', mtof(this.deg(chord + k, 0)), t, s * 15, { gain: 0.03, attack: 0.3 });
-    // lead sparkle
-    if (I >= 1 && beat === 10 && this.rng() < 0.5) a.osc(d, 'sine', mtof(this.deg(chord + Math.floor(this.rng() * 5) + 7, 1)), t, s * 4, { gain: 0.03 });
+    if (I >= 1 && (fight || beat % 4 === 2)) { const pat = [0, 2, 4, 7, 9, 7, 4, 2]; a.tone(d, 'square', mtof(this.deg(chord + pat[(step + (phrase % 2 ? 3 : 0)) % 8], 1)), t, s * 1.6, { gain: fight ? 0.014 : 0.018, cut: 1300 + 1100 * Math.sin(step * 0.05) + H * 900, cut1: 500, q: 3 }); }
+    // lead: a slow line in calm phrases, a stabbing motif for bosses
+    if (boss) { if ([0, 3, 6, 10].includes(beat) && phrase % 2) a.tone(d, 'sawtooth', mtof(this.deg(chord + [4, 5, 4, 2][[0, 3, 6, 10].indexOf(beat)], 1)), t, s * 2.6, { gain: 0.030, cut: 2600, cut1: 700, detune: 7 }); if (beat === 0 && bar === 0) for (const k of [0, 4]) a.tone(d, 'sawtooth', mtof(this.deg(k, -2)), t, s * 14, { gain: 0.075, attack: 0.03, cut: 1500, cut1: 160, detune: 14, q: 2 }); }
+    else if ((beat === 6 || beat === 12) && this.rng() < 0.5) a.tone(d, 'sine', mtof(this.deg(chord + [0, 2, 4, 6][Math.floor(this.rng() * 4)] + 7, 0)), t, s * 7, { gain: 0.035, attack: 0.04, cut: 3000 });
   }
 }
 

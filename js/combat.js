@@ -344,7 +344,7 @@ export class Player {
 
     // jump / glide
     if (act.jump && this.carT <= 0) {
-      if (this.onGround) { this.vel.y = st.jump * (this.squanchT > 0 ? 1.1 : 1); this.onGround = false; this.jumps = 1; this.game.audio.play('jump', { pos: this.pos }); }
+      if (this.onGround) { this.vel.y = st.jump * (this.squanchT > 0 ? 1.1 : 1); this.onGround = false; this.jumps = 1; this.squash = 0.14; this.game.audio.play('jump', { pos: this.pos }); }
       else if (this.def.doubleJump && this.jumps < 2) { this.vel.y = st.jump * 0.92; this.jumps = 2; this.game.audio.play('launch', { pos: this.pos }); this.game.fx.burst(this.pos.clone(), 0xffffff, 10, 4, 0.8); }
     }
     this.gliding = !this.onGround && act.jumpHeld && this.vel.y < 0 && this.carT <= 0;
@@ -355,7 +355,11 @@ export class Player {
     this.pos.addScaledVector(this.vel, dt);
     const ground = world.heightAt(this.pos.x, this.pos.z);
     if (this.pos.y <= ground) {
-      if (!this.onGround && this.vel.y < -12) { this.game.fx.smoke(this.pos.clone(), 4, 0xd8d0c0, 0.5); this.game.audio.play('land', { pos: this.pos }); }
+      if (!this.onGround && this.vel.y < -5) {
+        const k = clamp((-this.vel.y - 5) / 16, 0, 1); this.squash = -0.10 - k * 0.22;
+        if (this.kind === 'local') this.game.camRig.land(0.25 + k * 0.75);
+        if (this.vel.y < -9) { for (let i = 0; i < 5 + k * 7; i++) { const a = Math.random() * TAU; this.game.fx.emit('smoke', { pos: this.pos, vel: _v1.set(Math.cos(a) * (2 + k * 4), 0.5, Math.sin(a) * (2 + k * 4)), life: 0.5 + Math.random() * 0.3, size: 0.14 + k * 0.12, grow: 2, drag: 4, color: this.game.look?.trail ?? 0xc8bca8 }); } this.game.audio.play('land', { pos: this.pos, vol: 0.5 + k * 0.5 }); }
+      }
       this.pos.y = ground; if (this.vel.y < 0) this.vel.y = 0; this.onGround = true; this.jumps = 0;
       if (this.slamPending) this.landSlam();
     } else this.onGround = this.pos.y - ground < 0.05 && this.vel.y <= 0;
@@ -403,6 +407,13 @@ export class Player {
     const s = this.squanchT > 0 ? 1.8 : 1;
     const right = _v3.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     return new THREE.Vector3(this.pos.x, this.pos.y + this.height * 0.68 * s, this.pos.z).addScaledVector(right, 0.32 * s).addScaledVector(_v1.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), 0.55);
+  }
+
+  /** World position of the held weapon's barrel, so flashes come out of the gun you see. */
+  gunTip() {
+    const h = this.weaponMesh; if (!h || !h.parent) return null;
+    h.updateWorldMatrix(true, false); if (!h.userData.tip) { const b = new THREE.Box3(); h.traverse((o) => { if (o.isMesh && !o.userData.outline) { o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox); } }); h.userData.tip = new THREE.Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2 + 0.02, b.max.z); }
+    return h.userData.tip.clone().applyMatrix4(h.matrixWorld);
   }
 
   /* ---------------- attacking ---------------- */
@@ -465,7 +476,8 @@ export class Player {
       combat.meleeArc(this, this.pos, aimYaw, w.range * (this.squanchT > 0 ? 1.2 : 1), w.arc, amount, { crit, knock: finisher ? 12 : 3, color: w.color, y: this.height * 0.5 });
       if (cosmeticBroadcast && this.game.coop.active) this.game.coop.send('fx', { k: 'melee', p: vArr(this.pos), y: aimYaw, r: w.range, a: w.arc, c: w.color, h: this.height * 0.5 });
     }
-    if (w.type === 'projectile' || w.type === 'bomb') this.game.fx.burst(muzzle.clone(), w.color, w.pellets ? 6 : 3, 4, 0.9);
+    { const kick = w.melee ? 0 : clamp(base * (w.pellets || 1) / 26, 0.35, 1.6); this.kick = Math.min(1.6, (this.kick || 0) + kick); if (kick && this.kind === 'local') { this.game.camRig.fire(kick * 2.6 * (1 - 0.35 * (this.game.aimK || 0))); if (kick > 0.9) this.game.shake(0.12 + kick * 0.12); this.game.ui.spread(kick); } }
+    if (w.type === 'projectile' || w.type === 'bomb') this.game.fx.muzzle(this.gunTip() || muzzle.clone(), this.aimDir, w.color, w.pellets ? 2 : 1);
     this.game.audio.play(w.sound, { pos: this.pos, local: this.kind === 'local' });
     if (this.rageT > 0 || (this.armor?.id === 'purge_suit')) this.rage = Math.min(100, this.rage + (w.melee ? 3 : 1));
   }
@@ -501,6 +513,7 @@ export class Player {
     const dir = this.moveOrFacing(mv);
     this.cd.dodge = this.def.dodgeCd * this.stats.cdr;
     const type = this.def.dodge;
+    if (this.kind === 'local') { this.game.camRig.fov(type === 'portal' ? 30 : 20); if (type === 'portal') this.game.post.fx.aberration = 0.55; }
     if (type === 'portal') {
       const from = this.pos.clone();
       const step = dir.clone().multiplyScalar(0.5);
@@ -517,7 +530,7 @@ export class Player {
       this.invuln = type === 'roll_long' ? 0.45 : 0.35;
       this.rollT = this.dashT;
       this.game.audio.play('dodge', { pos: this.pos, local: this.kind === 'local' });
-      this.game.fx.smoke(this.pos.clone(), 3, 0xd8d0c0, 0.4);
+      for (let i = 0; i < 6; i++) this.game.fx.emit('smoke', { pos: this.pos, vel: _v1.set(-dir.x * (2 + i) + (Math.random() - 0.5) * 2, 0.8, -dir.z * (2 + i) + (Math.random() - 0.5) * 2), life: 0.5, size: 0.2, grow: 2, drag: 3, color: this.game.look?.trail ?? 0xc8bca8 });
     }
   }
   forward(dist = 1) { return new THREE.Vector3(Math.sin(this.yaw) * dist, 0, Math.cos(this.yaw) * dist); }
@@ -747,7 +760,7 @@ export class Player {
     this.lastHurt = this.game.time;
     this.flashT = 0.15;
     if (this.armor?.id === 'purge_suit' && this.rageT <= 0) this.rage = Math.min(100, this.rage + a * 1.2);
-    if (this.kind === 'local') { this.game.audio.play('hurt'); this.game.shake(Math.min(0.5, a / 40)); this.game.ui.hurtFlash(a / this.stats.maxHp); }
+    if (this.kind === 'local') { this.game.audio.play('hurt'); this.game.shake(Math.min(0.75, 0.2 + a / 40)); this.game.ui.hurtFlash(a / this.stats.maxHp); this.game.post.fx.aberration = Math.min(1, 0.35 + a / this.stats.maxHp * 2); if (opts.source?.pos) this.game.ui.hurtFrom(opts.source.pos); }
     if (this.hp <= 0) { this.hp = 0; this.game.onPlayerDowned(this); }
     return a;
   }
@@ -825,9 +838,13 @@ export class Player {
     const sw = Math.min(1, speed / 7);
     this.walkPhase += dt * (3 + speed * 1.25);
     const ph = this.walkPhase;
+    { // footfalls: a scuff and a little dust each time a foot lands
+      const st = Math.floor(ph / Math.PI);
+      if (st !== this._step) { this._step = st; if (this.onGround && speed > 2.2 && this.carT <= 0 && !this.downed && this.rollT <= 0) { const loc = this.kind === 'local'; this.game.audio.play('step', { pos: this.pos, vol: loc ? 0.5 : 0.25, surface: this.game.look?.style ?? 0 }); if (speed > 4.5) this.game.fx.emit('smoke', { pos: this.pos, vel: _v1.set(-this.vel.x * 0.12, 0.45, -this.vel.z * 0.12), life: 0.45, size: 0.13, grow: 1.8, drag: 2, color: this.game.look?.trail ?? 0xc8bca8 }); } }
+    }
     const air = !this.onGround && this.kind !== 'remote' ? 1 : (this.kind === 'remote' && Math.abs(this.vel.y) > 1.5 ? 1 : 0);
     const downedK = this.downed ? 1 : 0;
-    this.rig.root.rotation.x = damp(this.rig.root.rotation.x, downedK ? -1.45 : 0, 8, dt);
+    this.rig.root.rotation.x = damp(this.rig.root.rotation.x, downedK ? -1.45 : this.lean || 0, 8, dt);
     this.rig.root.position.y = damp(this.rig.root.position.y, downedK ? 0.25 : 0, 8, dt);
     if (this.rollT > 0) { this.rollT -= dt; this.rig.root.rotation.x = (1 - this.rollT / 0.36) * TAU; }
     if (this.spinT > 0) { this.spinT -= dt; this.rig.root.rotation.y = (1 - this.spinT / 0.45) * TAU * 2; } else this.rig.root.rotation.y = 0;
@@ -885,6 +902,16 @@ export class Player {
     b.head.rotation.x = damp(b.head.rotation.x, headPitch, 9, dt);
     b.head.rotation.y = damp(b.head.rotation.y, headYaw, 9, dt);
     b.torso.rotation.y += torsoTwist;
+    // weight: bank into turns, tip with acceleration, squash and stretch on jumps and landings
+    const vf = this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw), vs = -this.vel.x * Math.cos(this.yaw) + this.vel.z * Math.sin(this.yaw);
+    const tr = angleDiff(this.yaw, this._yaw0 ?? this.yaw) / Math.max(dt, 0.004); this._yaw0 = this.yaw;
+    this.bank = damp(this.bank || 0, this.onGround && !downedK ? clamp(vs * 0.022 - tr * sw * 0.030, -0.26, 0.26) : 0, 8, dt);
+    this.rig.root.rotation.z = this.bank;
+    this._vf = damp(this._vf || 0, vf, 5, dt); this.lean = clamp((vf - this._vf) * 0.03, -0.2, 0.2) * (this.onGround ? 1 : 0.4);
+    this.squashV = (this.squashV || 0) + (-(this.squash || 0) * 260 - (this.squashV || 0) * 19) * Math.min(dt, 0.02); this.squash = clamp((this.squash || 0) + this.squashV * Math.min(dt, 0.02), -0.34, 0.3);
+    { const q = this.rig.root.scale, s0 = q.x; q.y = s0 * (1 + this.squash); b.torso.scale.x *= 1 - this.squash * 0.5; b.torso.scale.z *= 1 - this.squash * 0.5; }
+    this.kick = damp(this.kick || 0, 0, 13, dt);
+    if (this.kick > 0.01 && !meleeLike) { b.armR.rotation.x -= this.kick * 0.20; b.torso.rotation.x -= this.kick * 0.05; if (b.foreR) b.foreR.rotation.x -= this.kick * 0.22; }
     // panic sweat / hit flash / rage glow
     const flash = this.flashT > 0 ? 0.6 : 0;
     const rage = this.rageT > 0 ? 0.25 + Math.sin(this.game.time * 12) * 0.1 : 0;
@@ -1066,7 +1093,9 @@ export class CombatSystem {
       this.game.damageNumber(target.center(), Math.round(amount), { crit: opts.crit, color: opts.color });
       return amount;
     }
-    return target.takeDamage(amount, opts);
+    const live = target.hp > 0, done = target.takeDamage(amount, opts);
+    if (live && done > 0 && opts.source && opts.source === this.game.localPlayer && target.team !== 'party') this.game.onHit(target, done, opts);
+    return done;
   }
 
   /* ---------------- projectiles ---------------- */
@@ -1092,7 +1121,7 @@ export class CombatSystem {
   removeProjectile(i) { const p = this.projectiles[i]; this.game.scene.remove(p.mesh); this.projectiles.splice(i, 1); }
   impact(p, at) {
     if (p.explode) { this.explosion(at, p.explode.radius, p.cosmetic ? 0 : p.explode.dmg, p.team, { color: p.color, owner: p.owner, cosmetic: p.cosmetic, big: p.kind === 'bomb' }); return; }
-    this.game.fx.sparks(at, p.color || 0xffffff, 5, 6);
+    this.game.fx.impact(at, p.vel, p.color || 0xffffff, { flesh: !!p.hitActor });
   }
   update(dt) {
     const world = this.game.world;
@@ -1153,12 +1182,12 @@ export class CombatSystem {
             this.applyDamage(t, p.dmg, { source: p.owner, crit: p.crit, poison: p.poison, freeze: p.freeze, shrink: p.shrink, color: p.color, knock: p.kind === 'orb' ? { x: p.vel.x * 0.1, y: 2, z: p.vel.z * 0.1 } : null });
           }
           if (p.pierce > 0) { p.pierce--; (p.hitSet ||= new Set()).add(t); continue; }
-          this.impact(p, p.pos.clone()); this.removeProjectile(i); consumed = true; break;
+          p.hitActor = true; this.impact(p, p.pos.clone()); this.removeProjectile(i); consumed = true; break;
         }
       }
       if (consumed) continue;
       p.mesh.position.copy(p.pos);
-      if (TRAIL_KINDS.has(p.kind) && !p.cosmetic && (p.trailT = (p.trailT || 0) - dt) <= 0) { p.trailT = 0.035; this.game.fx.burst(p.pos, p.color, 1, 1.2, p.kind === 'streak' ? 1.3 : 0.8); }
+      if (TRAIL_KINDS.has(p.kind) && !p.cosmetic && (p.trailT = (p.trailT || 0) - dt) <= 0) { p.trailT = 0.028; this.game.fx.emit('glow', { pos: p.pos, vel: _v1.copy(p.vel).multiplyScalar(0.12), life: p.kind === 'streak' ? 0.3 : 0.2, size: p.kind === 'streak' ? 0.13 : 0.1, color: p.color, stretch: 0.12 }); }
       if (p.spin) p.mesh.rotation.y += p.spin * dt;
       else if (p.vel.lengthSq() > 0.01) p.mesh.lookAt(_v1.copy(p.pos).add(p.vel));
     }
@@ -1238,7 +1267,7 @@ export class CombatSystem {
       if (d > range + t.radius) continue;
       if (arcDeg < 360 && d > 0.6 && Math.abs(angleDiff(yaw, Math.atan2(_v1.x, _v1.z))) > half) continue;
       const n = d > 0.01 ? _v1.divideScalar(d) : _v1.set(Math.sin(yaw), 0, Math.cos(yaw));
-      this.applyDamage(t, dmg, { source: owner, crit: opts.crit, color: opts.color, knock: { x: n.x * (opts.knock || 3), y: (opts.knock || 3) * 0.4, z: n.z * (opts.knock || 3) } });
+      this.applyDamage(t, dmg, { source: owner, crit: opts.crit, melee: true, heavy: (opts.knock || 3) > 8, color: opts.color, knock: { x: n.x * (opts.knock || 3), y: (opts.knock || 3) * 0.4, z: n.z * (opts.knock || 3) } });
       this.game.fx.sparks(t.center().clone(), opts.color || 0xffffff, 5, 6);
     }
     if (owner.team === 'party' && !opts.cosmetic) {

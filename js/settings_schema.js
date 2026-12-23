@@ -7,6 +7,8 @@ const pct = (v) => Math.round(v * 100) + '%';
 const deg = (v) => Math.round(v) + '°';
 const mult = (v) => v.toFixed(2).replace(/0$/, '') + '×';
 
+import { QUALITY_NAMES } from './gfx.js';
+
 export const SETTING_TABS = [
   { id: 'video', label: '🖥 Video' },
   { id: 'interface', label: '🧭 Interface' },
@@ -22,8 +24,11 @@ export const SETTING_DEFS = [
   { tab: 'video', key: 'fov', type: 'range', label: 'Field of view', hint: 'Wider shows more of the world around you (60–120°).', min: 60, max: 120, step: 1, def: 72, fmt: deg },
   { tab: 'video', key: 'camDist', type: 'range', label: 'Camera distance', hint: 'How far the camera sits behind your character.', min: 0.6, max: 1.7, step: 0.05, def: 1, fmt: mult },
   { tab: 'video', key: 'shake', type: 'range', label: 'Screen shake', hint: 'Set to 0% if explosions make you dizzy.', min: 0, max: 1.5, step: 0.05, def: 1, fmt: pct },
+  { tab: 'video', key: 'cinematics', type: 'toggle', label: 'Cinematics', hint: 'Fly-ins when you arrive and boss introductions. Any button skips them.', def: true },
+  { tab: 'video', key: 'hitStop', type: 'toggle', label: 'Impact freeze', hint: 'A split-second pause on heavy hits (solo only).', def: true },
   { tab: 'video', type: 'heading', label: 'Quality' },
-  { tab: 'video', key: 'quality', type: 'button', cmd: 'quality', label: 'Render quality', hint: 'Performance uses lighter models and sharpness.', text: (s) => (s.quality === 'low' ? 'Performance' : 'High Detail') },
+  { tab: 'video', key: 'quality', type: 'button', cmd: 'quality', label: 'Render quality', hint: 'Performance, Balanced, High or Ultra. Scenery detail changes on your next trip.', text: (s) => QUALITY_NAMES[s.quality] || 'High' },
+  { tab: 'video', key: 'autoRes', type: 'toggle', label: 'Smooth frame rate', hint: 'Lowers sharpness for a moment when a fight gets heavy.', def: true },
   { tab: 'video', key: 'resolution', type: 'range', label: 'Resolution scale', hint: 'Lower = faster on slow phones. 100% is sharpest.', min: 0.5, max: 1, step: 0.05, def: 1, fmt: pct },
   { tab: 'video', key: 'shadows', type: 'toggle', label: 'Shadows', hint: 'Turn off for a big speed boost on weak devices.', def: true },
   { tab: 'video', key: 'fullscreen', type: 'toggle', label: 'Fullscreen on tap / click', hint: 'Enter fullscreen the first time you touch the game.', def: true },

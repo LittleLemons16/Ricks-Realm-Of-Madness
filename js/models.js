@@ -6,6 +6,7 @@
 // crisp black ink hull outline.
 // =============================================================================
 import * as THREE from 'three';
+import { ATMOS } from './gfx.js';
 
 /* ----------------------------------------------------------------------------
  * Math helpers
@@ -78,45 +79,46 @@ export function fbm2(x, z, octaves = 4, s = 0) {
 /* ----------------------------------------------------------------------------
  * Toon shading + ink outline
  * ------------------------------------------------------------------------- */
-let _gradient = null;
-export function toonGradient() {
-  if (!_gradient) {
-    const data = new Uint8Array([64, 128, 200, 255]);
-    _gradient = new THREE.DataTexture(data, 4, 1, THREE.RedFormat);
-    _gradient.minFilter = THREE.NearestFilter;
-    _gradient.magFilter = THREE.NearestFilter;
-    _gradient.generateMipmaps = false;
-    _gradient.needsUpdate = true;
+let _gradient = null, _charGradient = null;
+/** Painterly light ramp: a deep shadow plateau, one soft terminator, a bright lit plateau. Smooth enough that low-poly scenery never shows facets, graphic enough to stay cel. */
+function lightRamp(stops) {
+  const N = 128, d = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const x = i / (N - 1); let v = stops[0][1];
+    for (let k = 1; k < stops.length; k++) { const [x0, v0] = stops[k - 1], [x1, v1] = stops[k]; if (x >= x0) v = lerp(v0, v1, smoothstep(x0, x1, Math.min(x, x1))); }
+    d[i] = Math.round(clamp(v, 0, 1) * 255);
   }
-  return _gradient;
+  const t = new THREE.DataTexture(d, N, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
+  return t;
 }
+export function toonGradient() { return (_gradient ||= lightRamp([[0, 0.06], [0.44, 0.16], [0.60, 0.72], [0.78, 0.90], [1, 1]])); }
 export function toonMaterial(opts = {}) {
   return new THREE.MeshToonMaterial({ gradientMap: toonGradient(), ...opts });
 }
-/** Toon material with a soft cel rim light: gives characters a cleaner, polished silhouette. */
-let _charGradient = null;
-/** Finer 6-step ramp for characters: smoother, higher-definition shading that still reads as cel. */
-function charGradient() {
-  if (!_charGradient) {
-    _charGradient = new THREE.DataTexture(new Uint8Array([78, 118, 160, 198, 232, 255]), 6, 1, THREE.RedFormat);
-    _charGradient.minFilter = _charGradient.magFilter = THREE.NearestFilter;
-    _charGradient.generateMipmaps = false; _charGradient.needsUpdate = true;
-  }
-  return _charGradient;
-}
+/** Characters: tighter terminator, extra half-tone step, strong rim light, soft key highlight and an optional dissolve. */
+function charGradient() { return (_charGradient ||= lightRamp([[0, 0.12], [0.42, 0.20], [0.53, 0.62], [0.66, 0.70], [0.74, 0.93], [1, 1]])); }
 export function rimToonMaterial(opts = {}) {
   const m = new THREE.MeshToonMaterial({ gradientMap: charGradient(), ...opts });
+  m.defines = { RIM_K: '0.62', RIM_LO: '0.56', RIM_HI: '0.80' };
+  const dz = { value: 0 }, dc = { value: new THREE.Color(0x6cff4c) };
+  m.userData.dissolve = dz; m.userData.dissolveColor = dc;
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      vec3 viewDirR = normalize(vViewPosition);
-      float rimF = 1.0 - clamp(dot(normal, viewDirR), 0.0, 1.0);
-      float rimK = smoothstep(0.6, 0.74, rimF);
-      outgoingLight += (diffuseColor.rgb * 0.34 + vec3(0.05)) * rimK;
+    sh.uniforms.dissolve = dz; sh.uniforms.dissolveColor = dc;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float dissolve; uniform vec3 dissolveColor; varying vec3 vOP;')
+      .replace('#include <opaque_fragment>', `
       #if NUM_DIR_LIGHTS > 0
+        vec3 viewDirR = normalize(vViewPosition);
         vec3 halfR = normalize(directionalLights[0].direction + viewDirR);
-        float specR = pow(max(dot(normal, halfR), 0.0), 90.0);
-        outgoingLight += directionalLights[0].color * smoothstep(0.55, 0.75, specR) * 0.035;
+        float specR = pow(max(dot(normal, halfR), 0.0), 46.0);
+        outgoingLight += reflectedLight.directDiffuse * smoothstep(0.35, 0.8, specR) * 0.28;
       #endif
+      if (dissolve > 0.0) { // burns away along a cheap 3D cell pattern with a hot HDR edge
+        vec3 q = vOP * 7.0; float nz = 0.5 + 0.25 * (sin(q.x + 1.7 * sin(q.y * 1.3)) * cos(q.z * 1.1 + q.y) + sin(q.y * 2.1 + 2.0 * sin(q.x * 0.9 + q.z)));
+        float e = nz - dissolve * 1.15 + 0.08; if (e < 0.0) discard;
+        outgoingLight = mix(outgoingLight, dissolveColor * 5.0, smoothstep(0.14, 0.0, e) * step(0.001, dissolve));
+      }
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'rimToon';
@@ -125,9 +127,10 @@ export function rimToonMaterial(opts = {}) {
 
 /** Screen-space-stable BackSide hull outline (supports instancing + fog). */
 export const OUTLINE_MATERIAL = new THREE.ShaderMaterial({
+  name: 'outline',
   uniforms: THREE.UniformsUtils.merge([
     THREE.UniformsLib.fog,
-    { thickness: { value: 0.0036 }, outlineColor: { value: new THREE.Color(0x07070d) } },
+    { thickness: { value: 0.0030 }, outlineColor: { value: new THREE.Color(0x0b0a14) }, atmos: { value: ATMOS } },
   ]),
   vertexShader: /* glsl */`
     uniform float thickness;
@@ -142,7 +145,7 @@ export const OUTLINE_MATERIAL = new THREE.ShaderMaterial({
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         vec3 n = normalize(normalMatrix * objectNormal);
       #endif
-      float dist = clamp(-mvPosition.z, 2.0, 70.0);
+      float dist = clamp(-mvPosition.z, 1.6, 26.0); // constant screen width up close, then thins out so distant scenery is not a mass of black lines
       mvPosition.xyz += n * thickness * dist;
       gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
@@ -153,10 +156,12 @@ export const OUTLINE_MATERIAL = new THREE.ShaderMaterial({
     #include <fog_pars_fragment>
     void main() {
       gl_FragColor = vec4(outlineColor, 1.0);
+      #include <colorspace_fragment>
       #include <fog_fragment>
     }`,
   side: THREE.BackSide,
-  fog: true,
+  fog: true, toneMapped: false,
+  polygonOffset: true, polygonOffsetFactor: 2.5, polygonOffsetUnits: 4, // keeps hull back-faces from peeking through thin surfaces
 });
 
 export function addOutline(mesh) {
