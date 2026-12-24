@@ -246,6 +246,9 @@ export class UI {
     this.$('upgrade-list').innerHTML = rows;
     this.$('upgrade-wallet').innerHTML = `🪙 <b>${save.glints}</b> Glints &nbsp; ⚙ <b>${save.parts}</b> Parts &nbsp; 🌱 <b>${save.starSeeds}</b> Star Seeds`;
   }
+  render_fun() { const h = this.game.fun.html(); this.$('fun-title').textContent = h.title; this.$('fun-body').innerHTML = withIcons(h.body); this.focusFirst(); }
+  /** One line at the top of the screen while a yard game is running. */
+  funHud(t) { if (t === this._fh) return; this._fh = t; let el = this.$('fun-hud'); if (!el) { if (!t) return; el = document.createElement('div'); el.id = 'fun-hud'; this.worldLayer.parentElement.appendChild(el); } el.textContent = t || ''; el.style.display = t ? '' : 'none'; }
   render_missions() {
     const g = this.game, save = g.save.data;
     const list = STORY.map((ch, i) => {
@@ -261,7 +264,7 @@ export class UI {
       const can = lv >= b.minLevel, n = (save.bounties || {})[b.id] || 0;
       return `<button class="mission focusable ${n ? 'done' : ''}" data-cmd="startBounty" data-arg="${i}" ${can ? '' : 'disabled'}><div class="m-title">${esc(b.title)} ${n ? `✓×${n}` : ''}</div><div class="muted small">${esc(b.intro)}</div><div class="m-boss">Boss: ${esc(BOSS_TYPES[b.boss].name)} · Reward: 🪙${b.glints}${b.seeds ? ` 🌱${b.seeds}` : ''}${can ? '' : ` · 🔒 Level ${b.minLevel}`}</div></button>`;
     }).join('');
-    this.$('mission-list').innerHTML = list + bounties + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Run</div><div class="muted small">Randomised realms, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
+    this.$('mission-list').innerHTML = withIcons(g.fun.dailyCard()) + list + bounties + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Run</div><div class="muted small">Randomised realms, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
   }
   render_mp() {
     const g = this.game, mp = g.mp, d = mp.data, party = mp.party, host = mp.role === 'host';

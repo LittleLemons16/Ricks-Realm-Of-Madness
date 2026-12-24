@@ -11,6 +11,7 @@ import { buildCharacter, buildScenery, blinkRig } from './cast.js';
 import { lodFor } from './assets.js';
 import { gfx, noiseTexture } from './gfx.js';
 import { wallMaterial, yardDecor, yardLights } from './stage.js';
+import { buildFair } from './fun.js';
 import { buildEstate, indexYard, updateEstate, ESTATE_R, HOUSE } from './estate.js';
 import { LOOKS, makeSky, makePlanet, makeSkyline, terrainMaterial, makeGrass, makeField, makeMotes } from './environment.js';
 
@@ -235,6 +236,7 @@ export class World {
     this.flatZones = [];
     this.colliders = [];
     this.boxes = [];
+    this.targets = []; // things on the shooting range that can be hit
     this.platforms = []; // raised floors in the yard: { minX, maxX, minZ, maxZ | x, z, r, y, bounce }
     this.props = [];
     this.interactables = [];
@@ -261,7 +263,7 @@ export class World {
     this.scene.add(this.root);
     this.colliders = []; this.boxes = []; this.props = []; this.interactables = []; this.chests = [];
     this.pickups = []; this.portals = []; this.camps = []; this.cells = []; this.flatZones = [];
-    this.bossArena = null; this.exitPortal = null; this.hubPortal = null; this.roomBox = null; this.floraChunks = null; this.platforms = []; this.estate = null; this.pieces = null; this.rooms = null; this.yardLamps = null;
+    this.bossArena = null; this.exitPortal = null; this.hubPortal = null; this.roomBox = null; this.floraChunks = null; this.platforms = []; this.targets = []; this.fair = null; this.estate = null; this.pieces = null; this.rooms = null; this.yardLamps = null;
     this.skyFollow = []; this.game.env?.clear(); this.field?.tex.dispose(); this.field = null; this.gradeZones = null;
   }
 
@@ -441,7 +443,7 @@ export class World {
 
     // the clutter against the workshop walls is solid too
     for (const [x0, x1, z0, z1, h] of [[-13.3, -10.3, 8.4, 10.3, 1.6], [10.8, 13.4, 7.8, 10.6, 1.5], [12.5, 13.7, 6.4, 7.6, 2.9], [-13.6, -12.6, -0.2, 1.4, 1.7], [8.9, 10, 9.4, 10.6, 1.5]]) this.addBox(x0, x1, z0, z1, h);
-    buildEstate(this, L);
+    buildEstate(this, L); buildFair(this);
 
     // stations (indestructible vendor stations)
     const station = (kind, x, z, rotY, label, action, r = 1.6) => {
@@ -927,7 +929,7 @@ export class World {
       if (lp && lp.canAct && pk.t > 0.5) {
         const dx = lp.pos.x - pk.pos.x, dy = lp.pos.y + 1 - pk.pos.y, dz = lp.pos.z - pk.pos.z;
         const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        const mr = 5 + (lp.stats.luck - 1) * 2;
+        const mr = 5 + (lp.stats.luck - 1) * 2 + this.game.fun.petRadius();
         if (dist < 1.2) {
           this.root.remove(pk.mesh); this.pickups.splice(i, 1);
           this.game.onPickup(pk.kind, pk.amount, pk.pos);

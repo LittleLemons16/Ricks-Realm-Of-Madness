@@ -8,6 +8,7 @@ import {
   buildStatic,
   G, toonMaterial, makeRng, clamp, lerp, damp, dampAngle, angleDiff, TAU,
 } from './models.js';
+import { HATS, DYES, PETS, EMOTES, hatModel, applyMood, skinOf, neckOf } from './fun.js';
 import { buildCharacter, blinkRig, buildWeapon, buildArmor, buildGadgetModel, buildHelper, buildCar, buildTurret } from './cast.js';
 import { makePortal } from './world.js';
 
@@ -218,8 +219,18 @@ export class Player {
     this._beam = null;
     this.stats = this.computeStats();
     this.hp = this.stats.maxHp;
-    this.setLoadout(o.loadout || {});
+    this.setLoadout(o.loadout || {}); this.applyLook(o.look);
   }
+  /** Put on a hat, dye and pet: the player's own choice, or what a friend's game says they wear. */
+  applyLook(look) {
+    this.look = this.kind === 'local' ? this.game.fun.look() : look || { hat: 'none', dye: 'none', pet: 'none' };
+    if (this.hatMesh) { this.hatMesh.parent?.remove(this.hatMesh); this.hatMesh = null; }
+    const D = this.rig.dims, h = HATS[this.look.hat], dy = DYES[this.look.dye] || DYES.none, u = this.rig.material.userData;
+    if (h?.make && !this.armorParts?.head) { this.hatMesh = hatModel(this.look.hat); this.hatMesh.scale.setScalar(D.headR); this.hatMesh.position.set(D.hc[0], D.hc[1] + D.headR * 0.12, D.hc[2]); this.hatMesh.rotation.x = -0.06; this.rig.bones.head.add(this.hatMesh); }
+    u.dyeSkin.value.copy(skinOf(this.rig)); u.dye.value.set(dy.hue, dy.dark || 1, neckOf(this.rig), this.look.dye === 'none' ? 0 : 1);
+  }
+  /** Show a feeling on the face for a moment: hurt, joy or wow. */
+  mood(kind, t = 1) { this._mood = { kind, t }; }
 
   get canAct() { return !this.dead && !this.downed; }
   get targetable() { return this.canAct && this.root.visible; }
@@ -238,9 +249,9 @@ export class Player {
     return {
       maxHp: Math.round(c.hp * (1 + 0.1 * up.hp) * (1 + 0.03 * lv) * (this.isBot ? depthBonus : 1) + (a?.hpBonus || 0) * am),
       speed: c.speed,
-      dmg: (1 + 0.08 * up.damage + 0.02 * lv) * depthBonus,
+      dmg: (1 + 0.08 * up.damage + 0.02 * lv) * depthBonus * (this.game.fun.mods.dmg || 1),
       tech: c.tech, melee: c.melee * (1 + (a?.meleeBonus || 0) * am),
-      cdr: Math.max(0.5, 1 - 0.05 * up.cooldown),
+      cdr: Math.max(0.5, 1 - 0.05 * up.cooldown) * (this.game.fun.mods.cdr || 1),
       luck: c.luck + 0.15 * up.luck + (a?.luck || 0) * am,
       crit: 0.05 + (a?.crit || 0) * am,
       dr: Math.min(0.6, (a?.dr || 0) * am),
@@ -297,6 +308,7 @@ export class Player {
     }
     this.rig.extras = [this.weaponMesh, this.gadgetMesh, ...Object.values(this.armorParts || {})].filter(Boolean);
     for (const x of this.rig.extras) x.userData.setLod(this.rig.lod);
+    if (this.look) this.applyLook(this.look);
   }
 
   /* ---------------- per-frame ---------------- */
@@ -320,7 +332,7 @@ export class Player {
     const world = this.game.world;
     const st = this.stats;
     const panic = this.charId === 'tumbler' && this.hp < this.stats.maxHp * 0.4;
-    let spdMul = (this.buffs.speed ? 1.4 : 1) * (panic ? 1.3 : 1) * (this.carT > 0 ? 2.3 : 1) * (this.bulkT > 0 ? 1.12 : 1);
+    let spdMul = (this.game.fun.mods.run || 1) * (this.buffs.speed ? 1.4 : 1) * (panic ? 1.3 : 1) * (this.carT > 0 ? 2.3 : 1) * (this.bulkT > 0 ? 1.12 : 1);
     if (this._beam) spdMul *= 0.7;
     if (act.aiming && this.kind === 'local') spdMul *= 0.75;
 
@@ -351,7 +363,7 @@ export class Player {
       else if (this.def.doubleJump && this.jumps < 2) { this.vel.y = st.jump * 0.92; this.jumps = 2; this.game.audio.play('launch', { pos: this.pos }); this.game.fx.burst(this.pos.clone(), 0xffffff, 10, 4, 0.8); }
     }
     this.gliding = !this.onGround && act.jumpHeld && this.vel.y < 0 && this.carT <= 0;
-    const gravity = this.slamPending && !this.onGround ? 60 : 26;
+    const gravity = this.slamPending && !this.onGround ? 60 : 26 * (this.game.fun.mods.gravity || 1);
     if (!this.grapple) this.vel.y -= gravity * dt;
     if (this.gliding) { const fall = this.buffs.soar ? 0.6 : st.glide; this.vel.y = Math.max(this.vel.y, -fall); }
 
@@ -755,14 +767,14 @@ export class Player {
       return amount;
     }
     if (this.invuln > 0) return 0;
-    let a = amount * (1 - this.stats.dr);
+    let a = amount * (1 - this.stats.dr) * (this.game.fun.mods.hurt || 1);
     if (this.bulkT > 0) a *= 0.6;
     if (this.carT > 0) a *= 0.5;
     if (this.stats.aura > 0 && opts.source && opts.source.pos && opts.source.pos.distanceTo(this.pos) < 10) a *= 1 - this.stats.aura;
     if (this.game.difficultyMult) a *= this.game.difficultyMult.incoming;
     if (this.shield > 0) { const s = Math.min(this.shield, a); this.shield -= s; a -= s; if (s > 0) this.game.fx.sparks(this.center().clone(), 0x40e0ff, 4, 4); }
     this.hp -= a;
-    this.lastHurt = this.game.time;
+    this.lastHurt = this.game.time; this.emote = null; this.game.fun.onHurt(this);
     this.flashT = 0.15;
     if (this.armor?.id === 'thorn' && this.rageT <= 0) this.rage = Math.min(100, this.rage + a * 1.2);
     if (this.kind === 'local') { this.game.audio.play('hurt'); this.game.shake(Math.min(0.75, 0.2 + a / 40)); this.game.ui.hurtFlash(a / this.stats.maxHp); this.game.post.fx.aberration = Math.min(1, 0.35 + a / this.stats.maxHp * 2); if (opts.source?.pos) this.game.ui.hurtFrom(opts.source.pos); }
@@ -804,7 +816,7 @@ export class Player {
     return {
       id: this.netId, c: this.charId, n: this.name, b: this.isBot ? 1 : 0,
       p: vArr(this.pos), y: +this.yaw.toFixed(3), v: [+this.vel.x.toFixed(2), +this.vel.y.toFixed(2), +this.vel.z.toFixed(2)],
-      h: Math.round(this.hp), m: this.stats.maxHp, f, w: this.weapon?.id || null, a: this.armor?.id || null, ar: this.armor?.rarity || 0,
+      h: Math.round(this.hp), m: this.stats.maxHp, f, o: [this.look.hat, this.look.dye, this.look.pet], w: this.weapon?.id || null, a: this.armor?.id || null, ar: this.armor?.rarity || 0,
     };
   }
   applyNetState(s) {
@@ -817,6 +829,7 @@ export class Player {
     this.carT = s.f & 2 ? 1 : 0; this.bulkT = s.f & 4 ? 1 : 0; this.clawsT = s.f & 8 ? 1 : 0; this.gliding = !!(s.f & 16);
     if (s.f & 32) this.attackAnim = 0.15;
     if (s.f & 128) this.aimHold = 0.3;
+    if (Array.isArray(s.o) && s.o.join() !== this._o) { this._o = s.o.join(); const ok = (t, k) => (Object.hasOwn(t, k) ? k : 'none'); this.applyLook({ hat: ok(HATS, s.o[0]), dye: ok(DYES, s.o[1]), pet: ok(PETS, s.o[2]) }); }
     const wid = s.w;
     if (wid && this.weapon?.id !== wid) { this.weapons = [makeItem('weapon', wid, 0)]; this.wIndex = 0; this.refreshAttachments(); }
     if ((s.a || null) !== (this.armor?.id || null)) { this.armor = s.a ? makeItem('armor', s.a, s.ar) : null; this.refreshAttachments(); }
@@ -917,6 +930,11 @@ export class Player {
     { const q = this.rig.root.scale, s0 = q.x; q.y = s0 * (1 + this.squash); b.torso.scale.x *= 1 - this.squash * 0.5; b.torso.scale.z *= 1 - this.squash * 0.5; }
     this.kick = damp(this.kick || 0, 0, 13, dt);
     if (this.kick > 0.01 && !meleeLike) { b.armR.rotation.x -= this.kick * 0.20; b.torso.rotation.x -= this.kick * 0.05; if (b.foreR) b.foreR.rotation.x -= this.kick * 0.22; }
+    if (this.emote) { // a pose on request; walking, shooting or being hurt ends it
+      const e = this.emote, E = EMOTES[e.id]; e.t += dt;
+      if (e.t > E.t || air || downedK || speed > 1 || this.attackAnim > 0 || this.carT > 0) { this.emote = null; } else { this.rig.root.position.y = 0; b.torso.rotation.x = 0; E.pose(b, e.t, this.rig.root); }
+    } else b.head.rotation.z = damp(b.head.rotation.z, 0, 12, dt);
+    applyMood(this, dt);
     // panic sweat / hit flash / rage glow
     const flash = this.flashT > 0 ? 0.6 : 0;
     const rage = this.rageT > 0 ? 0.25 + Math.sin(this.game.time * 12) * 0.1 : 0;
@@ -924,6 +942,7 @@ export class Player {
   }
 
   dispose() {
+    if (this.pet) { this.game.scene.remove(this.pet.root); this.pet = null; }
     this.stopBeam();
     if (this.grapple) this.game.combat.removeRope(this.grapple.line);
     this.game.scene.remove(this.root); this.rig.dispose();
@@ -1067,7 +1086,7 @@ export class CombatSystem {
 
   /** Opposing actors for a team. */
   targetsOf(team) {
-    if (team === 'party') return this.game.enemies.actors();
+    if (team === 'party') { const a = this.game.enemies.actors(), t = this.game.world.targets; return t.length ? a.concat(t) : a; }
     const out = [];
     for (const p of this.game.party) if (p.targetable && p.root.visible !== false) out.push(p);
     for (const a of this.allies) if (!a.dead) out.push(a);

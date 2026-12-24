@@ -13,7 +13,7 @@ const TRIGGER = 0.35;
 const KEYMAP = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   Space: 'jump', ShiftLeft: 'dodge', ShiftRight: 'dodge', KeyE: 'interact', KeyQ: 'special', KeyR: 'alt', KeyF: 'gadget',
-  Tab: 'inventory', Escape: 'pause', KeyP: 'pause', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4',
+  Tab: 'inventory', Escape: 'pause', KeyP: 'pause', KeyT: 'emote', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4',
   Enter: 'confirm', NumpadEnter: 'confirm', Backspace: 'back', BracketLeft: 'tabL', BracketRight: 'tabR', PageUp: 'tabL', PageDown: 'tabR',
 };
 // standard gamepad mapping
@@ -47,7 +47,7 @@ export class InputManager {
   }
   blankState() {
     return { move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, attack: false, jumpHeld: false, interactHeld: false, aiming: false,
-      jump: false, dodge: false, interact: false, special: false, alt: false, gadget: false, inventory: false, pause: false, swap: 0, slot: null };
+      jump: false, dodge: false, interact: false, special: false, alt: false, gadget: false, inventory: false, pause: false, emote: false, swap: 0, slot: null };
   }
   blankMenu() { return { up: false, down: false, left: false, right: false, confirm: false, back: false, tabL: false, tabR: false, any: false }; }
   onDevice(fn) { this.listeners.add(fn); }
@@ -228,7 +228,7 @@ export class InputManager {
     s.attack = this.mouse.left && (this.mouse.locked || !this.lockSupported || this.device === 'keyboard');
     s.jumpHeld = held('jump'); s.interactHeld = held('interact');
     s.jump = ke('jump'); s.dodge = ke('dodge'); s.interact = ke('interact'); s.special = ke('special'); s.alt = ke('alt');
-    s.gadget = ke('gadget'); if (this.mouse.right) s.aiming = true; s.inventory = ke('inventory'); s.pause = ke('pause');
+    s.gadget = ke('gadget'); if (this.mouse.right) s.aiming = true; s.inventory = ke('inventory'); s.pause = ke('pause'); s.emote = ke('emote');
     for (let i = 1; i <= 4; i++) if (ke('slot' + i)) s.slot = i - 1;
     if (this.mouse.wheel) { s.swap = this.mouse.wheel > 0 ? 1 : -1; }
     const sens = this.sensitivity;
@@ -242,7 +242,7 @@ export class InputManager {
     if (th.has('interact')) s.interactHeld = true;
     if (te.has('jump')) s.jump = true; if (te.has('dodge')) s.dodge = true; if (te.has('interact')) s.interact = true;
     if (th.has('aim')) s.aiming = true; if (te.has('special')) s.special = true; if (te.has('alt')) s.alt = true; if (te.has('gadget')) s.gadget = true;
-    if (te.has('swap')) s.swap = 1; if (te.has('inventory')) s.inventory = true; if (te.has('pause')) s.pause = true;
+    if (te.has('swap')) s.swap = 1; if (te.has('inventory')) s.inventory = true; if (te.has('pause')) s.pause = true; if (te.has('emote')) s.emote = true;
     const tsens = sens * (this.touchSens ?? 1);
     s.look.x += this.touch.lookDx * 0.0062 * tsens; s.look.y += this.touch.lookDy * 0.0062 * tsens;
     // gamepad
@@ -256,7 +256,7 @@ export class InputManager {
       if (b[PAD.X]) s.interactHeld = true;
       if (b[PAD.LT]) s.aiming = true;
       if (edge(PAD.A)) s.jump = true; if (edge(PAD.B)) s.dodge = true; if (edge(PAD.X)) s.interact = true; if (edge(PAD.Y)) s.special = true;
-      if (edge(PAD.RB)) s.alt = true; if (edge(PAD.LB)) s.gadget = true; if (edge(PAD.START)) s.pause = true; if (edge(PAD.BACK)) s.inventory = true;
+      if (edge(PAD.RB)) s.alt = true; if (edge(PAD.LB)) s.gadget = true; if (edge(PAD.START)) s.pause = true; if (edge(PAD.BACK)) s.inventory = true; if (edge(PAD.R3)) s.emote = true;
       if (edge(PAD.RIGHT) || edge(PAD.UP)) s.swap = 1; if (edge(PAD.LEFT) || edge(PAD.DOWN)) s.swap = -1;
       m.up ||= this.menuRepeat('up', b[PAD.UP] || ly < -0.6, dt); m.down ||= this.menuRepeat('down', b[PAD.DOWN] || ly > 0.6, dt);
       m.left ||= this.menuRepeat('left', b[PAD.LEFT] || lx < -0.6, dt); m.right ||= this.menuRepeat('right', b[PAD.RIGHT] || lx > 0.6, dt);

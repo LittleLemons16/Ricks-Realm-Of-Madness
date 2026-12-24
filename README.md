@@ -165,6 +165,7 @@ js/stage.js              title-screen scene and the workshop's set dressing and 
 js/fx.js                 explosions, smoke, muzzle flashes, impacts, decals, dissolving bodies
 js/camera.js             follow camera with recoil and landing springs, cinematics, slow motion
 js/icons.js, thumbs.js   vector icons, and portraits/weapon pictures rendered from the 3D models
+js/fun.js                yard games, prizes (hats, dyes, pets), emotes, chatter, faces, daily challenge
 js/estate.js             the house, gardens, pond, farm and street around the workshop
 js/world.js              terrain, the Lantern Yard hub, realm generation, the rift
                          shader, selective destruction, pickups

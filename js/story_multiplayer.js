@@ -3,6 +3,7 @@
 // co-op multiplayer (BroadcastChannel / WebSocket relay / WebRTC P2P with an AI
 // bot party fallback) and procedural Web Audio API sound effects + music.
 // =============================================================================
+import { dailyOf, today } from './fun.js';
 import * as THREE from 'three';
 import { makeRng, clamp, lerp, TAU } from './models.js';
 import { DIMENSION_IDS, DIMENSIONS } from './world.js';
@@ -421,13 +422,13 @@ export class RunManager {
   constructor(game) { this.game = game; this.reset(); }
   get bounty() { return this.mode === 'bounty' ? BOUNTIES[this.chapter] : null; }
   reset() {
-    this.active = false; this.mode = 'story'; this.depth = 1; this.chapter = 0; this.dimId = null; this.seed = 1; this.bossType = null;
+    this.active = false; this.mode = 'story'; this.depth = 1; this.chapter = 0; this.dimId = null; this.seed = 1; this.bossType = null; this.day = 0;
     this.backpack = []; this.bossDefeated = false; this.keycardCollected = false; this.lastDims = [];
     this.stats = { kills: 0, glints: 0, parts: 0, starSeeds: 0, chests: 0, props: 0, startedAt: 0 };
   }
   start(mode, chapter = 0) {
     this.reset();
-    this.active = true; this.mode = mode; this.chapter = chapter; this.stats.startedAt = performance.now();
+    this.active = true; this.mode = mode; this.chapter = mode === 'daily' ? 0 : chapter; if (mode === 'daily') { this.day = today(); this.depth = chapter || 1; } this.stats.startedAt = performance.now();
     return this.rollDimension();
   }
   rollDimension(forceDim = null) {
@@ -436,6 +437,7 @@ export class RunManager {
     if (forceDim) this.dimId = forceDim;
     else if (this.mode === 'story') this.dimId = STORY[this.chapter].dim;
     else if (this.mode === 'bounty') this.dimId = BOUNTIES[this.chapter].dim;
+    else if (this.mode === 'daily') { const t = dailyOf(this.day); this.seed = t.seed; this.dimId = DIMENSION_IDS[Math.floor(t.pick * DIMENSION_IDS.length)]; }
     else {
       const pool = DIMENSION_IDS.filter((d) => !this.lastDims.includes(d));
       this.dimId = pool[Math.floor(rng() * pool.length)] || 'mire';
@@ -444,6 +446,7 @@ export class RunManager {
     const dimBoss = DIMENSIONS[this.dimId].boss;
     if (this.mode === 'story') this.bossType = STORY[this.chapter].boss;
     else if (this.mode === 'bounty') this.bossType = BOUNTIES[this.chapter].boss;
+    else if (this.mode === 'daily') this.bossType = dimBoss || BOSS_IDS[this.seed % BOSS_IDS.length];
     else {
       const pool = BOSS_IDS.filter((b) => (b !== 'nullbot' || this.depth >= 5) && this.depth >= (BOSS_TYPES[b].minDepth || 0));
       this.bossType = dimBoss && rng() < 0.7 ? dimBoss : pool[Math.floor(rng() * pool.length)];
@@ -453,10 +456,10 @@ export class RunManager {
   }
   spec() {
     const ch = this.mode === 'story' ? STORY[this.chapter] : null;
-    return { dimId: this.dimId, seed: this.seed, depth: this.depth, mode: this.mode, chapter: this.chapter, bossType: this.bossType, cells: ch?.cells || null };
+    return { dimId: this.dimId, seed: this.seed, depth: this.depth, mode: this.mode, chapter: this.chapter, bossType: this.bossType, day: this.day, cells: ch?.cells || null };
   }
   applySpec(s) {
-    this.active = true; this.mode = s.mode; this.depth = s.depth; this.chapter = s.chapter; this.dimId = s.dimId; this.seed = s.seed; this.bossType = s.bossType;
+    this.active = true; this.mode = s.mode; this.depth = s.depth; this.chapter = s.chapter; this.dimId = s.dimId; this.seed = s.seed; this.bossType = s.bossType; this.day = +s.day || 0;
     this.bossDefeated = false; this.keycardCollected = false;
   }
   advance() { this.depth++; return this.rollDimension(); }
@@ -718,6 +721,7 @@ export class CoopSession {
       case 'hub': if (!this.isHost && g.world.kind !== 'hub') g.returnToHub({ banked: d.banked, reason: 'host', fromNet: true }); break;
       case 'obj': g.applyObjective(d); break;
       case 'bossdown': if (!this.isHost) g.onBossDefeated(g.enemies.boss, true); break;
+      case 'fun': g.fun.onNet(d, from); break;
       case 'say': g.say(d.t, { pos: new THREE.Vector3(...d.p), height: 2.2 }, d.c); break;
     }
   }

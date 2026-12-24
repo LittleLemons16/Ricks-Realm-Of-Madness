@@ -524,3 +524,15 @@ body.editing-layout .tbtn.locked { display: block; opacity: 0.5; }
 #invite-pop { position: fixed; z-index: 40; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: rgba(6, 20, 14, 0.95); border: 2px solid #6cff4c; border-radius: 12px; padding: 10px 14px; text-align: center; box-shadow: 0 6px 30px rgba(0,0,0,0.6); max-width: 92vw; }
 #invite-pop.hidden { display: none; }
 #invite-pop .row { justify-content: center; margin-top: 8px; }
+
+/* ---- yard games, prize stall, emotes ---- */
+.fun-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.fun-grid button { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; padding: 8px 6px; }
+.fun-grid button.on { outline: 3px solid #ffd040; outline-offset: -3px; } .fun-grid button.locked { opacity: 0.72; }
+.fun-grid.emo { grid-template-columns: repeat(4, 1fr); } .fun-grid .big { font-size: 26px; line-height: 1.1; } .fun-grid .dye { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ink); }
+.fun-row { justify-content: center; flex-wrap: wrap; } .fun-say { text-align: center; font-style: italic; } .fun-pot { text-align: center; }
+.ptable { display: flex; justify-content: center; gap: 14px; background: #2f7a50; border: 3px solid var(--ink); border-radius: 14px; padding: 12px; }
+.pcard { width: 66px; height: 92px; border-radius: 9px; border: 3px solid var(--ink); background: #fffdf4; color: #1c2430; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 28px; line-height: 1.1; }
+.pcard.red { color: #d2382a; } .pcard.dim { opacity: 0.55; } .pcard.back { background: repeating-linear-gradient(45deg, #d2483a 0 8px, #f8efd8 8px 16px); } .pcard span { font-size: 22px; }
+#fun-hud { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); background: rgba(16, 22, 34, 0.82); color: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 4px 14px; font-weight: 700; font-size: 17px; white-space: nowrap; pointer-events: none; }
+.mission.daily { background: #5a3c12; }

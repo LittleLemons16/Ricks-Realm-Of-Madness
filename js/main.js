@@ -3,6 +3,7 @@
 // game loop, state machine, camera, interactions, loot flow and the
 // localStorage save manager. Glues every module together.
 // =============================================================================
+import { Fun, funDefaults, dailyOf } from './fun.js';
 import * as THREE from 'three';
 import { InputManager } from './input.js';
 import { World, DIMENSIONS, makePortal, SHARED_TIME } from './world.js';
@@ -41,7 +42,7 @@ export class SaveManager {
       upgrades: { hp: 0, damage: 0, cooldown: 0, luck: 0, weapons: {} },
       stash: [pistol], loadout: { weapons: [pistol.uid], gadget: null, armor: null },
       mp: { code: '', friends: [], parties: {} },
-      level: 1, xp: 0, bounties: {}, story: { chapter: 0, keycards: [], rescued: [], complete: false },
+      fun: funDefaults(), level: 1, xp: 0, bounties: {}, story: { chapter: 0, keycards: [], rescued: [], complete: false },
       stats: { runs: 0, deaths: 0, kills: 0, bestDepth: 0 },
       settings: { ...settingDefaults(), soloDefault: true, master: 0.8, music: 0.35, sens: 1, invertY: false, bots: 0, quality: 'high', shadows: true, showFps: false, fullscreen: true, coopMode: 'local', coopUrl: defaultWs, coopRoom: 'lantern', coopRtc: true, playerName: 'Lantern-' + Math.floor(Math.random() * 900 + 100) },
     };
@@ -109,6 +110,7 @@ class Game {
     this.fx = new FX(this.scene);
     this.fx.groundAt = (x, z) => this.world.heightAt(x, z);
     this.fx.onShock = (pos, k, dur, size) => this.post.shockwave(pos, k, dur, size);
+    this.fun = new Fun(this);
     this.world = new World(this);
     this.combat = new CombatSystem(this);
     this.enemies = new EnemyManager(this);
@@ -291,6 +293,7 @@ class Game {
     this.ensureParty();
     const spawn = phoenix ? this.world.podPos : this.world.spawn;
     this.placeParty(spawn, true);
+    this.localPlayer.applyLook(); // each save has its own wardrobe
     this.camYaw = Math.PI; this.camPitch = 0.3;
     this.music.setTrack(this.world.dim.music, 0); this.audio.setSpace(6);
     if (phoenix) { this.fx.smoke(spawn.clone(), 20, 0xffe2b0, 1.2); this.fx.burst(spawn.clone().add(new THREE.Vector3(0, 1, 0)), 0xffb85a, 40, 8); }
@@ -369,7 +372,7 @@ class Game {
     this.input.setGameplayLock(false);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       try {
-        this.combat.clear(); this.enemies.clear(); this.fx.clear(); this.ui.clearWorldText(); this.audio.stopAllLoops(); this.cinema.clear(); this.camRig.snap();
+        this.fun.reset(); this.combat.clear(); this.enemies.clear(); this.fx.clear(); this.ui.clearWorldText(); this.audio.stopAllLoops(); this.cinema.clear(); this.camRig.snap();
         this.world.loadDimension(spec.dimId, spec.seed, { depth: spec.depth, cells: spec.cells });
         this.ensureParty();
         this.placeParty(this.world.spawn);
@@ -387,6 +390,7 @@ class Game {
       const d = DIMENSIONS[spec.dimId];
       if (spec.mode === 'story') { const ch = STORY[spec.chapter]; this.cinema.arrival({ kicker: ch.title, title: d.name, sub: 'Clear the camps, then face the boss' }); this.toast(ch.intro, '#9ee6ff'); }
       else if (spec.mode === 'bounty') { const bt = BOUNTIES[spec.chapter]; this.cinema.arrival({ kicker: `Bounty: ${bt.title}`, title: d.name, sub: 'Hunt the target' }); this.toast(bt.intro, '#ffd040'); }
+      else if (spec.mode === 'daily') { const t = dailyOf(spec.day); this.cinema.arrival({ kicker: 'Daily Challenge', title: t.twists.map((x) => x.name).join(' + '), sub: t.twists.map((x) => x.text).join(' · ') }); }
       else this.cinema.arrival({ kicker: `Endless Run · Depth ${spec.depth}`, title: d.name, sub: 'Clear the camps, then face the boss' });
     }));
   }
@@ -400,7 +404,7 @@ class Game {
   returnToHub({ banked = false, phoenix = false, fromNet = false } = {}) {
     this.save.data.suspendedRun = null;
     if (this.run.active) {
-      this.save.data.stats.bestDepth = Math.max(this.save.data.stats.bestDepth, this.run.depth);
+      if (this.run.mode !== 'daily') this.save.data.stats.bestDepth = Math.max(this.save.data.stats.bestDepth, this.run.depth);
       if (banked) this.bankRunLoot(); else this.loseRunLoot();
     }
     this.run.active = false;
@@ -481,7 +485,7 @@ class Game {
   }
   onBossSpawned(boss, puppet = false) {
     this.world.bossArena && (this.world.bossArena.triggered = true);
-    this.cinema.boss(boss);
+    this.cinema.boss(boss); this.fun.sayT = 0; setTimeout(() => this.fun.chat('boss'), 4200);
     this.music.setIntensity(2);
   }
   onBossDefeated(boss, remote = false) {
@@ -507,6 +511,8 @@ class Game {
       this.toast(`Bounty reward: ${bt.glints} Glints${bt.seeds ? ` and ${bt.seeds} Star Seed${bt.seeds > 1 ? 's' : ''}` : ''}`, '#ffd040');
       this.save.save();
     }
+    if (this.run.mode === 'daily') this.fun.dailyDone();
+    this.localPlayer.mood('joy', 4);
     if (this.run.mode === 'story') {
       const ch = STORY[this.run.chapter];
       if (ch.keycard) w.spawnPickup('keycard', at.clone().add(new THREE.Vector3(0, 1, 0)), 1);
@@ -521,7 +527,7 @@ class Game {
   /* ---------------- loot / pickups ---------------- */
   addItem(item) {
     if (this.run.active) this.run.backpack.push(item); else this.save.data.stash.push(item);
-    const r = RARITIES[item.rarity];
+    const r = RARITIES[item.rarity]; this.fun.onLoot(item);
     this.toast(`Loot: ${itemName(item)}`, r.color);
   }
   grantLoot(loot, pos) {
@@ -532,6 +538,7 @@ class Game {
     if (loot.starseed) this.world.spawnPickup('starseed', pos, loot.starseed);
   }
   openChest(chest, remote = false) {
+    if (!remote) this.localPlayer?.mood('wow', 1);
     if (!remote) this.addXp(10);
     if (chest.opened) return;
     this.world.openChestVisual(chest);
@@ -544,7 +551,8 @@ class Game {
   }
   onPickup(kind, amount, pos) {
     const s = this.save.data, p = this.localPlayer;
-    if (kind === 'glints') { s.glints += amount; this.run.stats.glints += amount; this.audio.play('coin'); this.damageNumber(p.center(), amount, { color: '#ffd040', prefix: '+🪙' }); }
+    this.fun.petXp(kind === 'starseed' ? 5 : 1); if (kind === 'glints') { amount = Math.round(amount * (this.fun.mods.glints || 1));
+      s.glints += amount; this.run.stats.glints += amount; this.audio.play('coin'); this.damageNumber(p.center(), amount, { color: '#ffd040', prefix: '+🪙' }); }
     else if (kind === 'parts') { s.parts += amount; this.run.stats.parts += amount; this.audio.play('pickup'); this.damageNumber(p.center(), amount, { color: '#c8d0d8', prefix: '+⚙' }); }
     else if (kind === 'health') { p.heal(amount); this.audio.play('heal'); }
     else if (kind === 'starseed') { s.starSeeds += amount; this.run.stats.starSeeds += amount; this.audio.play('keycard'); this.ui.announce('Star Seed!', 'Spend Star Seeds at the Wake Lantern to unlock characters'); }
@@ -589,7 +597,7 @@ class Game {
   onEnemyKilled(e, killer) {
     this.save.data.stats.kills++; this.run.stats.kills++;
     this.addXp((Math.round(e.def.hp / 7) + 3) * (e.elite ? 2.5 : 1));
-    this.world.dropLoot(e.pos, e.def.drops);
+    this.fun.onKill(e); this.world.dropLoot(e.pos, e.def.drops);
     if (Math.random() < 0.025 * (this.localPlayer?.stats.luck || 1) * (e.elite ? 4 : 1)) {
       const loot = rollLoot(makeRng(Math.floor(Math.random() * 1e9)), { luck: this.localPlayer.stats.luck, depth: this.run.depth, items: 1 });
       for (const it of loot.items) this.addItem(it);
@@ -892,6 +900,11 @@ class Game {
       case 'buyUpgrade': { const u = this.upgradeList().find((x) => x.key === arg); if (!u) break; this.confirm({ title: 'Buy this upgrade?', body: `<b>${esc(u.name)}</b> → Lv ${u.level + 1}<br>Cost: 🪙 <b>${u.cost}</b>${u.parts ? ` and ⚙ <b>${u.parts}</b>` : ''}`, yes: 'Yes, buy it', no: 'No' }, () => this.buyUpgrade(arg)); break; }
       case 'startStory': ui.closeAll(); this.armMission('story', +arg); break;
       case 'startBounty': { const bt = BOUNTIES[+arg]; if (bt && this.playerLevel() >= bt.minLevel) { ui.closeAll(); this.armMission('bounty', +arg); } else this.toast(`Needs level ${bt?.minLevel}`, '#ff6a6a'); break; }
+      case 'startDaily': ui.closeAll(); this.armMission('daily', clamp(Math.ceil(this.playerLevel() / 5), 1, 5)); break;
+      case 'emote': this.fun.emote(arg); break;
+      case 'card': this.fun.cardCmd(arg); break;
+      case 'funTab': this.fun.tab = arg; ui.render('fun'); break;
+      case 'funPick': this.fun.choose(...arg.split(':')); break;
       case 'startEndless': ui.closeAll(); this.armMission('endless', 0); break;
       case 'coopMode': s.settings.coopMode = arg; this.save.save(); ui.render('coop'); break;
       case 'coopConnect': this.connectCoop(); break;
@@ -1022,7 +1035,7 @@ class Game {
     this.pendingMission = { mode, chapter };
     this.world.setHubPortalOpen(true);
     this.audio.play('portal', { pos: this.world.hubPortal.pos });
-    this.ui.announce('Rift open!', mode === 'story' ? STORY[chapter].title : mode === 'bounty' ? `Bounty: ${BOUNTIES[chapter].title}` : 'Endless Run');
+    this.ui.announce('Rift open!', mode === 'story' ? STORY[chapter].title : mode === 'bounty' ? `Bounty: ${BOUNTIES[chapter].title}` : mode === 'daily' ? 'Daily Challenge' : 'Endless Run');
   }
   onMenuStateChanged() {
     const playing = this.state === 'play' && !this.ui.stack.length;
@@ -1076,6 +1089,7 @@ class Game {
       case 'station': this.ui.openScreen({ upgrades: 'upgrades', inventory: 'inventory', characters: 'chars', coop: 'coop', missions: 'missions' }[it.action]); break;
       case 'hubportal': this.launchPending(); break;
       case 'flavor': { it.n = (it.n ?? Math.floor(Math.random() * it.lines.length)) + 1; this.toast(it.lines[it.n % it.lines.length], '#ffe08a'); this.audio.play('uiSelect'); break; }
+      case 'fun': this.fun.interact(it.id); break;
       case 'chest': this.openChest(it.chest); break;
       case 'cell': this.freeCell(it.cell); break;
       case 'exitportal': this.goDeeper(); break;
@@ -1088,6 +1102,7 @@ class Game {
     if (w.kind === 'hub') {
       if (w.hubPortal?.open) out.push({ label: '◎', x: w.hubPortal.pos.x, z: w.hubPortal.pos.z, cls: 'portal' });
       else out.push({ label: '⌬', x: 5.2, z: -8.6, cls: 'objective' });
+      const rm = this.fun.marker(); if (rm) return [rm];
       if (!w.roomAt(this.localPlayer.pos)) out.push({ label: '⌂', x: -35.7, z: 12, cls: 'camp' });
       return out;
     }
@@ -1115,6 +1130,7 @@ class Game {
       const editing = this.touchLayout.editing;
       if (!menuWasOpen && !editing) {
         if (s.pause) { this.ui.openScreen('pause'); this.blockBackUntil = performance.now() + 200; }
+        else if (s.emote) { this.fun.openEmotes(); this.blockBackUntil = performance.now() + 200; }
         else if (s.inventory) { this.ui.openScreen('inventory'); this.blockBackUntil = performance.now() + 200; }
       } else if (s.inventory && this.ui.top() === 'inventory' && performance.now() >= this.blockBackUntil) this.ui.closeScreen();
       const paused = (this.ui.stack.length > 0 && !this.coop.active) || editing;
@@ -1174,6 +1190,7 @@ class Game {
     this.combat.update(dt);
     this.enemies.update(dt); this.fx.drawBars(this.enemies.list, dt);
     this.world.update(dt);
+    this.fun.update(dt);
     this.fx.update(dt);
     // sun follows the player for crisp local shadows
     { // the shadow box leads the camera a little and moves in whole texels, so shadow edges never crawl

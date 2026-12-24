@@ -174,13 +174,13 @@ export class Enemy {
     this.rig = buildEnemy(this.def.rig || type);
     this.root = this.rig.root;
     if (this.def.tint && this.rig.material?.color) this.rig.material.color.setHex(this.def.tint);
-    this.baseScale = (this.elite ? 1.3 : 1) * (type === 'bogmaw' ? 1.15 : 1) * (this.def.scale || 1);
+    this.baseScale = (this.elite ? 1.3 : 1) * (type === 'bogmaw' ? 1.15 : 1) * (this.def.scale || 1) * (game.fun.mods.scale || 1);
     this.root.scale.setScalar(this.baseScale);
     game.scene.add(this.root);
     this.pos = pos.clone(); this.vel = new THREE.Vector3(); this.knock = new THREE.Vector3(); this.yaw = Math.random() * TAU;
     this.radius = this.def.radius * this.baseScale; this.height = this.rig.dims.height * this.baseScale;
     const m = game.difficulty();
-    this.maxHp = Math.round(this.def.hp * m.hp * (this.elite ? 2.4 : 1)); this.hp = this.maxHp;
+    this.maxHp = Math.round(this.def.hp * m.hp * (this.elite ? 2.4 : 1) * (game.fun.mods.hp || 1)); this.hp = this.maxHp;
     this.dmg = this.def.dmg * m.dmg * (this.elite ? 1.4 : 1);
     this.st = { freezeAcc: 0, frozenT: 0, shrinkT: 0, poisonT: 0, poisonDps: 0, stunT: 0, distractedT: 0, vulnT: 0 };
     this.state = 'idle'; this.stateT = 0; this.attackCd = 1 + Math.random(); this.leapCd = 2;
@@ -260,7 +260,7 @@ export class Enemy {
       if (d2 < rr * rr && d2 > 1e-6) { const d = Math.sqrt(d2); mx += (dx / d) * 0.6; mz += (dz / d) * 0.6; }
     }
     const shrink = st.shrinkT > 0 ? 0.85 : 1;
-    const spd = this.def.speed * shrink * (this.elite ? 1.1 : 1);
+    const spd = this.def.speed * shrink * (this.elite ? 1.1 : 1) * (this.game.fun.mods.speed || 1);
     if (this.state !== 'leap') {
       this.vel.x = damp(this.vel.x, mx * spd, 8, sdt);
       this.vel.z = damp(this.vel.z, mz * spd, 8, sdt);
@@ -496,7 +496,7 @@ export class Boss {
     this.id = opts.id ?? ('b' + _eid++);
     this.isPuppet = !!opts.puppet;
     const m = game.difficulty();
-    this.maxHp = Math.round(this.def.hp * m.hp * 1.1);
+    this.maxHp = Math.round(this.def.hp * m.hp * 1.1 * (game.fun.mods.hp || 1));
     this.home = pos.clone(); this.arenaR = opts.arenaR || 26;
     this.parts = this.def.parts.map((d, i) => new BossPart(this, d, i));
     this.parts.forEach((p, i) => { p.pos.copy(pos).add(new THREE.Vector3((i - (this.parts.length - 1) / 2) * 6, 0, 0)); p.pos.y = game.world.heightAt(p.pos.x, p.pos.z) + (p.def.fly || 0); });
