@@ -1,6 +1,6 @@
 # Rick's Realm of Madness
 
-An open-world 3D roguelike across six broken realms that runs in the browser. It is built with plain HTML, CSS, JavaScript and **Three.js** (r170, loaded as an ES module from a CDN). There is no build step and nothing to install.
+An open-world 3D roguelike across seven broken realms that runs in the browser. It is built with plain HTML, CSS, JavaScript and **Three.js** (r170, loaded as an ES module from a CDN). There is no build step and nothing to install.
 
 > The characters, enemies, worlds, items and story are original to this game.
 
@@ -48,6 +48,8 @@ It then launches full screen from its icon. The service worker caches nothing, s
 
 ## How to play
 
+The yard is yours to roam: a house you can walk into (living room, kitchen, bedroom, study), a pond with a fishing dock, a kitchen garden and orchard, a campfire, a treehouse, a trampoline, a barn and the street out front. Look for things to poke at.
+
 You start in **the Lantern Yard** (the hub). Walk up to a station and press interact:
 
 | Station | What it does |
@@ -65,7 +67,7 @@ In each **realm**, clear the enemy camps and free any captives. Then enter the r
 
 **When you fall:** if your whole party goes down, your lantern relights in the Yard. Glints, Star Seeds and parts are kept; un-banked run loot is lost.
 
-**Story:** collect the four Spire Keys (Saltglass Reach, the Sunken Mire, the Chime Gardens, Kiln Hollow). Then enter the Null Spire, rescue Ossian, Old Tarn and Barnaby Croke, and shut down Null.
+**Story:** collect the four Spire Keys (Saltglass Reach, the Sunken Mire, the Chime Gardens, Kiln Hollow). Then enter the Null Spire, rescue Ossian, Old Tarn and Barnaby Croke, and shut down Null. After that the post starts arriving: follow a torn postmark through Ashfall to the Lost Post and get Null's letter back from Postmaster Stilt. Saves that had already finished the story carry on at chapter 6.
 
 **Selective destruction:** crystals, crates, scrap, trees, boulders and barricades break and drop Glints, health orbs and parts. Buildings, terrain and quest props are indestructible.
 
@@ -163,6 +165,8 @@ js/stage.js              title-screen scene and the workshop's set dressing and 
 js/fx.js                 explosions, smoke, muzzle flashes, impacts, decals, dissolving bodies
 js/camera.js             follow camera with recoil and landing springs, cinematics, slow motion
 js/icons.js, thumbs.js   vector icons, and portraits/weapon pictures rendered from the 3D models
+js/fun.js                yard games, prizes (hats, dyes, pets), emotes, chatter, faces, daily challenge
+js/estate.js             the house, gardens, pond, farm and street around the workshop
 js/world.js              terrain, the Lantern Yard hub, realm generation, the rift
                          shader, selective destruction, pickups
 js/combat.js             characters, weapons, gadgets, armor, loot tables, player controller,

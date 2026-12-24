@@ -13,9 +13,15 @@ const VERT = /* glsl */`
   vCol = vec4(aCol.rgb * aCol.rgb, aCol.a); vMat = aMat.xy; vOP = position;`;
 const FRAG_PARS = /* glsl */`
 varying vec4 vCol; varying vec2 vMat; varying vec3 vOP;
-uniform float dissolve; uniform vec3 dissolveColor;`;
+uniform float dissolve; uniform vec3 dissolveColor; uniform vec4 dye; uniform vec3 dyeSkin;`;
 const FRAG_COLOR = /* glsl */`
-  { vec3 c = vCol.rgb; float l = dot(c, vec3(0.3, 0.55, 0.15)); diffuseColor.rgb *= max(vec3(0.0), mix(vec3(l), c, 1.12)); }`;
+  { vec3 c = vCol.rgb; float l = dot(c, vec3(0.3, 0.55, 0.15)); 
+    if (dye.w > 0.0 && vMat.x > 0.01) { // a dyed outfit: turn the hue, leave skin, eyes and greys alone
+      float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), sat = (hi - lo) / max(hi, 0.001); float keep = smoothstep(0.10, 0.20, distance(normalize(c + 0.002), normalize(dyeSkin + 0.002))) * smoothstep(0.18, 0.40, sat) * step(vOP.y, dye.z);
+      vec3 ax = vec3(0.57735), t = dye.x < 0.0 ? mix(vec3(0.95, 0.52, 0.06), vec3(1.0, 0.80, 0.30), hi) * (0.35 + hi * 0.8) : c * cos(dye.x) + cross(ax, c) * sin(dye.x) + ax * dot(ax, c) * (1.0 - cos(dye.x));
+      c = mix(c, max(t, vec3(0.004)) * dye.y, keep); l = dot(c, vec3(0.3, 0.55, 0.15));
+    }
+    diffuseColor.rgb *= max(vec3(0.0), mix(vec3(l), c, 1.12)); }`;
 /** Two flat tones with a crisp edge: lit or in shadow, nothing in between. */
 const RAMP = /* glsl */`
 vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
@@ -51,10 +57,10 @@ const FRAG_OUT = /* glsl */`
 /** One material per character (so it can flash, tint and burn on its own); they all share a single compiled program. */
 export function heroMaterial(opts = {}) {
   const m = new THREE.MeshToonMaterial({ emissiveIntensity: 0.42, ...opts });
-  const dz = { value: 0 }, dc = { value: new THREE.Color(0x6cff4c) };
-  m.userData.dissolve = dz; m.userData.dissolveColor = dc; m.userData.hero = true; m.defines = { ...m.defines, HERO: '' };
+  const dz = { value: 0 }, dc = { value: new THREE.Color(0x6cff4c) }, dye = { value: new THREE.Vector4(0, 1, 0, 0) }, dyeSkin = { value: new THREE.Vector3(1, 0.8, 0.6) };
+  m.userData.dissolve = dz; m.userData.dissolveColor = dc; m.userData.dye = dye; m.userData.dyeSkin = dyeSkin; m.userData.hero = true; m.defines = { ...m.defines, HERO: '' };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { dissolve: dz, dissolveColor: dc });
+    Object.assign(sh.uniforms, { dissolve: dz, dissolveColor: dc, dye, dyeSkin });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS).replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n' + VERT);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_PARS).replace('#include <gradientmap_pars_fragment>', RAMP)
       .replace('#include <color_fragment>', FRAG_COLOR).replace('#include <lights_fragment_end>', FRAG_LIGHT).replace('#include <opaque_fragment>', FRAG_OUT);

@@ -98,6 +98,7 @@
     <div class="t-hint" id="t-hint">◀ Move · Drag to look ▶</div>
     <div id="t-top">
       <button class="tbtn small" data-action="inventory" aria-label="Inventory"><span class="ti">🎒</span></button>
+      <button class="tbtn small" data-action="emote" aria-label="Emotes"><span class="ti">😀</span></button>
       <button class="tbtn small" data-action="pause" aria-label="Pause"><span class="ti">❚❚</span></button>
     </div>
     <div id="t-actions">
@@ -190,6 +191,13 @@
     </div>
   </section>
 
+  <section id="screen-fun" class="screen">
+    <div class="panel big-panel">
+      <header><h2 id="fun-title">Emotes</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
+      <div id="fun-body"></div>
+    </div>
+  </section>
+
   <section id="screen-mp" class="screen">
     <div class="panel big-panel">
       <header><h2>Multiplayer Lobby</h2><button class="focusable ghost" data-cmd="back">✕ <span data-glyph="back"></span></button></header>
@@ -260,6 +268,7 @@
           <tr><td>Alt ability</td><td>R</td><td>RB / R1</td><td>ALT</td></tr>
           <tr><td>Swap weapon</td><td>1–4 / mouse wheel</td><td>D-pad / LB</td><td>SWAP</td></tr>
           <tr><td>Inventory</td><td>Tab</td><td>View / Share</td><td>🎒</td></tr>
+          <tr><td>Emotes</td><td>T</td><td>Right stick press</td><td>😀</td></tr>
           <tr><td>Pause</td><td>Esc / P</td><td>Start / Options</td><td>❚❚</td></tr>
           <tr><td>Menus</td><td>Arrows/WASD · Enter · Esc</td><td>D-pad/LS · A · B</td><td>Tap</td></tr>
         </tbody>
@@ -297,8 +306,8 @@
 
   <section id="screen-victory" class="screen">
     <div class="panel menu-panel victory">
-      <h2>🏆 Null Is at Rest 🏆</h2>
-      <p>The spire is quiet, your friends are home and the realms are unfolding again. Endless Runs remain for the truly mad.</p>
+      <h2 id="victory-title">🏆 Null Is at Rest 🏆</h2>
+      <p id="victory-text"></p>
       <button class="focusable primary default-focus" data-cmd="victoryContinue">Back to the Yard</button>
     </div>
   </section>

@@ -246,6 +246,9 @@ export class UI {
     this.$('upgrade-list').innerHTML = rows;
     this.$('upgrade-wallet').innerHTML = `🪙 <b>${save.glints}</b> Glints &nbsp; ⚙ <b>${save.parts}</b> Parts &nbsp; 🌱 <b>${save.starSeeds}</b> Star Seeds`;
   }
+  render_fun() { const h = this.game.fun.html(); this.$('fun-title').textContent = h.title; this.$('fun-body').innerHTML = withIcons(h.body); this.focusFirst(); }
+  /** One line at the top of the screen while a yard game is running. */
+  funHud(t) { if (t === this._fh) return; this._fh = t; let el = this.$('fun-hud'); if (!el) { if (!t) return; el = document.createElement('div'); el.id = 'fun-hud'; this.worldLayer.parentElement.appendChild(el); } el.textContent = t || ''; el.style.display = t ? '' : 'none'; }
   render_missions() {
     const g = this.game, save = g.save.data;
     const list = STORY.map((ch, i) => {
@@ -261,7 +264,7 @@ export class UI {
       const can = lv >= b.minLevel, n = (save.bounties || {})[b.id] || 0;
       return `<button class="mission focusable ${n ? 'done' : ''}" data-cmd="startBounty" data-arg="${i}" ${can ? '' : 'disabled'}><div class="m-title">${esc(b.title)} ${n ? `✓×${n}` : ''}</div><div class="muted small">${esc(b.intro)}</div><div class="m-boss">Boss: ${esc(BOSS_TYPES[b.boss].name)} · Reward: 🪙${b.glints}${b.seeds ? ` 🌱${b.seeds}` : ''}${can ? '' : ` · 🔒 Level ${b.minLevel}`}</div></button>`;
     }).join('');
-    this.$('mission-list').innerHTML = list + bounties + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Run</div><div class="muted small">Randomised realms, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
+    this.$('mission-list').innerHTML = withIcons(g.fun.dailyCard()) + list + bounties + `<button class="mission endless focusable" data-cmd="startEndless"><div class="m-title">♾ Endless Run</div><div class="muted small">Randomised realms, waves and bosses. How deep can you go? Best depth: ${save.stats.bestDepth}</div></button>`;
   }
   render_mp() {
     const g = this.game, mp = g.mp, d = mp.data, party = mp.party, host = mp.role === 'host';
@@ -365,13 +368,13 @@ export class UI {
     this.$('quest-log').innerHTML = STORY.map((ch, i) => {
       const done = i < save.story.chapter || (save.story.complete && i === STORY.length - 1);
       return `<div class="qlog ${done ? 'done' : ''} ${i === save.story.chapter ? 'cur' : ''}"><b>${esc(ch.title)}</b> ${done ? '✓' : i === save.story.chapter ? '◀ current' : ''}<p class="muted small">${esc(ch.intro)}</p></div>`;
-    }).join('') + `<p class="muted">Spire Keys: ${save.story.keycards.length}/4 · Allies rescued: ${save.story.rescued.length}/3 · Deaths: ${save.stats.deaths} · Best endless depth: ${save.stats.bestDepth}</p><button class="focusable" data-cmd="back">Back</button>`;
+    }).join('') + `<p class="muted">Spire Keys: ${Math.min(4, save.story.keycards.length)}/4 · Allies rescued: ${save.story.rescued.length}/3 · Deaths: ${save.stats.deaths} · Best endless depth: ${save.stats.bestDepth}</p><button class="focusable" data-cmd="back">Back</button>`;
   }
   render_phoenix(d) {
     if (!d) return;
     this.$('phoenix-stats').innerHTML = `<div class="kv"><span>Depth reached</span><b>${d.depth}</b></div><div class="kv"><span>Enemies defeated</span><b>${d.kills}</b></div><div class="kv"><span>Glints collected (kept)</span><b>${d.glints}</b></div><div class="kv"><span>Star Seeds collected (kept)</span><b>${d.starSeeds}</b></div><div class="kv"><span>Run items lost</span><b>${d.lost}</b></div>`;
   }
-  render_victory() {}
+  render_victory() { const [t, p] = this.victoryText || STORY[STORY.length - 1].end; this.$('victory-title').innerHTML = withIcons(`🏆 ${esc(t)} 🏆`); this.$('victory-text').textContent = p; }
 
   /* ---------------- HUD ---------------- */
   show(el, on) { const e = typeof el === 'string' ? this.$(el) : el; e.classList.toggle('hidden', !on); }
