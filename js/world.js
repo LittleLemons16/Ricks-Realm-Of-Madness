@@ -9,7 +9,7 @@ import {
 } from './models.js';
 import { buildCharacter, buildScenery, blinkRig } from './cast.js';
 import { lodFor } from './assets.js';
-import { gfx, noiseTexture } from './gfx.js';
+import { gfx } from './gfx.js';
 import { wallMaterial, yardDecor, yardLights } from './stage.js';
 import { buildFair } from './fun.js';
 import { buildEstate, indexYard, updateEstate, ESTATE_R, HOUSE } from './estate.js';
@@ -26,7 +26,7 @@ export const DIMENSIONS = {
     sun: 0xf0e8b0, hemi: [0xb8d0a0, 0x1e2a1c],
     props: [['boulder', 3], ['crate', 2], ['crystal', 2], ['scrap', 1], ['tree', 1]], structures: [['oldroot', 12]],
     palette: { boulder: { c1: 0x6f7550, c2: 0x3f4a30 }, crystal: { glow: 0xffa040, c2: 0x3a3220 }, crate: { c1: 0x8a6a4a, c2: 0x5a3a2a, glow: 0xff5a7a }, tree: { c1: 0x5f7a34, c2: 0x3f3020, glow: 0xffe0a0, fruit: true }, scrap: { c1: 0x8a7a50, c2: 0x4a4a34 }, barricade: { c1: 0x7a5a4a, c2: 0x3a2a2a }, oldroot: { c1: 0x5a4630, c2: 0xc8b070, glow: 0xffb454 } },
-    flora: { c1: 0x9ab04a, c2: 0x33451f, glow: [0xffc060, 0xb0ff80, 0xfff0c0] }, grass: 0x5f7436,
+    flora: { kind: 'toadstool', c1: 0x9ab04a, c2: 0x33451f, glow: [0xffc060, 0xb0ff80, 0xfff0c0] }, grass: 0x5f7436,
     planets: [0xc9c07a, 0x5a7a6a], music: { root: 45, mode: 'phrygian', bpm: 96 },
   },
   saltglass: {
@@ -36,7 +36,7 @@ export const DIMENSIONS = {
     sun: 0xfff0d8, hemi: [0xd0f0f0, 0x3a5a5a],
     props: [['boulder', 4], ['barricade', 2], ['crate', 2], ['crystal', 2], ['deadtree', 1]], structures: [['spire', 10]],
     palette: { boulder: { c1: 0xe6dcc8, c2: 0x9aa8a4 }, crystal: { glow: 0x50f0d8, c2: 0x2a6a70 }, crate: { c1: 0x9a6a3a, c2: 0x5a3a1a, glow: 0xffb040 }, barricade: { c1: 0x8a4a2a, c2: 0x3a1a0a }, deadtree: { c2: 0x4a2a14 }, spire: { c1: 0xe8d8c4, c2: 0xd06a4a } },
-    flora: { c1: 0xf08a6a, c2: 0x2f7a78, glow: [0x80ffe8, 0xffb090] }, grass: 0x6fae9e,
+    flora: { kind: 'coral', c1: 0xf08a6a, c2: 0x2f7a78, glow: [0x80ffe8, 0xffb090] }, grass: 0x6fae9e,
     planets: [0xffe0c0, 0x6ac0c0], music: { root: 43, mode: 'harmonicMinor', bpm: 104 },
   },
   kiln: {
@@ -46,7 +46,7 @@ export const DIMENSIONS = {
     sun: 0xffe0b8, hemi: [0xf0c8a0, 0x3a2018],
     props: [['scrap', 4], ['crate', 2], ['crystal', 1], ['barricade', 1]], structures: [['giantgear', 10], ['pillar', 4]],
     palette: { scrap: { c1: 0xa8703c, c2: 0x6a4a3c }, crate: { c1: 0x7d8792, c2: 0x4a5562, glow: 0xffb030 }, crystal: { glow: 0x40e0ff, c2: 0x3a4048 }, barricade: { c1: 0x7d8792, c2: 0x3a4048 }, giantgear: { c1: 0xa8703c, c2: 0x6a4030 }, pillar: { c1: 0x9a5a3e, c2: 0xb8864a, glow: 0xffb030 } },
-    flora: { c1: 0xc8a058, c2: 0x6a4a2c, glow: [0xffb030, 0x60c8c0] }, grass: 0xa8884a,
+    flora: { kind: 'cactus', c1: 0xc8a058, c2: 0x6a4a2c, glow: [0xffb030, 0x60c8c0] }, grass: 0xa8884a,
     planets: [0xb8a070, 0x6a8aa0], music: { root: 40, mode: 'dorian', bpm: 110 },
   },
   chime: {
@@ -56,7 +56,7 @@ export const DIMENSIONS = {
     sun: 0xffffff, hemi: [0xe0f0ff, 0x5a8a6a],
     props: [['tree', 4], ['crystal', 2], ['crate', 1], ['boulder', 1]], structures: [['belltree', 12]],
     palette: { tree: { c1: 0xff8ad8, c2: 0x8a5a3a, glow: 0xffff80, fruit: true }, crystal: { glow: 0x80e0ff, c2: 0xffffff }, crate: { c1: 0xffb0d0, c2: 0xb06aa0, glow: 0x80ffd0 }, boulder: { c1: 0xb0a0ff, c2: 0x8a80e0 }, belltree: { c1: 0xd0a24c, c2: 0x6a4a34, glow: 0xfff0b0 } },
-    flora: { c1: 0xff9ad8, c2: 0x3a9a5a, glow: [0xffff80, 0x80ffff, 0xff80ff] }, grass: 0x5ad07a,
+    flora: { kind: 'bloom', c1: 0xff9ad8, c2: 0x3a9a5a, glow: [0xffff80, 0x80ffff, 0xff80ff] }, grass: 0x5ad07a,
     planets: [0xffd0f0, 0xa0f0ff, 0xfff0a0], music: { root: 48, mode: 'lydian', bpm: 112 },
   },
   ashfall: {
@@ -66,8 +66,18 @@ export const DIMENSIONS = {
     sun: 0xffc890, hemi: [0xd0a070, 0x2a2018],
     props: [['scrap', 3], ['deadtree', 3], ['crate', 2], ['boulder', 2], ['barricade', 2]], structures: [['ruin', 12]],
     palette: { scrap: { c1: 0x8a6a4a, c2: 0x4a3a2a }, deadtree: { c2: 0x3a2a1a }, crate: { c1: 0x6a5a44, c2: 0x3a2e24, glow: 0xff9a40 }, boulder: { c1: 0x7a6a5a, c2: 0x5a4a3a }, barricade: { c1: 0x6a5040, c2: 0x2a2018 }, ruin: { c1: 0x7a7066, c2: 0x5a4a3a } },
-    flora: { c1: 0x9a8a50, c2: 0x4a3a20, glow: [0xffa040, 0xa0ff60] }, grass: 0x7a6a40,
+    flora: { kind: 'thistle', c1: 0x9a8a50, c2: 0x4a3a20, glow: [0xffa040, 0xa0ff60] }, grass: 0x7a6a40,
     planets: [0xc08a50], music: { root: 38, mode: 'aeolian', bpm: 92 },
+  },
+  lostpost: { // where every letter that never arrived ends up
+    id: 'lostpost', name: 'The Lost Post', boss: 'postmaster', amp: 6, freq: 0.011, ridges: 0,
+    enemies: [['foldling', 4], ['mislaid', 3], ['blotter', 3]],
+    ground: [0x3a2f5a, 0x6a5488, 0xa888a8], sky: [0x241a50, 0xf0a0a8], fog: 0xb088a8, fogFar: 220,
+    sun: 0xffe0c8, hemi: [0xe0c8f0, 0x3a2a48],
+    props: [['parcels', 5], ['lettertree', 4], ['crate', 1], ['crystal', 1]], structures: [['postbox', 11]],
+    palette: { parcels: { c1: 0xc8383c }, lettertree: { c1: 0xf0b0a8, c2: 0x5a4060, glow: 0xffd070 }, crate: { c1: 0x8a6a4a, c2: 0x5a3a2a }, crystal: { glow: 0x6a8aff, c2: 0x3a2f5a }, postbox: { c1: 0xc8383c, c2: 0x8a2430 }, pillar: { c1: 0xd8c4b0, c2: 0xc8383c, glow: 0xffd070 } },
+    flora: { kind: 'quill', c1: 0x7a9ae0, c2: 0x4a3a70, glow: [0xffd070, 0xff90a0, 0x90c0ff] }, grass: 0x8a70a8,
+    planets: [0xf0d0b0, 0x8a7ad0], music: { root: 46, mode: 'dorian', bpm: 108 },
   },
   nullspire: {
     id: 'nullspire', name: 'The Null Spire', boss: 'nullbot', amp: 0.6, freq: 0.02, ridges: 0, metal: true,
@@ -76,11 +86,11 @@ export const DIMENSIONS = {
     sun: 0xd8e8ff, hemi: [0x8aa0ff, 0x1a1a2a],
     props: [['crate', 3], ['barricade', 2], ['scrap', 1], ['crystal', 1]], structures: [['tower', 9], ['pillar', 6]],
     palette: { crate: { c1: 0x9aa4b0, c2: 0x4a5562, glow: 0x40e0ff }, barricade: { c1: 0x6a7480, c2: 0x2a3038 }, scrap: { c1: 0x8a94a2, c2: 0x4a5562 }, crystal: { glow: 0x9a6bff, c2: 0x3a4450 }, tower: { c1: 0xc8d0d8, c2: 0x6a7480, glow: 0x9a6bff }, pillar: { c1: 0xc8d0d8, c2: 0x6a7480, glow: 0x40e0ff } },
-    flora: { c1: 0x9a6bff, c2: 0x3a3650, glow: [0x9a6bff, 0x60b0ff] }, grass: 0x4a5562, stars: true,
+    flora: { kind: 'aerial', c1: 0x9a6bff, c2: 0x3a3650, glow: [0x9a6bff, 0x60b0ff] }, grass: 0x4a5562, stars: true,
     planets: [0x6a8aff, 0x4ac0a0], music: { root: 41, mode: 'minor', bpm: 118 },
   },
 };
-export const DIMENSION_IDS = ['mire', 'saltglass', 'kiln', 'chime', 'ashfall'];
+export const DIMENSION_IDS = ['mire', 'saltglass', 'kiln', 'chime', 'ashfall', 'lostpost'];
 
 /* Props that come from models/models.bin, with the colours of their splinters. */
 const SCULPTED = { crate: [0x8a6238, 0x6b4726, 0xffb040], barricade: [0x6f4f30, 0x9aa6b8, 0xffb040], cell: [0x4b5266, 0xe8b040, 0xff5a3a] };
@@ -98,6 +108,9 @@ export const PROP_TYPES = {
   oldroot: { r: 1.1, h: 9, isDestructible: false },
   giantgear: { r: 1.3, h: 8, isDestructible: false },
   ruin: { r: 3.1, h: 9, isDestructible: false },
+  postbox: { r: 1.8, h: 8.5, isDestructible: false },
+  parcels: { r: 0.95, h: 2.0, hp: 40, isDestructible: true, drops: { glints: [3, 9], parts: 0.5, health: 0.25 } },
+  lettertree: { r: 0.6, h: 5.5, hp: 70, isDestructible: true, drops: { glints: [3, 8], health: 0.45 } },
   belltree: { r: 0.6, h: 6.5, isDestructible: false },
   tower: { r: 3.7, h: 28, isDestructible: false },
   cell: { r: 1.8, h: 3.4, isDestructible: false, quest: true },
@@ -110,7 +123,7 @@ export const SHARED_TIME = { value: 0 };
 export const RIFT = 0xffa53a, RIFT_DEEP = 0x4a1c86;
 export function createPortalMaterial(colorA = RIFT, colorB = RIFT_DEEP) {
   return new THREE.ShaderMaterial({
-    uniforms: { time: SHARED_TIME, tNoise: { value: noiseTexture() }, colorA: { value: new THREE.Color(colorA) }, colorB: { value: new THREE.Color(colorB) }, open: { value: 1 } },
+    uniforms: { time: SHARED_TIME, colorA: { value: new THREE.Color(colorA) }, colorB: { value: new THREE.Color(colorB) }, open: { value: 1 } },
     vertexShader: /* glsl */`
       uniform float time; uniform float open;
       varying vec2 vUv;
@@ -124,25 +137,20 @@ export function createPortalMaterial(colorA = RIFT, colorB = RIFT_DEEP) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
-      uniform float time; uniform vec3 colorA; uniform vec3 colorB; uniform float open; uniform sampler2D tNoise;
+      uniform float time; uniform vec3 colorA; uniform vec3 colorB; uniform float open;
       varying vec2 vUv;
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
         if (r > 1.0) discard;
         float a = atan(p.y, p.x) / 6.28318;
-        // an iris: petals of light around the edge, rings that travel inward, noise to break both up
+        // an iris: petals of light around the edge, rings that travel inward, all in flat colours
         float lr = log(r + 0.06);
-        float n1 = textureLod(tNoise, vec2(a * 1.0 - time * 0.02, lr * 0.20 + time * 0.06), 0.0).r;
-        float n2 = textureLod(tNoise, vec2(a * 2.0 + time * 0.03, lr * 0.45 + time * 0.14), 0.0).g;
-        float petals = 0.5 + 0.5 * sin(a * 6.28318 * 9.0 + sin(lr * 3.0 + time * 0.7) * 1.6 + (n1 - 0.5) * 5.0), rings = 0.5 + 0.5 * sin(lr * 15.0 + time * 3.2 + (n2 - 0.5) * 3.0);
-        float arms = mix(rings, petals, smoothstep(0.35, 0.9, r));
-        float fine = smoothstep(0.42, 0.72, n2);
-        vec3 col = mix(colorB * 0.75, colorA * 0.85, smoothstep(0.15, 0.95, arms * 0.65 + n1 * 0.45));
-        col += colorA * fine * arms * 0.55;
-        col += mix(colorA, vec3(1.0), 0.55) * pow(max(0.0, 1.0 - r * 1.25), 3.0) * (1.1 + 0.25 * sin(time * 5.0));  // hot core
-        float rim = smoothstep(0.80, 0.985, r + (n2 - 0.5) * 0.14);
-        col = mix(col, mix(colorA, vec3(1.0, 1.0, 0.8), 0.35) * 1.7, rim);
+        float th = a * 6.28318, petals = 0.5 + 0.5 * sin(th * 9.0 + sin(lr * 3.0 + time * 0.7) * 1.6), rings = 0.5 + 0.5 * sin(lr * 15.0 + time * 3.2 + sin(th * 9.0) * 0.7);
+        float v = mix(rings, petals, smoothstep(0.35, 0.9, r)); float w = fwidth(v) + 0.01;
+        vec3 mid = mix(colorB, colorA, 0.42), col = mix(colorB * 0.9, mid, smoothstep(0.30 - w, 0.30 + w, v)); col = mix(col, colorA, smoothstep(0.66 - w, 0.66 + w, v));
+        float core = 0.24 + 0.03 * sin(th * 9.0 - time * 3.0), e = fwidth(r) + 0.004; col = mix(col, mix(colorA, vec3(1.0), 0.45), smoothstep(core + 0.08 + e, core + 0.08, r)); col = mix(col, vec3(1.0, 0.98, 0.90) * 1.4, smoothstep(core + e, core, r));
+        col = mix(col, mix(colorA, vec3(1.0, 1.0, 0.8), 0.35) * 1.5, smoothstep(0.90, 0.90 + e, r + 0.02 * sin(th * 18.0 + time * 2.0)));
         float alpha = smoothstep(1.0, 0.95, r) * clamp(open, 0.0, 1.0);
         gl_FragColor = vec4(col, alpha);
         #include <colorspace_fragment>
@@ -711,7 +719,7 @@ export class World {
    */
   scatterFlora(rng, zones) {
     const d = this.dim;
-    const plantGeo = buildProp('flora', 0, { c1: d.flora.c1, c2: d.flora.c2, key: d.id }).userData.solid.geometry;
+    const plantGeo = buildProp('flora', 0, { ...d.flora, key: d.id }).userData.solid.geometry;
     const grassGeo = buildProp('grass', 0, { c1: (this.look.grass?.tip ?? d.grass), key: d.id }).userData.solid.geometry;
     const bulbGeo = G.sphere(0.17, 14, 10);
     const plantMat = toonMaterial({ vertexColors: true }), grassMat = toonMaterial({ vertexColors: true }), bulbMat = new THREE.MeshBasicMaterial({});
@@ -877,7 +885,7 @@ export class World {
     if (drops.starseed) this.spawnPickup('starseed', pos, drops.starseed);
   }
   spawnPickup(kind, pos, amount) {
-    const type = { parts: 'part', health: 'healthorb' }[kind], mesh = type ? buildProp(type) : buildScenery({ starseed: 'starseed', keycard: 'key' }[kind] || 'glint');
+    const type = { parts: 'part', health: 'healthorb', keycard: this.game.run.chapter > 4 ? 'postmark' : '' }[kind], mesh = type ? buildProp(type) : buildScenery({ starseed: 'starseed', keycard: 'key' }[kind] || 'glint');
     const p = pos.clone(); p.y = Math.max(p.y, this.heightAt(p.x, p.z)) + 0.8;
     mesh.position.copy(p);
     if (kind === 'starseed' || kind === 'keycard') mesh.scale.setScalar(1.6);

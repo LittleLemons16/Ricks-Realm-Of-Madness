@@ -173,6 +173,8 @@ function projectileMesh(kind, color) {
     case 'bomb': {
       const g = buildWeapon('starfall_bomb'); g.scale.setScalar(1.6); return g;
     }
+    case 'letter': return buildStatic('proj_letter', (p) => { p.add(G.roundBox(0.62, 0.42, 0.06, 0.02), 0xf8eed8); p.add(G.roundBox(0.38, 0.03, 0.07, 0.01), 0xb8a890, { pos: [-0.14, 0.08, 0], rot: [0, 0, -0.6] }); p.add(G.roundBox(0.38, 0.03, 0.07, 0.01), 0xb8a890, { pos: [0.14, 0.08, 0], rot: [0, 0, 0.6] }); p.glowAdd(G.sphere(0.085, 12, 8), 0xff4a3a, { scale: [1, 1, 0.6] }); });
+    case 'ink': return buildStatic('proj_ink', (p) => { p.add(G.sphere(0.30, 18, 12), 0x3a3aa8); for (let i = 0; i < 4; i++) p.add(G.sphere(0.12, 10, 8), 0x3a3aa8, { pos: [Math.sin(i * 1.6) * 0.24, -0.14 + i * 0.1, Math.cos(i * 1.6) * 0.24] }); p.glowAdd(G.sphere(0.07, 8, 6), 0xc8d0ff, { pos: [0.1, 0.18, 0.18] }); });
     case 'gear': return buildStatic('proj_gear', (p) => p.add(G.gear(0.38, 0.12, 8), 0xb8a070));
     default: return new THREE.Mesh(PROJ_GEO[kind] || PROJ_GEO.bolt, glowMat(color));
   }
@@ -1130,9 +1132,9 @@ export class CombatSystem {
     this.game.scene.add(mesh);
     const p = {
       pos: o.pos.clone(), vel: o.vel.clone(), team: o.team, dmg: o.dmg || 0, crit: o.crit, owner: o.owner, color: o.color, kind: o.kind || 'bolt',
-      radius: o.radius ?? (o.kind === 'orb' ? 0.4 : o.kind === 'gear' ? 0.4 : 0.22), life: o.life ?? 2, gravity: o.gravity || 0, homing: o.homing || 0,
+      radius: o.radius ?? (o.kind === 'orb' || o.kind === 'gear' || o.kind === 'letter' || o.kind === 'ink' ? 0.4 : 0.22), life: o.life ?? 2, gravity: o.gravity || 0, homing: o.homing || 0,
       poison: o.poison, freeze: o.freeze, shrink: o.shrink, explode: o.explode, fuse: o.fuse, cosmetic: !!o.cosmetic, mesh, stuck: false, beepT: 0,
-      hitSet: null, pierce: o.pierce || 0, homingT: 0, homingTarget: null, spin: o.kind === 'gear' ? 14 : 0, slowable: o.team === 'enemy',
+      hitSet: null, pierce: o.pierce || 0, homingT: 0, homingTarget: null, spin: o.kind === 'gear' ? 14 : o.kind === 'letter' ? 9 : o.kind === 'ink' ? 5 : 0, slowable: o.team === 'enemy',
     };
     this.projectiles.push(p);
     if (o.broadcast && this.game.coop.active) this.game.coop.send('shot', { k: p.kind, p: vArr(p.pos), v: vArr(p.vel), c: p.color, t: p.team, g: p.gravity, f: p.fuse || 0, r: p.explode?.radius || 0, l: p.life, s: o.scale || 1 });

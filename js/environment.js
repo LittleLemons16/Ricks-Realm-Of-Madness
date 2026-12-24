@@ -66,6 +66,14 @@ export const LOOKS = {
     grass: null, motes: { color: 0xb49aff, n: 0.7, size: 1.6, rise: 0.4, swirl: 0.4, glow: 3.0 },
     grade: { exposure: 1.1, contrast: 0.34, saturation: 1.14, shadowTint: [0.0, 0.004, 0.03], lightTint: [0.0, 0.01, 0.02], vignette: 0.4, bloom: 0.65 },
   },
+  lostpost: { // a rose dusk over a violet sorting hall with no walls
+    sun: [-0.45, 0.42], sunColor: 0xffe0c0, sunI: 3.0, haze: 0xffc0a8, hazeK: 0.7, hemi: [0xc8b4f0, 0x5a4470], hemiI: 1.4,
+    skyTop: 0x3a2a86, skyMid: 0xe08aa4, fog: 0xd8a4b8, zenith: 0x9a78c0, near: 30, far: 440, height: [0.11, 0.004, -4], maxHaze: 0.95,
+    cloudLit: 0xfff0e0, cloudDark: 0xb47ab0, cover: 0.44, cloudScale: 0.5, cloudSpeed: 0.010, cloudShadow: 0.22,
+    ground: [0x4a3c78, 0x7c64a0, 0xb892b4], trail: 0xe8cfa8, style: 8, skyline: 'post', skylineColor: 0x8a5a92,
+    grass: { root: 0x5a4a90, tip: 0x9ab0f0, h: 0.5, w: 0.045, density: 0.6, bend: 0.8 }, motes: { color: 0xfff0d8, n: 1, size: 2.2, rise: -0.25, swirl: 1.3, glow: 1.3 },
+    grade: { exposure: 1.0, contrast: 0.28, saturation: 1.12, shadowTint: [0.0, 0.0, 0.02], lightTint: [0.014, 0.008, -0.004], vignette: 0.28 },
+  },
   title: { // an alien outcrop at dusk, lit by an open rift
     sun: [0.62, 0.10], sunColor: 0xffb27a, sunI: 2.0, haze: 0xff8a5a, hazeK: 0.75, hemi: [0x6a86c8, 0x243a34], hemiI: 1.25,
     skyTop: 0x050a22, skyMid: 0x2a3a74, fog: 0x54567c, zenith: 0x1c2450, near: 30, far: 420, height: [0.16, 0.010, -2], maxHaze: 0.92,
@@ -86,7 +94,7 @@ export const LOOKS = {
 export function sunVector([az, el]) { return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)); }
 
 /* ----------------------------------------------------------------------------
- * Sky: gradient that melts into the ground haze, HDR sun, two lit cloud decks,
+ * Sky: gradient that melts into the ground haze, a drawn sun, puffy flat clouds,
  * optional stars + nebula. The dome follows the camera.
  * ------------------------------------------------------------------------- */
 export function makeSky(L) {
@@ -100,32 +108,29 @@ export function makeSky(L) {
     vertexShader: /* glsl */`varying vec3 vP; void main(){ vP = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww * vec4(1.0, 1.0, 0.999999, 1.0); }`,
     fragmentShader: /* glsl */`
       uniform sampler2D tNoise; uniform float time; uniform vec3 sunDir, sunColor, haze, top, mid, fogC, zenith, lit, dark; uniform float hazeK, cover; uniform vec2 cs; varying vec3 vP;
-      float cloud(vec2 p, float w) { vec4 a = texture2D(tNoise, p); vec4 b = texture2D(tNoise, p * 3.1 + w); return a.r * 0.80 + b.g * 0.20; }
+      float H(float n){ return fract(sin(n * 91.3458 + 1.7) * 47453.5453); }
+      float puff(vec2 p){ return min(min(length(p - vec2(-0.92, 0.0)) - 0.40, length(p - vec2(-0.36, 0.22)) - 0.52), min(length(p - vec2(0.30, 0.30)) - 0.60, length(p - vec2(0.90, 0.02)) - 0.42)); }
       void main(){
         vec3 d = normalize(vP); float y = d.y, s = max(dot(d, sunDir), 0.0);
         vec3 c = mix(mid, top, smoothstep(0.06, 0.62, y));
         #ifdef STARS
           vec2 q = vec2(atan(d.z, d.x) * 1.6, y * 2.4);
-          float neb = texture2D(tNoise, q * 0.22 + 0.1).r * texture2D(tNoise, q * 0.5 + 0.4).b;
-          c += mix(vec3(0.22, 0.10, 0.62), vec3(0.08, 0.55, 0.50), texture2D(tNoise, q * 0.13).r) * smoothstep(0.28, 0.62, neb) * 0.9;
+          float neb = texture2D(tNoise, q * 0.16 + 0.1, 2.0).r; float nv = smoothstep(0.50, 0.51, neb) * 0.35 + smoothstep(0.58, 0.59, neb) * 0.35 + smoothstep(0.66, 0.67, neb) * 0.3; // drawn in flat steps
+          c += mix(vec3(0.20, 0.10, 0.50), vec3(0.08, 0.42, 0.46), smoothstep(0.3, 0.7, texture2D(tNoise, q * 0.07, 2.0).g)) * nv * 0.55;
           vec3 sp = d * 190.0; vec3 ip = floor(sp); float h = fract(sin(dot(ip, vec3(12.99, 78.23, 37.72))) * 43758.55);
           float st = smoothstep(0.42, 0.0, length(fract(sp) - 0.5)) * step(0.9925, h);
           c += vec3(0.8, 0.9, 1.0) * st * (1.6 + 1.4 * sin(time * 2.0 + h * 900.0)) * smoothstep(0.02, 0.2, y);
         #endif
-        // sun: tight HDR disc, soft corona, wide glow
-        c += sunColor * (smoothstep(0.99955, 0.99985, s) * 14.0 + pow(s, 900.0) * 2.4 + pow(s, 60.0) * 0.34 + pow(s, 7.0) * 0.16);
-        if (y > 0.0) {
-          vec2 p = d.xz / (y + 0.20) * 0.105 * cs.x; vec2 w = vec2(time * cs.y, time * cs.y * 0.4) * 0.12;
-          vec2 sd = normalize(sunDir.xz + 0.0001) * 0.010;
-          float n = cloud(p + w, 0.3), n2 = cloud(p + w + sd, 0.3);
-          float a = smoothstep(cover - 0.02, cover + 0.20, n);
-          float li = clamp((n - n2) * 6.0 + 0.56, 0.0, 1.0); li = mix(li, smoothstep(0.34, 0.66, li), 0.45);
-          float thick = smoothstep(cover, cover + 0.34, n);
-          vec3 cc = mix(dark, lit, li * (1.0 - thick * 0.45)) * (0.92 + 0.35 * li);
-          cc += sunColor * pow(s, 14.0) * (1.0 - thick) * 0.9; // silver lining
-          float hi = smoothstep(0.50, 0.86, cloud(p * 0.42 + w * 0.4 + 0.37, 0.7)); // high thin deck
-          c = mix(c, mix(c, lit, 0.55) + sunColor * pow(s, 10.0) * 0.2, hi * 0.42 * smoothstep(0.02, 0.3, y));
-          c = mix(c, cc, a * smoothstep(0.015, 0.16, y));
+        // sun: a flat disc with a paler ring around it
+        c += sunColor * (smoothstep(0.9988, 0.9990, s) * 7.0 + smoothstep(0.9945, 0.9948, s) * 0.16 + smoothstep(0.985, 0.9853, s) * 0.08 + pow(s, 7.0) * 0.14);
+        // puffy clouds: a few circles each, two flat tones, three rows deep
+        float el = asin(clamp(y, -1.0, 1.0)), az = atan(d.z, d.x) / 6.28318 + 0.5;
+        if (y > 0.0) for (int i = 2; i >= 0; i--) {
+          float n = i == 0 ? 7.0 : i == 1 ? 11.0 : 17.0, row = i == 0 ? 0.56 : i == 1 ? 0.33 : 0.17;
+          float x = az * n + time * cs.y * (i == 0 ? 0.9 : 0.5), id = mod(floor(x), n) + float(i) * 31.0, h = H(id), h2 = H(id + 7.7); if (h < cover - 0.12) continue;
+          float w = 6.28318 / n, sz = w * (0.20 + 0.17 * h2); vec2 q2 = vec2((fract(x) - 0.5) * w, el - row - (h2 - 0.5) * 0.10) / sz; q2.x *= cos(el);
+          float df = max(puff(q2), -q2.y - 0.24), sh = max(puff(q2 - vec2(-0.10, 0.24)), -q2.y); float aa = 0.0016 / sz, a = smoothstep(aa, -aa, df); if (a <= 0.0) continue;
+          vec3 cc = mix(lit, mix(dark, lit, 0.35), smoothstep(-aa, aa, sh)); c = mix(c, mix(cc, mid, float(i) * 0.22), a);
         }
         vec3 hz = mix(fogC, zenith, clamp(y * 2.2, 0.0, 0.7));
         hz = mix(hz, haze, (pow(s, 5.0) * 0.55 + pow(s, 28.0) * 0.45) * hazeK);
@@ -140,7 +145,7 @@ export function makeSky(L) {
   return dome;
 }
 
-/** A lit gas giant / moon with bands, terminator and an atmosphere that dissolves into the sky. */
+/** A cartoon planet: flat bands, a few craters, one hard shadow and an ink rim. */
 export function makePlanet(color, L, r, ring) {
   const g = new THREE.Group();
   const m = new THREE.ShaderMaterial({
@@ -148,10 +153,10 @@ export function makePlanet(color, L, r, ring) {
     vertexShader: `varying vec3 vN, vW, vO; void main(){ vO = normalize(position); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `uniform vec3 c, sunDir, sky; uniform sampler2D tNoise; varying vec3 vN, vW, vO;
       void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
-        float w = texture2D(tNoise, vO.xz * 0.4).r; float b = texture2D(tNoise, vec2(0.3, vO.y * 0.9 + w * 0.10)).r;
-        vec3 a = mix(c * 0.55, mix(c, vec3(1.0), 0.35), smoothstep(0.25, 0.75, b)); a = mix(a, c * 0.4, smoothstep(0.62, 0.8, texture2D(tNoise, vO.xy * 0.6 + 0.2).b) * 0.5);
-        vec3 ld = normalize(sunDir * 0.75 + v * 0.62); float l = smoothstep(-0.05, 0.75, dot(n, ld)); float f = pow(1.0 - max(dot(n, v), 0.0), 2.6);
-        vec3 o = a * (0.12 + 1.15 * l); o = mix(o, mix(sky, c, 0.35) * 1.25, f * (0.25 + 0.75 * l)); o = mix(o, sky, 0.36 - 0.14 * l);
+        float b = sin(vO.y * 9.0 + sin(vO.x * 3.0 + vO.z * 2.0) * 0.5); float aa = fwidth(b); vec3 a = mix(c * 0.86, mix(c, vec3(1.0), 0.28), smoothstep(-aa, aa, b - 0.2));
+        float k = min(length(vO - normalize(vec3(0.5, 0.35, 0.8))) - 0.24, min(length(vO - normalize(vec3(-0.6, -0.2, 0.75))) - 0.17, length(vO - normalize(vec3(0.1, -0.6, -0.8))) - 0.28)); aa = fwidth(k); a = mix(a, c * 0.62, smoothstep(aa, -aa, k));
+        float l = dot(n, normalize(sunDir * 0.75 + v * 0.42)); aa = fwidth(l); l = smoothstep(-aa, aa, l - 0.12); float f = dot(n, v); aa = fwidth(f);
+        vec3 o = a * (0.42 + 0.62 * l); o = mix(o, c * 0.22, smoothstep(0.20 + aa, 0.20, f)); o = mix(o, sky, 0.30);
         gl_FragColor = vec4(o, 1.0);
         #include <colorspace_fragment>
       }`, fog: false, toneMapped: false, depthWrite: false,
@@ -181,6 +186,7 @@ const SKY_SHAPE = {
   globes: `float shape(vec2 p, float sd){ float h = 14.0 + 46.0 * pow(N(p.x * 0.0011 + sd).r, 1.4) + 8.0 * sin(p.x * 0.013 + sd * 8.0); float c = floor(p.x / 88.0); float r = R(c + sd * 4.0); vec2 q = vec2((fract(p.x / 88.0) - 0.5) * 88.0 + (r - 0.5) * 30.0, p.y - 44.0 - r * 44.0); float ball = (9.0 + r * 11.0) - length(q); float stick = min(1.6 - abs(q.x), -q.y); return max(h - p.y, step(0.35, r) * max(ball, stick) - step(r, 0.35) * 99.0); }`,
   ruins: `float shape(vec2 p, float sd){ float h = 7.0 + 8.0 * N(p.x * 0.004 + sd).r; float c = floor(p.x / 24.0), f = fract(p.x / 24.0); float r = R(c + sd * 11.0), r2 = R(c * 1.7 + sd); float top = step(0.32, r) * (18.0 + 92.0 * r * r2 + 6.0) - 14.0 * N(vec2(p.x * 0.012, r)).g * r2 - 10.0 * abs(f - r2) * step(0.6, r2); float w = min(f, 1.0 - f) * 24.0 - 0.8 - r2 * 3.0; float b = min(top - p.y, w); return max(h - p.y, b); }`,
   nullspire: `float shape(vec2 p, float sd){ float h = 10.0 + 8.0 * step(0.5, R(floor(p.x / 30.0) + sd)); float c = floor(p.x / 38.0); float r = R(c + sd * 3.0), r2 = R(c * 2.3 + sd); float x = abs(fract(p.x / 38.0) - 0.5) * 38.0; float th = 30.0 + 130.0 * r * r2; float w = (5.0 + 9.0 * r2) * (p.y > th * 0.62 ? 0.62 : 1.0) * (p.y > th * 0.88 ? 0.35 : 1.0); float t = min(w - x, th - p.y); float disc = min(w * 2.0 + 4.0 - x, 2.4 - abs(p.y - th * 0.62)); return max(h - p.y, max(t, step(0.5, r) * disc - step(r, 0.5) * 99.0)); }`,
+  post: `float shape(vec2 p, float sd){ float h = 12.0 + 22.0 * N(p.x * 0.0013 + sd).r; float c = floor(p.x / 84.0); float r = R(c + sd * 6.0), r2 = R(c * 1.9 + sd); vec2 q = vec2((fract(p.x / 84.0) - 0.5) * 84.0 + (r2 - 0.5) * 26.0, p.y); float th = 44.0 + r * 60.0, w = 9.0 + r2 * 6.0; float body = min(w - abs(q.x), th - q.y); float cap = min(w + 3.0 - abs(q.x), min(th + 2.0 - q.y, q.y - th + 5.0)); float dome = w - length(vec2(q.x, max(q.y - th - 1.0, 0.0) * 1.7 + step(q.y, th) * 99.0)); float slot = max(abs(q.x) - w * 0.62, abs(q.y - th + 13.0) - 1.8); return max(h - p.y, step(0.3, r) * min(max(body, max(cap, dome)), max(slot, 0.0) * 9.0 + min(slot, 0.0)) - step(r, 0.3) * 99.0); }`,
   suburb: `float shape(vec2 p, float sd){ float h = 12.0 + 30.0 * N(p.x * 0.0012 + sd).r; float t = 9.0 * N(p.x * 0.01 + sd).r + 5.0 * abs(sin(p.x * 0.13 + 4.0 * N(p.x * 0.004).r)); return h + t - p.y; }`,
 };
 export function makeSkyline(L, seed) {
@@ -203,9 +209,7 @@ export function makeSkyline(L, seed) {
           float s = shape(p, sd); float aa = fwidth(s) + 0.05; float a = smoothstep(-aa, aa, s);
           if (a < 0.01) discard;
           vec3 d = normalize(vW - cameraPosition); float sn = max(dot(d, atmos[0].xyz), 0.0);
-          float n = texture2D(tNoise, p * 0.012 + sd).g; float n2 = texture2D(tNoise, p * vec2(0.03, 0.008) + sd).b;
-          vec3 c = base * (0.55 + 0.55 * n + 0.25 * n2);
-          c += sunC * smoothstep(7.0, 0.0, s) * 0.16 * (0.3 + sn); // sun-kissed edges
+          vec3 c = base * mix(0.80, 1.0, smoothstep(5.0, 5.3, s)); c = mix(c, c * 1.22 + sunC * 0.05, step(s, 2.6)); // flat fill, light edge
           if (glow > 0.0) { vec2 w = p / vec2(2.7, 3.9); vec2 f = fract(w); float on = step(0.80, R(floor(w.x) * 3.7 + floor(w.y) * 11.3 + sd)); c += lite * on * step(0.3, f.x) * step(0.4, f.y) * step(2.0, s) * 1.6 * glow; }
           vec3 hz = mix(fogC, zenith, clamp(d.y * 2.2, 0.0, 0.7)); hz = mix(hz, haze, (pow(sn, 5.0) * 0.55 + pow(sn, 28.0) * 0.45) * atmos[1].w);
           float k = mix(P.w, 1.0, exp(-max(p.y, 0.0) * 0.05) * 0.75);
@@ -222,78 +226,84 @@ export function makeSkyline(L, seed) {
 }
 
 /* ----------------------------------------------------------------------------
- * Terrain material: painterly large-scale variation, slope rock, small surface
- * relief and a per-world surface style, all evaluated per pixel.
+ * Terrain material: flat drawn patches with hard edges, layered rock on slopes and
+ * small hand-drawn marks per world (puddles, cracks, flowers), all per pixel.
  * ------------------------------------------------------------------------- */
 const STYLE = [
-  /* 0 peat: wet channels, sheen, bubbles */ `
-    float vein = smoothstep(0.80, 0.97, tn(wp * 0.017).b) * 0.7 + smoothstep(0.83, 0.96, tn(wp * 0.055 + 0.3).b) * 0.5;
-    c = mix(c, c * vec3(0.34, 0.40, 0.30), vein * (1.0 - slope) * near1); relief -= vein * 0.8; gloss = 0.35 * smoothstep(0.45, 0.75, n1);
-    float pore = smoothstep(0.10, 0.0, tn(wp * 0.21).a) * near0; c *= 1.0 - pore * 0.22; relief -= pore * 0.5;`,
-  /* 1 sand: wind ripples + cracked pans in the lows */ `
-    float rp = sin(dot(wp, vec2(0.83, 0.55)) * 3.4 + n1 * 16.0 + n2 * 4.0) * 0.5 + 0.5; float sandy = smoothstep(0.42, 0.62, n1) * (1.0 - slope);
-    c *= mix(1.0, 0.90 + 0.17 * rp, sandy * near1); relief += rp * 0.55 * sandy * near0;
-    float pan = smoothstep(0.42, 0.30, n1) * (1.0 - slope); float crk = smoothstep(0.16, 0.02, tn(wp * 0.034).a); c = mix(c, c * 0.66, crk * pan * near1); relief -= crk * pan;`,
-  /* 2 machine floor: panels, seams, rivets, rust */ `
-    vec2 cell = wp / 6.0; vec2 f = abs(fract(cell) - 0.5); float seam = smoothstep(0.475, 0.49, max(f.x, f.y)); float id = fract(sin(dot(floor(cell), vec2(12.9, 78.2))) * 437.5);
-    vec2 f2 = abs(fract(wp / 1.5 + id * 3.0) - 0.5); float sub = step(0.55, id) * smoothstep(0.46, 0.485, max(f2.x, f2.y));
-    float plate = smoothstep(0.35, 0.5, n1) * (1.0 - slope); c *= mix(1.0, 0.86 + id * 0.26, plate); c = mix(c, c * 0.40, max(seam, sub * 0.6) * plate * near1); relief -= max(seam, sub * 0.6) * plate;
-    float rust = smoothstep(0.56, 0.74, tn(wp * 0.03 + 0.5).g); c = mix(c, vec3(0.30, 0.115, 0.035) * (0.7 + n3), rust * 0.62); gloss = plate * (1.0 - rust) * 0.55;`,
-  /* 3 meadow */ `
-    c = mix(c, c * vec3(0.74, 0.92, 0.66), smoothstep(0.45, 0.62, n2)); c = mix(c, c * vec3(1.16, 1.10, 0.76), smoothstep(0.55, 0.75, n1));
-    float bl = tn(wp * 0.62).g; c *= 1.0 + (bl - 0.5) * 0.42 * near0; relief += bl * 0.7 * near0;
-    float fl = smoothstep(0.955, 0.985, tn(wp * 0.37 + 0.2).r * 0.5 + tn(wp * 0.9).g * 0.62); c = mix(c, vec3(1.0, 0.72, 0.88), fl * near0 * (1.0 - slope));`,
-  /* 4 dead earth: mud cracks, ash */ `
-    float crk = smoothstep(0.16, 0.02, tn(wp * 0.034).a) * 0.9 + smoothstep(0.14, 0.0, tn(wp * 0.11 + 0.4).a) * 0.35 * near0; float dry = smoothstep(0.36, 0.58, n1) * (1.0 - slope);
-    c = mix(c, c * 0.55, clamp(crk, 0.0, 1.0) * dry * near1); relief -= crk * dry; c = mix(c, vec3(0.34, 0.31, 0.27), smoothstep(0.58, 0.74, tn(wp * 0.024 + 0.7).r) * 0.45);
-    c = mix(c, c * vec3(0.78, 1.0, 0.55), smoothstep(0.60, 0.72, n2) * 0.5);`,
+  /* 0 peat: puddles and moss dots */ `
+    float w = blob(wp * 0.15 + 4.0), pud = ED(w - 0.52) * flatG; c = mix(c, c * 0.62, ED(w - 0.44) * flatG); c = mix(c, vec3(0.055, 0.135, 0.115), pud); c = mix(c, vec3(0.20, 0.36, 0.26), pud * ED(w - 0.66) * (1.0 - ED(w - 0.71)));
+    vec3 q = cel(wp, 1.7); float dt = EM(0.10 + 0.16 * fract(q.z * 7.0) - length(q.xy * vec2(1.0, 1.4))); c = mix(c, c * vec3(0.72, 0.86, 0.60), dt * (1.0 - pud) * step(0.55, q.z) * near0);`,
+  /* 1 salt flats: teal pools, wind strokes, starfish */ `
+    float w = blob(wp * 0.10 + 1.0), pud = ED(w - 0.48) * flatG; c = mix(c, vec3(0.86, 0.83, 0.72), ED(w - 0.40) * flatG); c = mix(c, vec3(0.10, 0.50, 0.50), pud); c = mix(c, vec3(0.32, 0.74, 0.70), pud * ED(w - 0.62) * (1.0 - ED(w - 0.655)));
+    vec3 q = cel(wp, 2.3); float st = EM(0.030 - abs(q.y - 0.10 * sin(q.x * 3.6 + q.z * 6.0))) * step(abs(q.x), 0.40 + 0.3 * q.z); c = mix(c, c * 0.84, st * (1.0 - pud) * near0);
+    vec3 r = cel(wp + 31.0, 7.0); float a = atan(r.y, r.x); float sf = EM(0.20 + 0.10 * cos(a * 5.0 + r.z * 9.0) - length(r.xy)); c = mix(c, vec3(0.80, 0.24, 0.13), sf * step(0.62, r.z) * (1.0 - pud) * near0);`,
+  /* 2 baked clay: big plates, ink cracks */ `
+    vec4 v = tn(wp * 0.016); float crk = smoothstep(0.075, 0.055, v.a) * flatG; c = mix(c, c * 0.42, crk * near1);
+    vec3 q = cel(wp, 2.6); float ck = EM(0.028 - sg(q.xy, vec2(-0.3, 0.1), vec2(0.0, -0.08))) + EM(0.028 - sg(q.xy, vec2(0.0, -0.08), vec2(0.28, 0.05))); c = mix(c, c * 0.62, clamp(ck, 0.0, 1.0) * step(0.45, q.z) * near0);
+    vec3 r = cel(wp + 17.0, 4.0); c = mix(c, c * 1.22, EM(0.14 + 0.2 * fract(r.z * 5.0) - length(r.xy * vec2(1.0, 1.5))) * step(0.6, r.z) * near0);`,
+  /* 3 meadow: tufts and flowers */ `
+    vec3 q = cel(wp, 1.5); c = mix(c, c * vec3(0.66, 0.84, 0.62), tuft(q) * step(0.35, q.z) * near0);
+    vec3 r = cel(wp + 13.0, 2.1); float a = atan(r.y, r.x), l = length(r.xy); vec3 fc = r.z > 0.86 ? vec3(1.0, 0.82, 0.22) : r.z > 0.72 ? vec3(1.0, 0.42, 0.68) : vec3(1.0, 0.95, 0.92);
+    float on = step(0.58, r.z) * near0 * flatG; c = mix(c, fc, EM(0.115 + 0.045 * cos(a * 5.0 + r.z * 20.0) - l) * on); c = mix(c, vec3(0.95, 0.55, 0.08), EM(0.045 - l) * on);`,
+  /* 4 dead earth: mud plates and pale ash */ `
+    vec4 v = tn(wp * 0.024); float w = blob(wp * 0.09 + 7.0), ash = ED(w - 0.34) * flatG; float crk = smoothstep(0.085, 0.060, v.a) * flatG; c = mix(c, c * 0.50, crk * (1.0 - ash) * near1);
+    c = mix(c, vec3(0.42, 0.37, 0.36), ash); c = mix(c, vec3(0.56, 0.50, 0.47), ash * ED(w - 0.50));
+    vec3 q = cel(wp, 1.9); c = mix(c, c * 0.72, tuft(q) * step(0.6, q.z) * near0);`,
   /* 5 nullspire plaza: tiles + light seams */ `
-    vec2 cell = wp / 4.0; vec2 f = abs(fract(cell) - 0.5); float seam = smoothstep(0.468, 0.482, max(f.x, f.y)); float id = fract(sin(dot(floor(cell), vec2(12.9, 78.2))) * 437.5);
-    c *= 0.84 + id * 0.24; c = mix(c, c * 0.42, seam); relief -= seam; gloss = 0.7;
+    vec2 cell = wp / 4.0; vec2 f = abs(fract(cell) - 0.5); float seam = smoothstep(0.476, 0.482, max(f.x, f.y)); float id = fract(sin(dot(floor(cell), vec2(12.9, 78.2))) * 437.5);
+    c *= 0.86 + floor(id * 3.0) * 0.09; c = mix(c, c * 0.42, seam); c = mix(c, c * 1.35, ED(0.02 - abs(f.x + f.y - 0.72)) * step(0.7, id) * near0);
     vec2 g = abs(fract(wp / 24.0) - 0.5); float ln = smoothstep(0.4925, 0.4965, max(g.x, g.y)); float run = smoothstep(0.86, 1.0, sin((g.x > g.y ? wp.y : wp.x) * 0.11 - time * 1.6)); glowC += vec3(0.62, 0.36, 1.0) * ln * (0.55 + 2.6 * run);`,
   /* 6 lawn */ `
-    float bl = tn(wp * 0.7).g; c *= 0.86 + bl * 0.34; float mow = step(0.0, sin(wp.x * 1.4)); c *= 0.95 + mow * 0.10; relief += bl * 0.6 * near0;`,
-  /* 7 workshop concrete: trowel mottling, joints, stains, tyre marks */ `
-    c *= 0.86 + 0.26 * n2 + 0.10 * (n3 - 0.5); vec2 f = abs(fract((wp + vec2(0.0, 1.0)) / vec2(7.0, 5.5)) - 0.5) * vec2(7.0, 5.5); float j = smoothstep(0.045, 0.02, min(3.5 - f.x, 2.75 - f.y)); c *= 1.0 - 0.55 * j; relief -= j * 1.4;
-    float st = smoothstep(0.60, 0.78, tn(wp * 0.05 + 0.23).r) * 0.45 + smoothstep(2.2, 0.4, length(wp - vec2(-3.4, 3.2)) + n2 * 1.6) * 0.62; c *= 1.0 - st * 0.72; gloss = 0.30 + st * 0.9;
-    float crk = smoothstep(0.035, 0.0, tn(wp * 0.018 + 0.1).a) * smoothstep(0.5, 0.7, n1); c *= 1.0 - crk * 0.5;
-    float ty = smoothstep(0.26, 0.16, abs(abs(wp.x) - 1.5)) * smoothstep(1.0, 7.0, wp.y) * (0.5 + 0.5 * n3); c *= 1.0 - ty * 0.28;`,
+    c *= 0.94 + ED(sin(wp.x * 1.4)) * 0.10; vec3 q = cel(wp, 1.3); c = mix(c, c * 0.76, tuft(q) * step(0.4, q.z) * near0);
+    vec3 r = cel(wp + 13.0, 3.2); float l = length(r.xy), on = step(0.72, r.z) * near0; c = mix(c, vec3(1.0, 0.97, 0.92), EM(0.075 + 0.03 * cos(atan(r.y, r.x) * 6.0) - l) * on); c = mix(c, vec3(1.0, 0.72, 0.10), EM(0.032 - l) * on);`,
+  /* 7 workshop concrete: joints, one oil stain, tyre marks */ `
+    vec2 f = abs(fract((wp + vec2(0.0, 1.0)) / vec2(7.0, 5.5)) - 0.5) * vec2(7.0, 5.5); float j = ED(0.035 - min(3.5 - f.x, 2.75 - f.y)); c *= 1.0 - 0.45 * j;
+    float st = ED(1.35 + 0.35 * blob(wp * 1.4) - length(wp - vec2(-3.4, 3.2))); c *= 1.0 - st * 0.55; gloss = st * 0.8;
+    float ty = ED(0.17 - abs(abs(wp.x) - 1.5)) * smoothstep(1.0, 7.0, wp.y) * step(0.35, fract(wp.y * 1.6 + step(0.0, abs(wp.x) - 1.5) * 0.5)); c *= 1.0 - ty * 0.22;
+    vec3 q = cel(wp, 3.4); c = mix(c, c * 0.80, EM(0.024 - sg(q.xy, vec2(-0.3, 0.0), vec2(0.25, 0.12))) * step(0.72, q.z));`,
+  /* 8 lost post: faded floorboards of the old sorting hall, stamps and stray letters */ `
+    vec2 cb = vec2(wp.x / 1.1, wp.y / 5.5); cb.y += fract(sin(floor(cb.x) * 12.9) * 437.5); float id = fract(sin(dot(floor(cb), vec2(12.9, 78.2))) * 437.5); vec2 f = 0.5 - abs(fract(cb) - 0.5); float bd = ED(blob(wp * 0.07 + 2.0) + 0.25) * flatG;
+    c = mix(c, vec3(0.36, 0.26, 0.40) * (0.86 + floor(id * 3.0) * 0.12) * mix(1.0, 0.45, max(EM((0.035 - f.x) * 1.1), EM((0.010 - f.y) * 5.5)) * near1), bd);
+    vec3 q = cel(wp + 5.0, 3.6); vec2 e = rot(q.xy, q.z * 40.0), u = abs(e); float env = min(0.42 - u.x, 0.27 - u.y); float on = step(0.60, q.z) * near0 * flatG; c = mix(c, vec3(0.10, 0.07, 0.14), EM(env + 0.03) * on); c = mix(c, vec3(0.93, 0.87, 0.74), EM(env) * on);
+    c = mix(c, vec3(0.55, 0.45, 0.45), EM(0.014 - abs(e.y - 0.27 + 0.62 * (0.42 - u.x))) * EM(env) * on); c = mix(c, vec3(0.86, 0.20, 0.18), EM(0.055 - length(e - vec2(0.0, 0.0))) * on);`,
 ];
+const GROUND = /* glsl */`
+#define ED(v) smoothstep(-fwidth(v) * 0.7 - 0.0001, fwidth(v) * 0.7 + 0.0001, v)
+float gPx = 0.02;
+#define EM(v) smoothstep(-gPx, gPx, v)
+float blob(vec2 p){ return 0.5 * sin(p.x * 2.0 + 1.9 * sin(p.y * 1.46 + 0.5)) + 0.5 * sin(p.y * 2.26 + 1.6 * sin(p.x * 1.22 + 2.1)); }
+float sg(vec2 p, vec2 a, vec2 b){ vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
+vec2 rot(vec2 p, float a){ float s = sin(a), k = cos(a); return vec2(p.x * k - p.y * s, p.x * s + p.y * k); }
+vec3 cel(vec2 p, float s){ p /= s; float h = fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); return vec3((fract(p) - 0.5 + (vec2(fract(h * 31.7), fract(h * 17.3)) - 0.5) * 0.5) * s, h); }
+float tuft(vec3 q){ float d = min(sg(q.xy, vec2(0.0), vec2(0.02, 0.24)), min(sg(q.xy, vec2(-0.05, 0.0), vec2(-0.15, 0.17)), sg(q.xy, vec2(0.05, 0.0), vec2(0.16, 0.16)))); return EM(0.026 - d); }
+`;
+
 export function terrainMaterial(L, { style = L.style, zones = [], vertexColors = true, color = 0xffffff, trail = true } = {}) {
   const m = new THREE.MeshToonMaterial({ gradientMap: toonGradient(), vertexColors, color });
   const zv = Array.from({ length: 8 }, (_, i) => { const z = zones[i]; return new THREE.Vector4(z?.x || 0, z?.z || 0, z ? z.r : -1, z ? (z.kind === 'boss' ? 1 : z.kind === 'camp' ? 0 : -1) : -1); });
   m.userData.zones = zv;
-  const full = gfx.terrain > 0;
-  m.defines = { RIM_K: '0.0', RIM_LO: '0.5', RIM_HI: '1.0', RELIEF: [1.1, 0.9, 0.35, 1.0, 1.1, 0.12, 0.6, 0.22][style].toFixed(2) };
+  m.defines = { RIM_K: '0.0', RIM_LO: '0.5', RIM_HI: '1.0' };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { tNoise: { value: noiseTexture() }, time: TIME, zoneV: { value: zv }, trailC: { value: col(L.trail) } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWN; varying vec3 vTW; ${trail ? 'attribute float aTrail; varying float vTrail;' : ''}`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>\nvWN = normalize(mat3(modelMatrix) * normal); vTW = (modelMatrix * vec4(position, 1.0)).xyz; ${trail ? 'vTrail = aTrail;' : ''}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D tNoise; uniform float time; uniform vec4 zoneV[8]; uniform vec3 trailC; varying vec3 vWN; varying vec3 vTW; ${trail ? 'varying float vTrail;' : ''}\nvec4 tn(vec2 p){ return texture2D(tNoise, p); }\nfloat gRelief = 0.0; float gGloss = 0.0; vec3 gGlow = vec3(0.0);`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D tNoise; uniform float time; uniform vec4 zoneV[8]; uniform vec3 trailC; varying vec3 vWN; varying vec3 vTW; ${trail ? 'varying float vTrail;' : ''}\nvec4 tn(vec2 p){ return texture2D(tNoise, p); }\n${GROUND}\nfloat gGloss = 0.0; vec3 gGlow = vec3(0.0);`)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
       {
-        vec2 wp = vTW.xz; float eye = length(vTW - cameraPosition); float near0 = 1.0 - smoothstep(14.0, 42.0, eye), near1 = 1.0 - smoothstep(50.0, 150.0, eye);
-        float slope = smoothstep(0.86, 0.62, normalize(vWN).y);
-        float n1 = tn(wp * 0.0105).r, n2 = tn(wp * 0.047 + 0.31).g, n3 = tn(wp * 0.29).g; float relief = 0.0, gloss = 0.0; vec3 glowC = vec3(0.0);
-        vec3 c = diffuseColor.rgb; c *= 0.80 + 0.40 * n1; c *= 0.88 + 0.24 * n2;
-        ${full ? STYLE[style] || '' : ''}
-        // exposed rock on steep ground: strata that follow height
-        float strata = tn(vec2(vTW.y * 0.11 + n2 * 0.05, wp.x * 0.006 + wp.y * 0.006)).g; c = mix(c, c * mix(vec3(0.50, 0.46, 0.50), vec3(1.12, 1.04, 0.98), smoothstep(0.35, 0.68, strata)), slope * 0.85); relief += strata * slope * 1.2;
-        ${trail ? `float tr = smoothstep(0.38, 0.62, vTrail + (n2 - 0.5) * 0.55 + (n3 - 0.5) * 0.25); c = mix(c, trailC * (0.80 + 0.36 * n3) * (0.86 + 0.28 * n1), tr * 0.72); relief *= 1.0 - tr * 0.6; gloss *= 1.0 - tr; relief += (n3 - 0.5) * tr * 0.8 * near0;` : ''}
+        vec2 wp = vTW.xz; gPx = 0.4 * length(fwidth(wp)) + 0.001; float eye = length(vTW - cameraPosition); float near0 = 1.0 - smoothstep(14.0, 42.0, eye), near1 = 1.0 - smoothstep(50.0, 150.0, eye);
+        float up = normalize(vWN).y, slope = ED(0.80 - up + 0.05 * blob(wp * 0.6)), flatG = 1.0 - slope, gloss = 0.0; vec3 glowC = vec3(0.0);
+        vec3 c = diffuseColor.rgb; ${style === 7 ? '' : 'c *= mix(0.90, 1.05, ED(blob(wp * 0.085) - 0.12)); c *= 1.0 + 0.11 * ED(blob(wp * 0.19 + 9.0) - 0.50) * near1;'}
+        ${STYLE[style] || ''}
+        // steep ground: layered rock in two flat tones
+        float ly = sin(vTW.y * 1.9 + blob(wp * 0.12) * 1.3); c = mix(c, diffuseColor.rgb * mix(vec3(0.62, 0.56, 0.62), vec3(0.88, 0.80, 0.78), ED(ly)), slope);
+        ${trail ? `float te = vTrail - 0.5 + 0.13 * blob(wp * 0.55), tr = ED(te); c = mix(c, trailC * mix(0.92, 1.06, ED(blob(wp * 0.3 + 3.0))), tr); c *= 1.0 - 0.34 * (1.0 - smoothstep(0.0, 0.05, abs(te + 0.03))) * near1; gloss *= 1.0 - tr;
+        vec3 pb = cel(wp + 3.0, 1.9); c = mix(c, c * 0.80, tr * step(0.5, pb.z) * near0 * EM(0.07 + 0.09 * fract(pb.z * 9.0) - length(pb.xy * vec2(1.0, 1.5))));` : ''}
         // encounter boundaries: crisp animated ground markings
         for (int i = 0; i < 8; i++) { vec4 z = zoneV[i]; if (z.w < -0.5) continue; vec2 q = wp - z.xy; float dz = abs(length(q) - z.z); if (dz > 1.2) continue;
           float aa = 0.02 + eye * 0.0022; float ln = smoothstep(0.07 + aa, 0.07, dz) + 0.5 * smoothstep(0.03 + aa, 0.03, abs(dz - 0.38)); float a = atan(q.y, q.x); ln *= smoothstep(-0.55, -0.35, sin(a * (z.w > 0.5 ? 44.0 : 26.0) + time * (z.w > 0.5 ? 1.2 : -0.5)));
           glowC += (z.w > 0.5 ? vec3(1.5, 0.10, 0.16) : vec3(1.25, 0.62, 0.10)) * ln * 0.9; }
-        diffuseColor.rgb = c; gRelief = RELIEF; gGloss = gloss; gGlow = glowC;
-      }`)
-      .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
-      { // surface relief: world-space gradient of the detail noise (smooth, unlike screen-space derivatives)
-        vec2 wp = vTW.xz; float eye = length(vTW - cameraPosition), k0 = 1.0 - smoothstep(12.0, 40.0, eye), k1 = 1.0 - smoothstep(60.0, 170.0, eye);
-        float a0 = tn(wp * 0.21).g, b0 = tn(wp * 0.052 + 0.31).g;
-        vec2 gA = vec2(tn(wp * 0.21 + vec2(0.012, 0.0)).g - a0, tn(wp * 0.21 + vec2(0.0, 0.012)).g - a0) * 1.5 * k0;
-        vec2 gB = vec2(tn(wp * 0.052 + 0.31 + vec2(0.010, 0.0)).g - b0, tn(wp * 0.052 + 0.31 + vec2(0.0, 0.010)).g - b0) * 1.5 * k1;
-        normal = normalize(normal - (viewMatrix * vec4(gA.x + gB.x, 0.0, gA.y + gB.y, 0.0)).xyz * gRelief);
+        diffuseColor.rgb = c; gGloss = gloss; gGlow = glowC;
       }`)
       .replace('#include <opaque_fragment>', /* glsl */`
       #if NUM_DIR_LIGHTS > 0
@@ -302,7 +312,7 @@ export function terrainMaterial(L, { style = L.style, zones = [], vertexColors =
       outgoingLight += gGlow;
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `terrain${style}${full ? 1 : 0}${trail ? 1 : 0}`;
+  m.customProgramCacheKey = () => `terrain${style}${trail ? 1 : 0}`;
   return m;
 }
 
@@ -332,7 +342,7 @@ export function makeGrass(L, field, count) {
   geo.instanceCount = count;
   const m = new THREE.MeshToonMaterial({ gradientMap: toonGradient(), side: THREE.DoubleSide });
   m.defines = { RIM_K: '0.0', RIM_LO: '0.5', RIM_HI: '1.0' };
-  const uni = { tField: { value: field.tex }, tNoise: { value: noiseTexture() }, G: { value: new THREE.Vector4(area, field.size, gr.h, gr.density) }, G2: { value: new THREE.Vector4(gr.w, gr.bend, 0, 0) }, center: { value: new THREE.Vector2() }, rootC: { value: col(gr.root) }, tipC: { value: col(gr.tip) }, time: TIME };
+  const uni = { tField: { value: field.tex }, tNoise: { value: noiseTexture() }, G: { value: new THREE.Vector4(area, field.size, gr.h * 0.92, gr.density * 0.62) }, G2: { value: new THREE.Vector4(gr.w * 1.9, gr.bend, 0, 0) }, center: { value: new THREE.Vector2() }, rootC: { value: col(gr.root) }, tipC: { value: col(gr.tip) }, time: TIME };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
@@ -354,7 +364,7 @@ export function makeGrass(L, field, count) {
         vGr = vec3(t, patchN, smoothstep(0.35, 0.75, gust));`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGr; uniform vec3 rootC, tipC;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(rootC * 0.62, mix(tipC, rootC, 0.42 * vGr.y), smoothstep(0.0, 1.0, vGr.x)) * (0.86 + 0.30 * vGr.z * vGr.x);')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(mix(rootC, tipC, 0.18) * 0.9, mix(tipC, rootC, 0.30 * step(0.5, vGr.y)), smoothstep(0.46, 0.50, vGr.x));')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       .replace('#include <opaque_fragment>', /* glsl */`
       #if NUM_DIR_LIGHTS > 0

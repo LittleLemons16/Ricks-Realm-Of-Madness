@@ -368,13 +368,13 @@ export class UI {
     this.$('quest-log').innerHTML = STORY.map((ch, i) => {
       const done = i < save.story.chapter || (save.story.complete && i === STORY.length - 1);
       return `<div class="qlog ${done ? 'done' : ''} ${i === save.story.chapter ? 'cur' : ''}"><b>${esc(ch.title)}</b> ${done ? '✓' : i === save.story.chapter ? '◀ current' : ''}<p class="muted small">${esc(ch.intro)}</p></div>`;
-    }).join('') + `<p class="muted">Spire Keys: ${save.story.keycards.length}/4 · Allies rescued: ${save.story.rescued.length}/3 · Deaths: ${save.stats.deaths} · Best endless depth: ${save.stats.bestDepth}</p><button class="focusable" data-cmd="back">Back</button>`;
+    }).join('') + `<p class="muted">Spire Keys: ${Math.min(4, save.story.keycards.length)}/4 · Allies rescued: ${save.story.rescued.length}/3 · Deaths: ${save.stats.deaths} · Best endless depth: ${save.stats.bestDepth}</p><button class="focusable" data-cmd="back">Back</button>`;
   }
   render_phoenix(d) {
     if (!d) return;
     this.$('phoenix-stats').innerHTML = `<div class="kv"><span>Depth reached</span><b>${d.depth}</b></div><div class="kv"><span>Enemies defeated</span><b>${d.kills}</b></div><div class="kv"><span>Glints collected (kept)</span><b>${d.glints}</b></div><div class="kv"><span>Star Seeds collected (kept)</span><b>${d.starSeeds}</b></div><div class="kv"><span>Run items lost</span><b>${d.lost}</b></div>`;
   }
-  render_victory() {}
+  render_victory() { const [t, p] = this.victoryText || STORY[STORY.length - 1].end; this.$('victory-title').innerHTML = withIcons(`🏆 ${esc(t)} 🏆`); this.$('victory-text').textContent = p; }
 
   /* ---------------- HUD ---------------- */
   show(el, on) { const e = typeof el === 'string' ? this.$(el) : el; e.classList.toggle('hidden', !on); }

@@ -58,6 +58,8 @@ export class SaveManager {
       if (!(s.settings && s.settings.soloDefault)) { out.settings.bots = 0; out.settings.soloDefault = true; }
       if (s.level === undefined) { const l = levelFromXp((s.stats?.kills || 0) * 9); out.level = l.level; out.xp = l.xp; }
       if ((s.settings?.uiv || 0) < 2) { out.settings.uiv = 2; out.settings.hudScale = 0.8; out.settings.crosshairSize = 1; if (out.settings.fov === 62) out.settings.fov = 72; }
+      // the story grew: a save that had finished it carries on with the first new chapter
+      if (out.story.complete && out.story.chapter < STORY.length - 1) { out.story.chapter++; out.story.complete = false; }
       return this.finish(out);
     } catch (e) { return this.finish(d); }
   }
@@ -496,7 +498,7 @@ class Game {
     const w = this.world, a = w.bossArena;
     const at = boss?.parts?.[0]?.pos?.clone() || a.pos.clone();
     at.y = w.heightAt(at.x, at.z);
-    this.ui.announce('REALM BOSS DEFEATED!', this.run.mode === 'story' ? 'Grab the Spire Key' : this.run.mode === 'bounty' ? 'Bounty complete — take the exit rift to collect' : 'Rift Compass charged — go deeper or bank your loot');
+    this.ui.announce('REALM BOSS DEFEATED!', this.run.mode === 'story' ? (STORY[this.run.chapter].post ? (STORY[this.run.chapter].keycard ? 'Grab the postmark' : 'The letter is yours') : STORY[this.run.chapter].keycard ? 'Grab the Spire Key' : 'The spire goes quiet') : this.run.mode === 'bounty' ? 'Bounty complete — take the exit rift to collect' : 'Rift Compass charged — go deeper or bank your loot');
     this.audio.play('victory');
     this.shake(1.2, at); this.cinema.bossKill(at.clone().add(new THREE.Vector3(0, 2, 0)));
     // shared loot: every peer rolls its own boss drop
@@ -516,7 +518,7 @@ class Game {
     if (this.run.mode === 'story') {
       const ch = STORY[this.run.chapter];
       if (ch.keycard) w.spawnPickup('keycard', at.clone().add(new THREE.Vector3(0, 1, 0)), 1);
-      else { this.quests.onBossDefeated(this.run); setTimeout(() => this.state === 'play' && this.ui.openScreen('victory'), 3500); }
+      else { this.quests.onBossDefeated(this.run); this.ui.victoryText = ch.end; setTimeout(() => this.state === 'play' && this.ui.openScreen('victory'), 3500); }
     }
     w.openExitPortal(a.pos.clone().add(new THREE.Vector3(0, 0, -6)));
     const exit = w.interactables.find((i) => i.id === 'exitportal');
@@ -561,7 +563,7 @@ class Game {
       this.quests.onBossDefeated(this.run);
       this.audio.play('keycard');
       const ch = STORY[this.run.chapter];
-      this.ui.announce(`${ch.keycard} acquired!`, `${s.story.keycards.length}/4 Spire Keys — head home to continue`);
+      this.ui.announce(`${ch.keycard} acquired!`, ch.post ? 'Head home to continue' : `${this.quests.keys}/4 Spire Keys — head home to continue`);
     }
     this.save.saveSoon();
   }

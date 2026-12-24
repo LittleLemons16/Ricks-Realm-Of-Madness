@@ -9,8 +9,8 @@ import { clamp, damp } from './models.js';
 
 /* Heroes, armour and most weapons share their id with their sculpt; these are the ones that do not. */
 const CREW = ['wren', 'tumbler', 'kestra', 'ossian', 'tarn', 'barnaby'];
-const FOES = { brinewarden: 'foe_brinewarden', bogmaw: 'foe_bogmaw', kilnling: 'foe_kilnling', hoarfang: 'foe_hoarfang', sporeling: 'foe_sporeling' };
-const BOSSES = { brine: 'boss_brine', emberwing: 'crew_ossian_ember', grinder: 'boss_grinder', auctioneer: 'boss_auctioneer', nullbot: 'crew_tumbler_null', carillon: 'boss_carillon' };
+const FOES = { brinewarden: 'foe_brinewarden', bogmaw: 'foe_bogmaw', kilnling: 'foe_kilnling', hoarfang: 'foe_hoarfang', sporeling: 'foe_sporeling', foldling: 'foe_foldling', mislaid: 'foe_mislaid', blotter: 'foe_blotter' };
+const BOSSES = { brine: 'boss_brine', emberwing: 'crew_ossian_ember', grinder: 'boss_grinder', auctioneer: 'boss_auctioneer', nullbot: 'crew_tumbler_null', carillon: 'boss_carillon', postmaster: 'boss_postmaster' };
 
 const rigOf = (id, fallback) => {
   const rig = makeRig(hasModel(id) ? id : fallback), h = rig.dims.height, sims = [];
@@ -87,7 +87,7 @@ function simulate(rig, b, t, dt, M, scale) {
       r.x = rest.x + v.ox; r.z = rest.z + v.oz;
     } else if (c.wing) {
       s.fly = damp(s.fly, Math.abs(b.armL.rotation.z) > 0.55 && b.armL.rotation.x > -2 ? 1 : 0, 7, dt);
-      const beat = Math.sin(t * (4 + s.fly * 7)), open = s.fly;
+      const open = c.always ? 1 : s.fly, beat = Math.sin(t * (4 + open * 7));
       r.y = rest.y + c.wing * (0.62 * (1 - open) + 0.02 * beat + open * (0.10 + beat * 0.34)); r.z = rest.z + c.wing * open * (0.16 + beat * 0.22); r.x = rest.x + clamp(s.f, 0, 10) * 0.02;
     } else if (c.spin) r[c.axis || 'z'] += c.spin * dt;
   }

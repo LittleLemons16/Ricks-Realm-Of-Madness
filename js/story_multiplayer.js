@@ -340,8 +340,16 @@ export const STORY = [
     intro: 'The great bell of the Chime Gardens cracked, lost its tune and pulled itself off its tower to go and find it. It swallowed the third key along the way. Ring its own song back to it, if you can keep up.' },
   { id: 'ch4', title: 'Chapter 4 — Too Deep', dim: 'kiln', boss: 'grinder', keycard: 'Copper Spire Key',
     intro: 'Foreman Grubb is drilling for the fire under Kiln Hollow, and the clay folk who live on it have started to go cold. The last key hangs on his belt. He is six metres up, inside the drill.' },
-  { id: 'ch5', title: 'Finale — Return to Sender', dim: 'nullspire', boss: 'nullbot', cells: ['ossian', 'tarn', 'barnaby'], requires: 4,
-    intro: 'Four keys, one door. Years ago Wren copied Tumbler\'s mind as a spare, then forgot it was running. It has been alone in the spire ever since, folding realms shut to keep them safe. Free Ossian, Old Tarn and Barnaby, and talk Null down the hard way.' },
+  { id: 'ch5', title: 'Chapter 5 — Return to Sender', dim: 'nullspire', boss: 'nullbot', cells: ['ossian', 'tarn', 'barnaby'], requires: 4,
+    intro: 'Four keys, one door. Years ago Wren copied Tumbler\'s mind as a spare, then forgot it was running. It has been alone in the spire ever since, folding realms shut to keep them safe. Free Ossian, Old Tarn and Barnaby, and talk Null down the hard way.',
+    end: ['Null Is at Rest', 'The spire is quiet, your friends are home and the realms are unfolding again. But this morning there was post on the mat, and nobody in the Yard has had post for eleven years. Chapter 6 is open.'] },
+  { id: 'ch6', title: 'Chapter 6 — Signed For', dim: 'ashfall', boss: 'auctioneer2', keycard: 'Torn Postmark', post: true,
+    intro: 'The parcel on the mat is addressed to Wren, in Wren\'s own handwriting, and it has been opened. The half of the postmark that is left says Ashfall. Someone out there is reading other people\'s mail, and he has taken his mask off to do it.' },
+  { id: 'ch7', title: 'Chapter 7 — Dead Letters', dim: 'lostpost', boss: 'brine2', keycard: 'Whole Postmark', post: true,
+    intro: 'Put the postmark back together and it spells out a place that is on no map: the Lost Post, where everything that never arrived is still waiting. Captain Brine has been hired to guard the front counter. She is paid by the hour and would like this to take all day.' },
+  { id: 'ch8', title: 'Finale — Final Notice', dim: 'lostpost', boss: 'postmaster', post: true,
+    intro: 'Years before anyone listened, Null wrote a letter asking to be switched off. It never arrived. Postmaster Stilt has it on a shelf, along with every other letter in the realms, because nobody filled in the right form. Go and get it.',
+    end: ['Every Letter Delivered', 'Null\'s letter was read out loud in the Yard. It did not ask for much: company, and a lantern of its own. There is a violet one by the gate now, and it has not gone out since. Endless Runs remain for the truly mad.'] },
 ];
 
 /** Repeatable side bounties: unlocked by player level, each a fixed dimension + boss with big rewards. */
@@ -354,6 +362,7 @@ export const BOUNTIES = [
   { id: 'b6', title: 'Night Shift', dim: 'kiln', boss: 'grinder2', minLevel: 18, glints: 1000, seeds: 2, intro: 'Grubb found a second boiler. Nobody in Kiln Hollow has slept since.' },
   { id: 'b7', title: 'Squatters', dim: 'nullspire', boss: 'brine2', minLevel: 22, glints: 1300, seeds: 2, intro: 'The Tide Guard has moved into the empty spire and started pulling levers. Please stop them pulling levers.' },
   { id: 'b8', title: 'Last Lantern Out', dim: 'chime', boss: 'grinder2', minLevel: 26, glints: 1800, seeds: 3, intro: 'Every grudge the Yard ever earned has turned up in one garden on one evening. Finish it.' },
+  { id: 'b9', title: 'Second Class', dim: 'lostpost', boss: 'postmaster2', minLevel: 30, glints: 2300, seeds: 3, intro: 'Stilt has reopened the counter and is charging interest on eleven years of storage. Explain to him, firmly, that you are not paying.' },
 ];
 
 export class QuestManager {
@@ -362,12 +371,14 @@ export class QuestManager {
   currentChapterIndex() { return Math.min(this.progress.chapter, STORY.length - 1); }
   chapter(i = this.currentChapterIndex()) { return STORY[i]; }
   isComplete() { return !!this.progress.complete; }
+  /** Spire Keys only; the postmarks of the later chapters do not count towards the four. */
+  get keys() { return Math.min(4, this.progress.keycards.length); }
   /** Builds the tracker: title + objective lines (done flags). */
   tracker() {
     const g = this.game, run = g.run, prog = this.progress;
     if (!run.active) {
-      if (prog.complete) return { title: 'Every Lantern Lit', lines: [{ text: 'Story complete — Endless runs await', done: true }, { text: `Spire Keys ${prog.keycards.length}/4`, done: true }] };
-      const ch = this.chapter();
+      if (prog.complete) return { title: 'Every Lantern Lit', lines: [{ text: 'Story complete — Endless runs await', done: true }, { text: `Spire Keys ${this.keys}/4`, done: true }] };
+      const ch = this.chapter(); if (ch.post) return { title: ch.title, lines: [{ text: 'Use the Rift Console in the Lantern Yard', done: false }, { text: `Letters to deliver: ${STORY.length - prog.chapter}`, done: false }] };
       return { title: ch.title, lines: [{ text: 'Use the Rift Console in the Lantern Yard', done: false }, { text: `Spire Keys: ${prog.keycards.length}/4`, done: prog.keycards.length >= 4 }, { text: `Allies rescued: ${prog.rescued.length}/3`, done: prog.rescued.length >= 3 }] };
     }
     const w = g.world;
@@ -384,7 +395,7 @@ export class QuestManager {
     if (run.mode === 'story') {
       const ch = STORY[run.chapter];
       if (ch.keycard) lines.push({ text: `Collect the ${ch.keycard}`, done: run.keycardCollected });
-      else lines.push({ text: 'Shut down Null', done: run.bossDefeated });
+      else lines.push({ text: ch.boss === 'nullbot' ? 'Shut down Null' : 'Recover the letter', done: run.bossDefeated });
       return { title: ch.title, lines };
     }
     lines.push({ text: 'Charge the Rift Compass & go deeper', done: run.bossDefeated });
@@ -395,7 +406,7 @@ export class QuestManager {
     const prog = this.progress;
     if (run.mode !== 'story') return;
     const ch = STORY[run.chapter];
-    if (ch.keycard && !prog.keycards.includes(ch.id)) { prog.keycards.push(ch.id); }
+    if (ch.keycard && !ch.post && !prog.keycards.includes(ch.id)) { prog.keycards.push(ch.id); }
     if (run.chapter === STORY.length - 1) prog.complete = true;
     prog.chapter = Math.max(prog.chapter, Math.min(STORY.length - 1, run.chapter + 1));
     if (prog.complete) prog.chapter = STORY.length - 1;
@@ -467,7 +478,7 @@ export class RunManager {
     const d = this.active ? this.depth : 1;
     // gentle on-ramp: the first chapter is easy and each one after ramps up; endless mode starts mild and grows with depth
     const chapterBoost = this.mode === 'story' ? this.chapter * 0.2 : this.mode === 'bounty' ? BOUNTIES[this.chapter].minLevel * 0.045 : 0;
-    const ease = this.mode === 'story' ? [0.7, 0.85, 0.95, 1.05, 1.15][Math.min(4, this.chapter)] : this.mode === 'bounty' ? 0.95 : Math.min(1, 0.8 + (d - 1) * 0.07);
+    const ease = this.mode === 'story' ? [0.7, 0.85, 0.95, 1.05, 1.15, 1.0, 0.95, 1.05][Math.min(7, this.chapter)] : this.mode === 'bounty' ? 0.95 : Math.min(1, 0.8 + (d - 1) * 0.07);
     return { hp: ease * (1 + (d - 1) * 0.16 + chapterBoost) * (1 + (partySize - 1) * 0.45), dmg: Math.min(1, ease + 0.1) * (1 + (d - 1) * 0.1 + chapterBoost * 0.5) };
   }
 }

@@ -22,6 +22,14 @@ Object.assign(ENEMY_TYPES, {
   hoarfang_champ: { name: 'Hoarfang Chieftain', rig: 'hoarfang', scale: 1.3, hp: 260, speed: 5.8, dmg: 34, ai: 'brute', radius: 1.0, range: 3.3, rate: 1.15, windup: 0.4, tint: 0x80c8ff, late: 2, drops: { glints: [16, 28], health: 0.25, parts: 0.35 } },
   sporeling_frenzy: { name: 'Sporeling Swarm', rig: 'sporeling', scale: 1.1, hp: 45, speed: 9, dmg: 10, ai: 'swarm', radius: 0.5, range: 1.9, rate: 0.6, windup: 0.15, tint: 0xff80c0, late: 1, drops: { glints: [3, 7], health: 0.1 } },
 });
+// the residents of the Lost Post; they only turn up there (post: true)
+Object.assign(ENEMY_TYPES, {
+  foldling: { name: 'Foldling', hp: 38, speed: 7.4, dmg: 9, ai: 'swarm', radius: 0.45, range: 2.0, rate: 0.8, windup: 0.22, post: true, lines: ['Do not bend!', 'Par avion!', 'You never wrote back!'], drops: { glints: [2, 5], health: 0.08 } },
+  mislaid: { name: 'Mislaid Parcel', hp: 150, speed: 4.6, dmg: 22, ai: 'brute', radius: 0.8, range: 2.6, rate: 1.4, windup: 0.5, post: true, lines: ['This way up!', 'FRAGILE!', 'Sorry we missed you!'], drops: { glints: [8, 15], health: 0.2, parts: 0.5 } },
+  blotter: { name: 'Blotter', hp: 74, speed: 4.0, dmg: 13, ai: 'thrower', radius: 0.55, range: 14, rate: 1.7, projSpeed: 19, proj: 'ink', color: 0x5a5af0, post: true, drops: { glints: [4, 9], parts: 0.3, health: 0.1 } },
+  foldling_express: { name: 'Express Foldling', rig: 'foldling', scale: 1.3, hp: 70, speed: 9.4, dmg: 13, ai: 'swarm', radius: 0.55, range: 2.2, rate: 0.6, windup: 0.16, tint: 0xffb0b0, late: 1, post: true, lines: ['Next day, guaranteed!', 'Express!'], drops: { glints: [5, 10], health: 0.1 } },
+  mislaid_heavy: { name: 'Oversize Parcel', rig: 'mislaid', scale: 1.4, hp: 320, speed: 4.4, dmg: 33, ai: 'brute', radius: 1.1, range: 3.3, rate: 1.4, windup: 0.55, tint: 0xffd890, late: 2, post: true, lines: ['Two person lift!', 'Heavy goods!'], drops: { glints: [16, 28], health: 0.3, parts: 0.7 } },
+});
 export const ENEMY_IDS = Object.keys(ENEMY_TYPES);
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -328,7 +336,8 @@ export class Enemy {
       this.game.combat.applyDamage(t, this.outDmg(), { source: this, knock: { x: _v1.x * 1.5, y: 3, z: _v1.z * 1.5 } });
       this.game.audio.play('hit', { pos: this.pos, vol: 0.7 });
     }
-    if (d.ai === 'swarm' && Math.random() < 0.15) this.game.say(['Mulch! Mulch!', 'So many of us!', 'Into the jar!'][Math.floor(Math.random() * 3)], this, '#5aa9e0');
+    const talk = d.lines || (d.ai === 'swarm' ? ['Mulch! Mulch!', 'So many of us!', 'Into the jar!'] : null);
+    if (talk && Math.random() < 0.15) this.game.say(talk[Math.floor(Math.random() * talk.length)], this, d.post ? '#ffb0a0' : '#5aa9e0');
   }
   outDmg() { return this.dmg * (this.st.shrinkT > 0 ? 0.5 : 1); }
   muzzle() { return new THREE.Vector3(this.pos.x + Math.sin(this.yaw) * 0.6, this.pos.y + this.height * 0.62, this.pos.z + Math.cos(this.yaw) * 0.6); }
@@ -348,9 +357,9 @@ export class Enemy {
     const to = t.pos.clone();
     const flat = Math.hypot(to.x - from.x, to.z - from.z);
     const time = Math.max(0.5, flat / this.def.projSpeed);
-    const g = 14;
+    const g = 14, d0 = this.def;
     const v = new THREE.Vector3((to.x - from.x) / time, (to.y + 0.8 - from.y + 0.5 * g * time * time) / time, (to.z - from.z) / time);
-    this.game.combat.spawnProjectile({ pos: from, vel: v, team: 'enemy', dmg: this.outDmg(), owner: this, kind: 'gear', gravity: g, life: time + 1, broadcast: true });
+    this.game.combat.spawnProjectile({ pos: from, vel: v, team: 'enemy', dmg: this.outDmg(), owner: this, kind: d0.proj || 'gear', color: d0.color, gravity: g, life: time + 1, broadcast: true });
     this.game.audio.play('throw', { pos: this.pos, vol: 0.5 });
     this.swingT = 0.25;
   }
@@ -446,6 +455,11 @@ export const BOSS_TYPES = {
     phases: [1, 0.66, 0.33], rhythmPhases: [1, 2], quotes: ['WHO STILL KNOWS THE TUNE?', 'AGAIN. LOUDER.', 'I REMEMBER... ALMOST...'],
   },
 };
+BOSS_TYPES.postmaster = {
+  name: 'Postmaster Stilt', title: 'Every letter is pending', hp: 3300,
+  parts: [{ model: 'postmaster', scale: 1.75, share: 1, radius: 0.9, name: 'Postmaster Stilt' }],
+  phases: [1, 0.6, 0.3], quotes: ['Have you got a ticket? Everybody needs a ticket.', 'Counter closed! All staff to the front!', 'RETURN! TO! SENDER!'], summons: [['foldling', 4], ['mislaid', 1]],
+};
 // harder rematch versions: same fighting patterns, more health, new lines and extra reinforcements
 Object.assign(BOSS_TYPES, {
   auctioneer2: { tint: 0xc090ff, scaleMul: 1.15, ...BOSS_TYPES.auctioneer, name: 'The Auctioneer, Unmasked', title: 'Everything must go', hp: 3900, variant: true, minDepth: 4,
@@ -456,6 +470,8 @@ Object.assign(BOSS_TYPES, {
     quotes: ['I bolted on a bigger boiler!', 'Double shift, lads!', 'She will blow, and I do not care!'], summons: [['kilnling_sapper', 3], ['kilnling', 3]] },
   carillon2: { tint: 0xff90e0, scaleMul: 1.15, ...BOSS_TYPES.carillon, name: 'The Carillon, Recast', title: 'Mended, and much louder', hp: 4500, variant: true, minDepth: 7,
     quotes: ['FROM THE TOP.', 'KEEP TIME!', 'FLAT. YOU ARE FLAT.'], summons: [['sporeling_frenzy', 5]] },
+  postmaster2: { tint: 0xffc0b0, scaleMul: 1.15, ...BOSS_TYPES.postmaster, name: 'Postmaster Stilt, Second Notice', title: 'Now with interest', hp: 4800, variant: true, minDepth: 8,
+    quotes: ['You again. Take a number.', 'Express delivery!', 'ADDRESS! UNKNOWN!'], summons: [['foldling_express', 4], ['mislaid_heavy', 1]] },
 });
 export const BOSS_IDS = Object.keys(BOSS_TYPES);
 
@@ -621,7 +637,7 @@ export class Boss {
       const dx = t.pos.x - part.pos.x, dz = t.pos.z - part.pos.z;
       part.yaw = dampAngle(part.yaw, Math.atan2(dx, dz), 4, dt);
       const dist = Math.max(0.001, Math.hypot(dx, dz)); // standing on top of the boss must not produce NaN
-      const pref = { emberwing: 12, brine: 13, grinder: 10, auctioneer: 8, nullbot: 11, carillon: 16 }[part.def.model] || 10;
+      const pref = { emberwing: 12, brine: 13, grinder: 10, auctioneer: 8, nullbot: 11, carillon: 16, postmaster: 7 }[part.def.model] || 10;
       if (part.dash) want = null;
       else if (dist > pref + 3) want = new THREE.Vector3(dx / dist, 0, dz / dist);
       else if (dist < pref - 4) want = new THREE.Vector3(-dx / dist, 0, -dz / dist);
@@ -632,7 +648,7 @@ export class Boss {
       part.pos.addScaledVector(part.dash.v, dt);
       if (part.dash.t <= 0) part.dash = null;
     } else if (want) {
-      const spd = { emberwing: 6, brine: 5, grinder: 3, auctioneer: 4.5, nullbot: 5.5, carillon: 2.5 }[part.def.model] || 4;
+      const spd = { emberwing: 6, brine: 5, grinder: 3, auctioneer: 4.5, nullbot: 5.5, carillon: 2.5, postmaster: 5 }[part.def.model] || 4;
       part.vel.x = damp(part.vel.x, want.x * spd, 3, dt); part.vel.z = damp(part.vel.z, want.z * spd, 3, dt);
       part.pos.x += part.vel.x * dt; part.pos.z += part.vel.z * dt;
     }
@@ -734,6 +750,18 @@ export class Boss {
       if (c === 'guards') { this.summon('brinewarden', 2); this.summon('sporeling', 2); this.game.say('Wake up!', part, '#6cff4c'); return 4; }
       if (c === 'sweep') { const b = part.yaw; this.sweep(part, 2.4, b + 1.3, b - 1.3, 38, 0x6cff4c, 1.6, new THREE.Vector3()); return 3.4; }
       if (c === 'storm') { for (let i = 0; i < 14; i++) this.circle(this.arenaPoint(0.95), 3.2, 1.3 + Math.random() * 0.8, 24, 0x6cff4c); this.circle(tp, 3.2, 1.2, 24, 0x6cff4c); return 3.6; }
+    }
+    if (model === 'postmaster') {
+      const c = this.pick(part, P === 0 ? ['stamp', 'letters', 'parcels'] : P === 1 ? ['stamp', 'letters', 'parcels', 'staff'] : ['stamp', 'letters', 'parcels', 'returned']), RED = 0xff4a3a, INK = 0x5a5af0;
+      // hop after someone and bring the date stamp down where they stood, twice or three times
+      if (c === 'stamp') { let k = 0; const hit = () => { const q = this.target(); if (this.dead || part.hp <= 0 || !q) return; const to = q.pos.clone(), v = to.clone().sub(part.pos).setY(0); part.dash = { t: 0.55, v: v.multiplyScalar(0.8 / 0.55) }; part.anim = 0.7; this.circle(to, 3.6, 0.85, 30, RED); this.later(() => !this.dead && this.shockwave(to, 11, 14, 11, RED), 860); if (++k < 2 + (P > 1 ? 1 : 0)) this.later(hit, 1100); }; hit(); return P > 1 ? 4.6 : 3.6; }
+      if (c === 'letters') { let k = 0; const fire = () => { if (this.dead || part.hp <= 0) return; this.volley(part, this.target(), 3 + P, 0.55, 21, 11, 0xfff0d8, 'letter'); if (++k < 3 + P) this.later(fire, 320); }; fire(); return 2.8; }
+      if (c === 'parcels') { for (let i = 0; i < 6 + P * 3; i++) this.circle(i < 2 ? tp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 0, (Math.random() - 0.5) * 4)) : this.arenaPoint(), 2.9, 1.3 + i * 0.09, 23, 0xffa040); this.game.audio.play('throw', { pos: part.pos }); return 3; }
+      if (c === 'staff') { this.summon('foldling', 3); this.summon('blotter', 1); this.game.say('Next, please!', part, '#ffb0a0'); return 3.8; }
+      if (c === 'returned') { // two waves of letters with gaps, then a long charge
+        const o = Math.random(); this.radial(part, 16, 13, 12, 0xfff0d8, 'letter', o); this.later(() => !this.dead && part.hp > 0 && this.radial(part, 16, 13, 12, INK, 'orb', o + 0.196), 600);
+        this.later(() => { const q = this.target(); if (this.dead || part.hp <= 0 || !q) return; const dir = q.pos.clone().sub(part.pos).setY(0).normalize(); this.line(part.pos.clone().setY(0), dir, 24, 3.2, 0.9, 28, RED); this.later(() => { if (!this.dead && part.hp > 0) part.dash = { t: 0.6, v: dir.multiplyScalar(36) }; }, 900); }, 1100); return 4.4;
+      }
     }
     if (model === 'carillon') {
       const c = this.pick(part, ['beams', 'spit', 'rings']);
@@ -925,7 +953,7 @@ export class EnemyManager {
     const run = this.game.run;
     const tier = !run?.active ? 0 : run.mode === 'story' ? Math.max(0, run.chapter - 1) : run.mode === 'bounty' ? 1 + Math.floor((run.bounty?.minLevel || 5) / 8) : Math.floor(((run.depth || 1) - 1) / 2);
     if (tier <= 0) return base;
-    const extra = Object.entries(ENEMY_TYPES).filter(([, d]) => d.late && d.late <= tier).map(([id, d]) => [id, 1.2 * tier / d.late]);
+    const extra = Object.entries(ENEMY_TYPES).filter(([, d]) => d.late && d.late <= tier && !!d.post === (dim?.id === 'lostpost')).map(([id, d]) => [id, 1.2 * Math.min(4, tier) / d.late]);
     return base.concat(extra);
   }
   spawnGroup(center, count, opts = {}) {
@@ -1035,5 +1063,5 @@ export class EnemyManager {
   }
 }
 function deathColors(type) {
-  return { brinewarden: [0x9cc5c9, 0x2b3f73, 0x6aff9a], bogmaw: [0x5a4630, 0x6f8a3a, 0xffb040], kilnling: [0xb86a40, 0xe0a060, 0xff7a30], hoarfang: [0xb4472e, 0x5c2015, 0xf0e6c8], sporeling: [0x6fc8f2, 0xbfe8ff, 0xffffff] }[type] || [0xffffff];
+  return { brinewarden: [0x9cc5c9, 0x2b3f73, 0x6aff9a], bogmaw: [0x5a4630, 0x6f8a3a, 0xffb040], kilnling: [0xb86a40, 0xe0a060, 0xff7a30], hoarfang: [0xb4472e, 0x5c2015, 0xf0e6c8], sporeling: [0x6fc8f2, 0xbfe8ff, 0xffffff], foldling: [0xf8eed8, 0xc8343a, 0x2f62b8], mislaid: [0xd09a58, 0xc8343a, 0xf8eed8], blotter: [0x3a3aa8, 0x24226a, 0x9ad6e4] }[type.split('_')[0]] || [0xffffff];
 }

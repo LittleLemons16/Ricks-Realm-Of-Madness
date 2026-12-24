@@ -271,6 +271,10 @@ export function buildEstate(w, L) {
   say('fish', -35, -33, 'Fish off the dock', ['You catch a boot. The boot looks disappointed.', 'Something nibbles, thinks about it, and writes you a rude bubble.', 'A fish! It hands you its business card and leaves.', 'You catch the pond\'s plug. You put it back quickly.'], 2.4);
   say('fire', FIRE.x, FIRE.z, 'Toast a marshmallow', ['Golden brown. Perfect. Do not mess with it.', 'It is on fire. That is how you know it is done.', 'Tarn says he has waited forty years for the right marshmallow.'], 3);
   say('scarecrow', 14.4, -26, 'Talk to the scarecrow', ['...', 'He is outstanding in his field.', 'You could swear he was facing the other way.'], 2.2);
+  if (w.game.save.data.story.complete) { // thanks for playing: Null got its lantern
+    const x = -10.5, z = 37; w.root.add(Object.assign(buildStatic('null_lantern', (p) => { p.add(G.cyl(0.42, 0.55, 0.3, 20), 0x4a4a68, { pos: [0, 0.15, 0] }); p.add(G.cyl(0.07, 0.09, 1.9, 12), 0x2c2a40, { pos: [0, 1.2, 0] }); p.add(G.cyl(0.34, 0.26, 0.12, 20), 0xc8d0e0, { pos: [0, 2.15, 0] }); p.glowAdd(G.sphere(0.27, 20, 14), 0xb49aff, { pos: [0, 2.48, 0] }); for (let i = 0; i < 4; i++) p.add(G.cyl(0.025, 0.025, 0.62, 8), 0xc8d0e0, { pos: [Math.sin(i * 1.571) * 0.3, 2.48, Math.cos(i * 1.571) * 0.3] }); p.add(G.cone(0.42, 0.34, 20), 0xc8d0e0, { pos: [0, 2.95, 0] }); p.add(G.sphere(0.07, 10, 8), 0xb49aff, { pos: [0, 3.16, 0] }); }), { name: 'null_lantern' })); w.root.children.at(-1).position.set(x, 0, z); w.addCollider(x, z, 0.5, 3, null, 0);
+    say('nulllantern', x, z, 'Say hello to Null', ['"It is warm here. I had not planned for warm."', '"Barnaby taught me a card game. I now owe him the spire."', '"I counted the realms last night. All present."', '"Thank you for the post."'], 2.4);
+  }
   w.estate = { sails, shine, fire: new THREE.Vector3(FIRE.x, 0, FIRE.z), smoke: 0, cull: 0 };
 }
 
