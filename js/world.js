@@ -81,7 +81,7 @@ export const DIMENSIONS = {
 export const DIMENSION_IDS = ['mire', 'saltglass', 'kiln', 'chime', 'ashfall'];
 
 /* Props that come from models/models.bin, with the colours of their splinters. */
-const SCULPTED = { crate: [0x8a6238, 0x6b4726, 0xffb040], barricade: [0x6f4f30, 0x5b6166, 0xffb040], cell: [0x30343a, 0xa87c3a, 0xff5a3a] };
+const SCULPTED = { crate: [0x8a6238, 0x6b4726, 0xffb040], barricade: [0x6f4f30, 0x9aa6b8, 0xffb040], cell: [0x4b5266, 0xe8b040, 0xff5a3a] };
 /** Prop gameplay stats. isDestructible drives selective destruction. */
 export const PROP_TYPES = {
   crate: { r: 0.95, h: 1.35, hp: 40, isDestructible: true, drops: { glints: [3, 8], parts: 0.45, health: 0.2 } },

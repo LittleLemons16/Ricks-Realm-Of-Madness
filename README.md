@@ -151,7 +151,7 @@ js/input.js              keyboard/mouse + touch (virtual stick, buttons) + gamep
 models/models.bin        every sculpted model (heroes, enemies, bosses, weapons, armor, gadgets, props), compressed,
                          three detail levels each; made by tools/bake
 js/assets.js             loads models.bin and builds posable rigs and static meshes from it
-js/heromat.js            the physically based surface shader those models use (skin, cloth, metal, fur...)
+js/heromat.js            the cartoon look those models use: flat colours in two hard tones, and ink outlines
 js/cast.js               which model each character, enemy, weapon and item uses; blinking, coat tails,
                          wings, springy parts and detail level by distance
 js/save_upgrade.js       brings saves from before the new cast up to date

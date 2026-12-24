@@ -3,12 +3,12 @@
 // edge wear, bone weights, simplification and detail levels.
 // =============================================================================
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
-import { Layer, mesh, rgb, mix, clamp, lerp, sstep, fbm, noise } from './sdf.mjs';
+import { Layer, mesh, rgb, clamp, sstep } from './sdf.mjs';
 export * from './sdf.mjs';
 await MeshoptSimplifier.ready; await MeshoptEncoder.ready;
-const { abs, max, min, sqrt, sin, cos, PI, hypot, round } = Math;
+const { abs, max, min, sqrt, sin, cos, hypot, round } = Math;
 
-/** Detail ids match the texture layers in js/heromat.js. */
+/** Kinds of surface, stored with each vertex. The cartoon shader only tells matt from shiny; the ids are kept for tools. */
 export const D = { none: 0, skin: 1, weave: 2, denim: 3, leather: 4, brushed: 5, cast: 6, grip: 7, hair: 8, hide: 9, flesh: 10, stone: 11, feather: 12, carbon: 13, fur: 14 };
 export const MAT = {
   skin: { r: 0.52, m: 0, d: D.skin }, cloth: { r: 0.86, m: 0, d: D.weave }, denim: { r: 0.88, m: 0, d: D.denim }, leather: { r: 0.5, m: 0, d: D.leather }, metal: { r: 0.34, m: 1, d: D.brushed }, dark: { r: 0.42, m: 0.9, d: D.brushed },
@@ -19,18 +19,8 @@ export const MAT = {
 export const L = (name, m, c, o = {}) => new Layer(name, { ...MAT[m], kind: m, c0: rgb(c), res: 0.005, tris: 1500, group: 'body', ...o });
 export const C = rgb;
 
-/** Hand-painted look: dirt gathers in cavities, edges catch light, colour drifts slightly. */
-function defaultPaint(l, p, n, s, c) {
-  const k = l.kind, cav = clamp(-s.cv, 0, 1), edge = clamp(s.cv, 0, 1), dr = fbm(p[0] * 9, p[1] * 9, p[2] * 9, 3);
-  if (k === 'metal' || k === 'dark' || k === 'gun' || k === 'paint' || k === 'chrome' || k === 'gold' || k === 'carbon') {
-    const wear = clamp(edge * 1.5 - 0.25 + dr * 0.55, 0, 1) * (l.wear ?? 1);
-    if (k === 'paint' || k === 'gun') { c = mix(c, k === 'paint' ? [0.42, 0.43, 0.45] : [0.36, 0.37, 0.4], wear * 0.72); s.m = lerp(s.m, 1, wear * 0.8); s.r = lerp(s.r, 0.34, wear * 0.6); } else c = mix(c, c.map((v) => min(1, v * 1.7 + 0.04)), wear * 0.6);
-    const g = cav * 0.62 + clamp(dr * 0.25, 0, 0.2); c = c.map((v) => v * (1 - g)); s.r = clamp(s.r + cav * 0.3 + dr * 0.05, 0.05, 1); s.x = wear;
-  } else if (k === 'hair') { const tt = s.t == null ? 1 : lerp(0.58, 1.12, sstep(0.05, 0.75, s.t)); c = c.map((v) => v * (1 - cav * 0.55) * (0.95 + dr * 0.12) * tt); }
-  else if (k === 'skin') { c = [c[0] * (1 - cav * 0.26), c[1] * (1 - cav * 0.42), c[2] * (1 - cav * 0.42)]; c = c.map((v) => v * (1 + dr * 0.05)); s.x = clamp(0.35 + edge * 0.5, 0, 1); }
-  else { c = c.map((v) => v * (1 - cav * 0.42) * (1 + dr * 0.10)); c = mix(c, c.map((v) => min(1, v * 1.35 + 0.02)), clamp(edge * 0.9 - 0.15, 0, 1) * (l.wear ?? 0.5)); }
-  return c;
-}
+/** Cartoon paint: flat colour, plus a drawn line where two fat shapes meet if the layer asks for it. */
+function defaultPaint(l, p, n, s, c) { return l.crease && s.cv < -l.crease ? c.map((v) => v * 0.42) : c; }
 
 export class Model {
   constructor(id, o = {}) { this.id = id; this.bones = o.bones || null; this.dims = o.dims || {}; this.layers = []; this.raw = []; this.o = o; }
@@ -46,9 +36,9 @@ export class Model {
       const t0 = Date.now(), M = mesh(l, l.o.res / q), n = M.pos.length / 3; if (!n) { console.warn('empty layer', this.id, l.name); return null; }
       const occ = this.layers.filter((o) => !o.o.glow && !o.o.noAO && (o.o.group === l.o.group || (l.o.sees || []).includes(o.o.group))), h = l.o.curv ?? l.o.res * 1.6, sc = l.o.ao ?? 0.16;
       // simplify first against position + normal, then shade only the vertices that survive
-      const col = new Float32Array(n * 3), tmp = [0, 0, 0]; for (let i = 0; i < n; i++) { l.colour(M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2], tmp); col.set(tmp, i * 3); }
+      const col = new Float32Array(n * 3), tmp = [0, 0, 0]; for (let i = 0; i < n; i++) { l.colour(M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2], tmp); col.set(l.o.pre && !l.o.glow ? l.o.pre([M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2]], [M.nor[i * 3], M.nor[i * 3 + 1], M.nor[i * 3 + 2]], {}, tmp.slice()) || tmp : tmp, i * 3); }
       const attr = new Float32Array(n * 6); for (let i = 0; i < n; i++) { attr.set(M.nor.subarray(i * 3, i * 3 + 3), i * 6); for (let k = 0; k < 3; k++) attr[i * 6 + 3 + k] = sqrt(col[i * 3 + k]); }
-      const nw = l.o.nw ?? 0.5, W = [nw, nw, nw, 0.7, 0.7, 0.7], simp = (idx, tris) => (idx.length <= tris * 3 ? idx : MeshoptSimplifier.simplifyWithAttributes(idx, M.pos, 3, attr, 6, W, null, tris * 3, 1, [])[0]);
+      const nw = l.o.nw ?? 0.5, W = [nw, nw, nw, 1.1, 1.1, 1.1], simp = (idx, tris) => (idx.length <= tris * 3 ? idx : MeshoptSimplifier.simplifyWithAttributes(idx, M.pos, 3, attr, 6, W, null, tris * 3, 1, [])[0]);
       const lods = [simp(M.idx, round(l.o.tris))]; lods.push(simp(lods[0], round(l.o.tris * (l.o.l1 ?? 0.36)))); lods.push(simp(lods[1], round(l.o.tris * (l.o.l2 ?? 0.11))));
       const map = new Int32Array(n).fill(-1), keep = []; for (const i of lods[0]) if (map[i] < 0) { map[i] = keep.length; keep.push(i); }
       const v = keep.length, R = { n: v, pos: new Float32Array(v * 3), nor: new Float32Array(v * 3), col: new Float32Array(v * 4), mat: new Float32Array(v * 4), si: new Uint8Array(v * 4), sw: new Float32Array(v * 4), lods: lods.map((x) => Uint32Array.from(x, (i) => map[i])) };
@@ -63,7 +53,7 @@ export class Model {
         }
         const s = { ao, cv, r: l.o.r, m: l.o.m, d: l.o.d, x: 0.5, n: N }; let c = [col[src * 3], col[src * 3 + 1], col[src * 3 + 2]];
         if (l.o.uv) { let best = 1e9, w = [0, 0], ww = [0, 0]; for (const op of l.ops) if (op.s?.uv) { const d = op.s.uv(...p, w); if (d < best) { best = d; ww = [w[0], w[1]]; } } s.u = ww[0]; s.t = ww[1]; }
-        if (!l.o.glow) { const u = l.o.uv ? s.u : null; if (l.o.pre) c = l.o.pre(p, N, s, c) || c; c = defaultPaint({ kind: l.o.kind, wear: l.o.wear }, p, N, s, c); if (u != null) s.x = clamp(u * 0.5 + 0.5, 0, 1); }
+        if (!l.o.glow) { const u = l.o.uv ? s.u : null; c = defaultPaint({ crease: l.o.crease }, p, N, s, c); if (u != null) s.x = clamp(u * 0.5 + 0.5, 0, 1); }
         if (l.o.paint) c = l.o.paint(p, N, s, c) || c;
         R.col.set([...c.map((x) => clamp(x, 0, l.o.glow ? 4 : 1)), s.ao], i * 4); R.mat.set([clamp(s.r, 0.03, 1), clamp(s.m, 0, 1), s.d, clamp(s.x, 0, 1)], i * 4);
         if (this.bones) this.weights(l.o.w, p, boneIds, R, i);

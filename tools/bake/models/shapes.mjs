@@ -1,7 +1,7 @@
 // Shared shape helpers for characters and machines.
-import { L, C, D, mix, clamp, lerp, sstep, noise, fbm, S, sph, ell, cap, box, cbox, cyl, rod, prism, tor, half, tube, strip, uni, sub, inter, off, shell, mir, flipX, move, scl, turn, plate, band, growBox, ring, barrel, extr } from '../kit.mjs';
-import { skeleton, humanModel, W, hands, handAt, trousers, boots, sleeve, face, eyes, brows, hair, folds, around, rnd, add } from '../human.mjs';
-const { sin, cos, PI, abs, max, min, hypot, atan2, sqrt } = Math;
+import { L, C, D, clamp, lerp, sstep, S, sph, ell, cap, box, cyl, half, tube, uni, inter, off, mir, scl, turn, barrel, extr } from '../kit.mjs';
+import { around, add } from '../human.mjs';
+const { sin, cos, PI, abs, max, min, hypot, atan2 } = Math;
 
 /** Smooth clothed torso; returned as a shape so coats, belts and armour can hug it. */
 export function torsoShape(r, o = {}) {
@@ -31,10 +31,12 @@ export function sidearm(m, r, col, accent, glowC, k = 1) {
   b.add(H(extr([[-0.08, 0.030], [0.25, 0.030], [0.29, 0.046], [0.28, 0.080], [0.20, 0.098], [-0.05, 0.100], [-0.09, 0.076]], 0.032, 0.008, [0, 0, 0], true))).cut(H(mir(box([0.032, 0.064, 0.09], [0.006, 0.010, 0.085], 0.004))), 0.002, C(0x08080a)).add(H(mir(box([0.031, 0.044, 0.18], [0.005, 0.010, 0.05], 0.003))), 0.002, C(accent)); d.add(H(box([0, -0.05, 0.015], [0.018, 0.062, 0.027], 0.012, [0.2, 0, 0]))).add(H(extr([[-0.05, 0.002], [0.16, 0.002], [0.19, 0.034], [-0.06, 0.034]], 0.023, 0.005, [0, 0, 0], true)), 0.002).add(H(barrel([[0.020, 0.27], [0.020, 0.36], [0.030, 0.365], [0.030, 0.415], [0.025, 0.422]], [0, 0.062, 0], 0.001)), 0).cut(H(cyl([0, 0.062, 0.42], 0.018, 0.03, 0.002, Z)), 0.001).add(H(tube([[0, 0.002, 0.115, 0.006], [0, -0.038, 0.105, 0.006], [0, -0.048, 0.065, 0.006], [0, -0.040, 0.035, 0.006]], 4)), 0.002).add(H(box([0, 0.112, 0.05], [0.010, 0.012, 0.055], 0.004)), 0.002);
   m.layer('gunglow', 'gloss', 0xffffff, { ...o, glow: true, tris: 160, paint: () => glowC }).add(H(mir(box([0.0275, 0.064, 0.09], [0.004, 0.0062, 0.078], 0.002)))).add(H(cyl([0, 0.062, 0.405], 0.0165, 0.006, 0.002, Z)), 0);
 }
-/** Loose eyeball pointing along n. */
-export function eyeball(m, c, R, n, iris, w, o = {}) {
-  const pos = [], nor = [], col = [], mat = [], idx = [], irC = C(iris), wh = C(o.white ?? 0xefe6cc), A = [0, 0.13, 0.20, 0.21, 0.34, 0.46, 0.50, 0.54, 0.75, 1.05, 1.4, 1.75], SEG = 22, up = abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]; let X = [up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0]]; const l = hypot(...X); X = X.map((v) => v / l); const Y = [n[1] * X[2] - n[2] * X[1], n[2] * X[0] - n[0] * X[2], n[0] * X[1] - n[1] * X[0]];
-  A.forEach((a, i) => { for (let j = 0; j <= SEG; j++) { const t = (j / SEG) * PI * 2, s = sin(a), v = X.map((_, k) => X[k] * s * cos(t) + Y[k] * s * sin(t) + n[k] * cos(a)); for (let k = 0; k < 3; k++) { pos.push(c[k] + v[k] * R); } nor.push(...v); let q; if (i < 3) q = [0.004, 0.004, 0.006]; else if (i < 7) q = irC.map((x) => x * (0.7 + 0.5 * noise(cos(t) * 6, sin(t) * 6, a * 5)) * (i === 6 ? 0.3 : 1)); else { const vein = sstep(0.06, 0.0, abs(noise(cos(t) * 4, sin(t) * 4, a * 5))) * sstep(0.6, 1.2, a); q = mix(wh, C(0xa02a2a), vein * 0.8); } const dot2 = hypot(s * cos(t) + 0.24, s * sin(t) - 0.26) < 0.12 && i > 0; if (dot2) q = [1, 1, 1]; col.push(...q, 1); mat.push(0.05, 0, 0, 0.5); } });
-  for (let i = 0; i + 1 < A.length; i++) for (let j = 0; j < SEG; j++) { const a = i * (SEG + 1) + j, b = a + SEG + 1; if (i) idx.push(a, b, a + 1); idx.push(b, b + 1, a + 1); }
-  m.addRaw({ pos, nor, col: o.glow ? col.map((v, i) => (i % 4 === 3 ? 1 : v * o.glow)) : col, mat, idx, w, glow: !!o.glow });
+/** Cartoon eyeball looking along n: a white ball with a dot, and an optional heavy lid { lid: colour, open, slant }. */
+export function eyeball(m, c, R, n, w, o = {}) {
+  const pos = [], nor = [], col = [], mat = [], idx = [], P = o.pup ?? 0.23, wh = C(o.white ?? 0xffffff), pu = C(o.pupil ?? 0x060608), A = [0, P * 0.7, P, P * 1.001 + 0.004, 0.5, 0.85, 1.2, 1.57, 2.0, 2.5, PI], SEG = 26, st = SEG + 1, l0 = hypot(...n); n = n.map((v) => v / l0);
+  let X = [n[2], 0, -n[0]]; const l = hypot(...X) || 1; X = X.map((v) => v / l); const Y = [n[1] * X[2] - n[2] * X[1], n[2] * X[0] - n[0] * X[2], n[0] * X[1] - n[1] * X[0]];
+  A.forEach((a, i) => { for (let j = 0; j <= SEG; j++) { const t = (j / SEG) * PI * 2, s = sin(a), v = X.map((_, k) => X[k] * s * cos(t) + Y[k] * s * sin(t) + n[k] * cos(a)); pos.push(...v.map((q, k) => c[k] + q * R)); nor.push(...v); col.push(...(i < 3 ? pu : o.glow || wh), 1); mat.push(0, 0, 0, 0.5); } });
+  for (let i = 0; i + 1 < A.length; i++) for (let j = 0; j < SEG; j++) { const a = i * st + j, b = a + st; if (i) idx.push(a, b, a + 1); if (i + 2 < A.length) idx.push(b, b + 1, a + 1); }
+  m.addRaw({ pos, nor, col, mat, idx, w, glow: !!o.glow });
+  if (o.lid != null) { const a = o.open ?? 0.6, q = [-(o.slant || 0) * Math.sign(c[0] || 1) * 0.7, cos(a), -sin(a)]; m.layer(o.name || 'lid' + m.layers.length, 'skin', o.lid, { res: R * 0.075, tris: 420, w: o.lidW || w, group: 'lids', ao: R * 0.2, l2: 0.25, d: D.none, r: 0.9 }).add(sph(c, R * 1.07)).cut(half(c, q), 0.003); }
 }

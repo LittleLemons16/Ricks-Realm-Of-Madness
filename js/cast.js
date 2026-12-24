@@ -17,7 +17,7 @@ const rigOf = (id, fallback) => {
   for (const b of Object.values(rig.bones)) if (b.userData.sim) sims.push(b);
   rig.sims = sims; rig.extras = [];
   // one generous sphere per mesh, so a waving arm at the edge of the screen never pops out of view
-  for (const m of rig.meshes) { m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h * 0.5, 0), Math.max(h * 0.85, m.geometry.boundingSphere.radius * 1.35)); m.frustumCulled = true; }
+  for (const m of rig.meshes) { m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h * 0.5, 0), Math.max(h * 0.85, m.geometry.boundingSphere.radius * 1.35)); m.frustumCulled = true; const k = m.userData.ink; if (k) { k.boundingSphere = m.boundingSphere; k.frustumCulled = true; } }
   return rig;
 };
 export const CHARACTER_IDS = CREW;
@@ -36,7 +36,7 @@ export function buildArmor(id, dims) {
   for (const bone of ['torso', 'shoulderR', 'head']) {
     if (!hasModel(set + bone)) continue;
     const m = makeStatic(set + bone), d = m.userData.dims, w = dims.torsoR / d.tr, t = dims.torsoLen / d.tl, h = dims.headR / d.hr;
-    if (bone === 'torso') m.scale.set(w, t, w); else m.scale.setScalar(bone === 'head' ? h : (w + t) / 2);
+    if (bone === 'torso') m.scale.set(w * 1.12, t, w * 1.24); else m.scale.setScalar(bone === 'head' ? h * 1.10 : (w + t) / 2); // a loose fit, so clothes stay underneath
     if (bone === 'head' && dims.hc) m.position.set(dims.hc[0], dims.hc[1] - 0.25 * h, dims.hc[2]);
     parts[bone] = m;
   }
