@@ -79,7 +79,7 @@ export const LOOKS = {
     skyTop: 0x2f6ac8, skyMid: 0x9ccaf4, fog: 0xc4dcf4, zenith: 0x94bce8, near: 40, far: 420, height: [0.2, 0.0005, 0], maxHaze: 0.94,
     cloudLit: 0xffffff, cloudDark: 0xa8bcd8, cover: 0.52, cloudScale: 0.5, cloudSpeed: 0.006, cloudShadow: 0,
     ground: [0x4a8a3a, 0x5aa04a, 0x7ab85a], trail: 0x9a9a94, style: 6, skyline: 'suburb', skylineColor: 0x6a9a70,
-    grass: null, motes: { color: 0xfff4d8, n: 0.35, size: 1.1, rise: 0.02, swirl: 0.25, glow: 0.9 },
+    grass: { root: 0x3a7a34, tip: 0x9ad06a, h: 0.34, w: 0.032, density: 0.9, bend: 0.7 }, motes: { color: 0xfff4d8, n: 0.35, size: 1.1, rise: 0.02, swirl: 0.25, glow: 0.9 },
     grade: { exposure: 1.0, contrast: 0.32, saturation: 1.1, shadowTint: [-0.004, 0.002, 0.018], lightTint: [0.014, 0.008, -0.008], vignette: 0.4 },
   },
 };

@@ -48,6 +48,8 @@ It then launches full screen from its icon. The service worker caches nothing, s
 
 ## How to play
 
+The yard is yours to roam: a house you can walk into (living room, kitchen, bedroom, study), a pond with a fishing dock, a kitchen garden and orchard, a campfire, a treehouse, a trampoline, a barn and the street out front. Look for things to poke at.
+
 You start in **the Lantern Yard** (the hub). Walk up to a station and press interact:
 
 | Station | What it does |
@@ -163,6 +165,7 @@ js/stage.js              title-screen scene and the workshop's set dressing and 
 js/fx.js                 explosions, smoke, muzzle flashes, impacts, decals, dissolving bodies
 js/camera.js             follow camera with recoil and landing springs, cinematics, slow motion
 js/icons.js, thumbs.js   vector icons, and portraits/weapon pictures rendered from the 3D models
+js/estate.js             the house, gardens, pond, farm and street around the workshop
 js/world.js              terrain, the Lantern Yard hub, realm generation, the rift
                          shader, selective destruction, pickups
 js/combat.js             characters, weapons, gadgets, armor, loot tables, player controller,

@@ -26,7 +26,7 @@ export class CameraRig {
     this.y = null; this.ox = 0; this.oz = 0; this.pull = 1; this.t = 0;
     this.dip = new Spring(170, 17); this.recoil = new Spring(260, 24); this.punch = new Spring(120, 15); this.roll = 0;
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.f = new THREE.Vector3(); this.right = new THREE.Vector3(); this.aimDir = new THREE.Vector3();
-    this._a = new THREE.Vector3(); this._b = new THREE.Vector3();
+    this._a = new THREE.Vector3(); this._b = new THREE.Vector3(); this._d = new THREE.Vector3();
   }
   snap() { this.y = null; this.ox = this.oz = 0; this.pull = 1; for (const s of [this.dip, this.recoil, this.punch]) s.reset(); }
   land(k) { this.dip.hit(-clamp(k, 0, 1) * 5.5); }
@@ -50,12 +50,17 @@ export class CameraRig {
     const lag = 0.030 * (1 - aimK);
     this.ox = damp(this.ox, clamp(-p.vel.x * lag, -0.6, 0.6), 7, dt); this.oz = damp(this.oz, clamp(-p.vel.z * lag, -0.6, 0.6), 7, dt);
     const target = this._a.set(p.pos.x + this.ox, this.y + 1.6 * sc, p.pos.z + this.oz).addScaledVector(right, 0.85 + 0.3 * aimK);
+    if (g.world.kind === 'hub') { const k = g.world.clearLine(p.pos, target); if (k < 1) { target.x = p.pos.x + (target.x - p.pos.x) * k * 0.9; target.z = p.pos.z + (target.z - p.pos.z) * k * 0.9; } } // the shoulder stays on this side of a wall
     // looking up never drops the camera below the character: the rig stays level-ish behind the shoulder and the view tilts up instead
     const rigPitch = Math.max(g.camPitch, 0.1) - 0.07 * upT;
     const want = this.clearance(target, f, rigPitch, dist);
     this.pull = want < this.pull ? damp(this.pull, want, 22, dt) : damp(this.pull, want, 3.5, dt);
     const d = dist * this.pull;
     pos.copy(target).addScaledVector(f, -d * Math.cos(rigPitch)); pos.y += d * Math.sin(rigPitch);
+    if (g.world.kind === 'hub') { // never inside a wall: with your back against one, look over the head instead
+      const k = g.world.clearLine(p.pos, pos, 0.2); if (k < 1) { pos.x = p.pos.x + (pos.x - p.pos.x) * k; pos.z = p.pos.z + (pos.z - p.pos.z) * k; }
+      const near = Math.hypot(pos.x - p.pos.x, pos.z - p.pos.z); if (near < 1.5) pos.y += (1.5 - near) * 0.75;
+    }
     g.world.constrainCamera(pos, p.pos);
     look.copy(target).addScaledVector(f, 3); look.y -= Math.sin(Math.max(g.camPitch, 0.1)) * 1.2;
     if (upT > 0) {
@@ -72,8 +77,8 @@ export class CameraRig {
   }
   /** Share of the wished distance that is free of tall scenery between the character and the camera. */
   clearance(from, f, pitch, dist) {
-    const w = this.game.world; if (w.kind === 'hub') return 1;
-    const c = Math.cos(pitch), s = Math.sin(pitch); let best = 1;
+    const w = this.game.world, c = Math.cos(pitch), s = Math.sin(pitch); let best = 1;
+    if (w.kind === 'hub') { const L = dist * c; return Math.max(0.03, w.clearLine(from, this._d.copy(from).addScaledVector(f, -L)) - 0.03); }
     for (const o of w.colliders) {
       if (!o.alive || o.h < 2.4) continue;
       const dx = o.x - from.x, dz = o.z - from.z; if (dx * dx + dz * dz > (dist + o.r) * (dist + o.r)) continue;

@@ -11,6 +11,7 @@ import { buildCharacter, buildScenery, blinkRig } from './cast.js';
 import { lodFor } from './assets.js';
 import { gfx, noiseTexture } from './gfx.js';
 import { wallMaterial, yardDecor, yardLights } from './stage.js';
+import { buildEstate, updateEstate, ESTATE_R, HOUSE } from './estate.js';
 import { LOOKS, makeSky, makePlanet, makeSkyline, terrainMaterial, makeGrass, makeField, makeMotes } from './environment.js';
 
 /* ----------------------------------------------------------------------------
@@ -213,19 +214,6 @@ function stationModel(kind) {
         p.add(G.roundBox(0.8, 0.4, 0.5, 0.05), 0x8a8a8a, { pos: [-0.5, 2.25, 0] });
         p.glowAdd(G.capsule(0.08, 0.3, 6, 12), 0xff4fd8, { pos: [0.9, 1.4, 0] });
         break;
-      case 'house':
-        p.add(G.roundBox(16, 7.5, 12, 0.3), 0xe8d6b0, { pos: [0, 3.75, 0] });
-        p.add(G.lathe([[0, 3.2], [8.8, 0], [0, 0]], 4, Math.PI / 4), 0x7a4a3a, { pos: [0, 7.5, 0], scale: [1.35, 1, 1] });
-        for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
-          p.add(G.roundBox(1.6, 1.6, 0.2, 0.08), 0xffffff, { pos: [-5 + i * 5, 2.2 + j * 3.2, 6.02] });
-          p.glowAdd(G.roundBox(1.3, 1.3, 0.1, 0.05), 0xfff1b0, { pos: [-5 + i * 5, 2.2 + j * 3.2, 6.08] });
-        }
-        p.add(G.roundBox(1.4, 2.6, 0.2, 0.06), 0x6a3a22, { pos: [5.5, 1.3, 6.05] });
-        break;
-      case 'fence':
-        for (let i = 0; i < 9; i++) p.add(G.roundBox(0.3, 1.4, 0.12, 0.05), 0xf6f6f0, { pos: [-4.2 + i * 1.05, 0.7, 0] });
-        p.add(G.roundBox(9.6, 0.14, 0.1, 0.04), 0xf6f6f0, { pos: [0, 0.95, -0.05] });
-        break;
     }
   });
 }
@@ -247,6 +235,7 @@ export class World {
     this.flatZones = [];
     this.colliders = [];
     this.boxes = [];
+    this.platforms = []; // raised floors in the yard: { minX, maxX, minZ, maxZ | x, z, r, y, bounce }
     this.props = [];
     this.interactables = [];
     this.chests = [];
@@ -272,7 +261,7 @@ export class World {
     this.scene.add(this.root);
     this.colliders = []; this.boxes = []; this.props = []; this.interactables = []; this.chests = [];
     this.pickups = []; this.portals = []; this.camps = []; this.cells = []; this.flatZones = [];
-    this.bossArena = null; this.exitPortal = null; this.hubPortal = null; this.roomBox = null; this.floraChunks = null;
+    this.bossArena = null; this.exitPortal = null; this.hubPortal = null; this.roomBox = null; this.floraChunks = null; this.platforms = []; this.estate = null; this.rooms = null; this.yardLamps = null;
     this.skyFollow = []; this.game.env?.clear(); this.field?.tex.dispose(); this.field = null; this.gradeZones = null;
   }
 
@@ -285,7 +274,7 @@ export class World {
     return h;
   }
   heightAt(x, z) {
-    if (this.kind !== 'dimension') return 0;
+    if (this.kind !== 'dimension') { const f = this.platformAt(x, z); return f ? f.y : 0; }
     let h = this.rawHeight(x, z);
     for (const zn of this.flatZones) {
       const dx = x - zn.x, dz = z - zn.z;
@@ -296,6 +285,13 @@ export class World {
     if (r > this.edge) h += Math.pow(r - this.edge, 1.45) * 0.45;
     return h;
   }
+
+  platformAt(x, z) {
+    for (const f of this.platforms) if (f.r ? (x - f.x) ** 2 + (z - f.z) ** 2 < f.r * f.r : x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ) return f;
+    return null;
+  }
+  /** The room (workshop or house) a spot is in, if any. */
+  roomAt(p) { return this.rooms?.find((b) => p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ) || null; }
 
   /* ---------------- collision ---------------- */
   addCollider(x, z, r, h = 3, prop = null, y = null) {
@@ -335,7 +331,8 @@ export class World {
         hit = true;
       }
     }
-    const limit = this.kind === 'hub' ? 48 : this.edge + 6;
+    const limit = this.kind === 'hub' ? ESTATE_R : this.edge + 6;
+    const room = this.kind === 'hub' && this.roomAt(pos); if (room && pos.y > room.h - 2.1) pos.y = room.h - 2.1; // no jumping through ceilings
     const r = Math.hypot(pos.x, pos.z);
     if (r > limit) { pos.x *= limit / r; pos.z *= limit / r; hit = true; }
     return hit;
@@ -400,13 +397,9 @@ export class World {
     const yard = new THREE.Mesh(new THREE.CircleGeometry(400, 64), terrainMaterial(L, { vertexColors: false, color: 0x5c9c48, trail: false }));
     yard.rotation.x = -Math.PI / 2; yard.receiveShadow = true; yard.userData.disposable = true;
     this.root.add(yard);
-    const drive = new THREE.Mesh(new THREE.PlaneGeometry(10, 20), terrainMaterial(L, { vertexColors: false, color: 0x9a9a96, trail: false, style: 7 }));
-    drive.rotation.x = -Math.PI / 2; drive.position.set(0, 0.02, 21); drive.receiveShadow = true;
-    this.root.add(drive);
-
     // workshop shell (indestructible)
     const W = 14, D = 11, H = 7, T = 0.4;
-    this.roomBox = { minX: -W, maxX: W, minZ: -D, maxZ: D, h: H };
+    this.roomBox = { minX: -W, maxX: W, minZ: -D, maxZ: D, h: H }; this.rooms = [this.roomBox, HOUSE];
     const wallMat = wallMaterial(0xc9bb9e, 0x55676c, H);
     const wall = (w, h, d, x, y, z, color) => {
       const m = new THREE.Mesh(G.roundBox(w, h, d, 0.12, 20), color ? toonMaterial({ color }) : wallMat);
@@ -441,19 +434,14 @@ export class World {
       tube.rotation.z = Math.PI / 2; tube.position.set(x, H - 0.62, 5.5); this.root.add(tube);
     }
     const mid = new THREE.PointLight(0xe8f2ff, 11, 24, 1.4); mid.position.set(0, H - 1.0, 5); this.root.add(mid);
-    for (const l of yardLights(H)) this.root.add(l);
+    this.yardLamps = [mid, ...yardLights(H)]; for (const l of this.yardLamps) { this.root.add(l); l.userData.home = [l.position.clone(), l.color.getHex(), l.intensity, l.distance]; }
     this.root.add(yardDecor(W, D, H));
     const dust = makeMotes(L, gfx.motes, { box: [26, 6.5, 20], fixed: new THREE.Vector3(0, 3.4, 0) });
     if (dust) { this.root.add(dust); this.game.env.add(dust); }
 
-    // cottage next door + fence + trees
-    const house = stationModel('house'); house.position.set(-27, 0, 2); this.root.add(house);
-    this.addBox(-35, -19, -4, 8, 20);
-    for (const [x, z, r] of [[16, 18, 0], [-16, 18, 0], [6, 26, Math.PI / 2]]) { const f = stationModel('fence'); f.position.set(x, 0, z); f.rotation.y = r; this.root.add(f); }
-    const pal = { c1: 0x4a9a3a, c2: 0x6a4a2a, key: 'hub' };
-    for (const [x, z] of [[22, 12], [26, -8], [-22, 20], [20, 30], [-12, 32], [30, 20]]) {
-      const t = buildProp('tree', Math.abs(x + z) % 5, pal); t.position.set(x, 0, z); this.root.add(t); this.addCollider(x, z, 0.6, 6, null, 0);
-    }
+    // the clutter against the workshop walls is solid too
+    for (const [x0, x1, z0, z1, h] of [[-13.3, -10.3, 8.4, 10.3, 1.6], [10.8, 13.4, 7.8, 10.6, 1.5], [12.5, 13.7, 6.4, 7.6, 2.9], [-13.6, -12.6, -0.2, 1.4, 1.7], [8.9, 10, 9.4, 10.6, 1.5]]) this.addBox(x0, x1, z0, z1, h);
+    buildEstate(this, L);
 
     // stations (indestructible vendor stations)
     const station = (kind, x, z, rotY, label, action, r = 1.6) => {
@@ -483,7 +471,7 @@ export class World {
     this.portals.push(portal);
     this.interactables.push({ id: 'hubportal', kind: 'hubportal', label: 'Enter the Rift', pos: new THREE.Vector3(0, 0, -8.6), radius: 2.6, enabled: false });
 
-    this.spawn.set(0, 0, 4);
+    this._home = false; this.spawn.set(0, 0, 4);
     this.podPos = new THREE.Vector3(9.4, 0, -4);
   }
   setHubPortalOpen(open) {
@@ -902,6 +890,7 @@ export class World {
   update(dt) {
     SHARED_TIME.value += dt;
     this.cullFlora(this.game.camera);
+    if (this.estate) { updateEstate(this, dt, SHARED_TIME.value); this.lightRooms(); }
     // portals
     for (const p of this.portals) {
       const u = p.userData.mat.uniforms;
@@ -958,19 +947,31 @@ export class World {
     }
   }
 
-  /** Keep the camera inside the workshop when the player is inside it. */
-  constrainCamera(cam, target) {
-    if (this.kind === 'hub' && this.roomBox) {
-      const b = this.roomBox, m = 0.6;
-      const inside = target.x > b.minX && target.x < b.maxX && target.z > b.minZ && target.z < b.maxZ;
-      if (inside) {
-        cam.x = clamp(cam.x, b.minX + m, b.maxX - m);
-        cam.z = clamp(cam.z, b.minZ + m, b.maxZ - m);
-        cam.y = clamp(cam.y, 0.6, b.h - 0.5);
+  /** The yard's few lamps follow the player: they light the house while someone is home, the workshop otherwise. */
+  lightRooms() {
+    const p = this.game.localPlayer; if (!p || !this.yardLamps) return;
+    const home = p.pos.x < -17.5 && p.pos.x > -50 && p.pos.z > -12 && p.pos.z < 15; if (home === this._home) return; this._home = home;
+    this.yardLamps.forEach((l, i) => { const [pos, c, k, d] = l.userData.home, h = HOUSE_LAMPS[i % HOUSE_LAMPS.length]; if (home) { l.position.set(h[0], h[1], h[2]); l.color.setHex(h[3]); l.intensity = i < HOUSE_LAMPS.length ? h[4] : 0; l.distance = 15; } else { l.position.copy(pos); l.color.setHex(c); l.intensity = k; l.distance = d; } });
+  }
+
+  /** How far along a line you get before a wall of the yard: 1 = all the way. */
+  clearLine(from, to, pad = 0.25) {
+    const dx = to.x - from.x, dz = to.z - from.z; let best = 1;
+    for (const b of this.boxes) {
+      if (b.h < 6) continue; let t0 = 0, t1 = best;
+      for (const [o, d, mn, mx] of [[from.x, dx, b.minX - pad, b.maxX + pad], [from.z, dz, b.minZ - pad, b.maxZ + pad]]) {
+        if (Math.abs(d) < 1e-6) { if (o < mn || o > mx) { t0 = 2; break; } continue; }
+        const a = (mn - o) / d, c = (mx - o) / d; t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c)); if (t0 > t1) { t0 = 2; break; }
       }
-    } else {
-      const g = this.heightAt(cam.x, cam.z) + 0.6;
-      if (cam.y < g) cam.y = g;
+      if (t0 < best) best = t0;
     }
+    return best;
+  }
+  /** Keep the camera under the ceiling of the room the player is in, and above the ground. */
+  constrainCamera(cam, target) {
+    if (this.kind === 'hub') { const room = this.roomAt(target); cam.y = clamp(cam.y, 0.6, room ? room.h - 0.35 : 400); return; }
+    const g = this.heightAt(cam.x, cam.z) + 0.6;
+    if (cam.y < g) cam.y = g;
   }
 }
+const HOUSE_LAMPS = [[-38, 3.1, 6, 0xffe2b0, 22], [-25.4, 3.1, 7.4, 0xfff0cc, 16], [-40.5, 3.1, -4, 0xffd0c0, 15], [-27.5, 3.1, -4, 0xffdfae, 16], [-44, 1.2, 4.5, 0xff9a40, 8]];

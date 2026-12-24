@@ -363,7 +363,9 @@ export class Player {
         if (this.kind === 'local') this.game.camRig.land(0.25 + k * 0.75);
         if (this.vel.y < -9) { for (let i = 0; i < 5 + k * 7; i++) { const a = Math.random() * TAU; this.game.fx.emit('smoke', { pos: this.pos, vel: _v1.set(Math.cos(a) * (2 + k * 4), 0.5, Math.sin(a) * (2 + k * 4)), life: 0.5 + Math.random() * 0.3, size: 0.14 + k * 0.12, grow: 2, drag: 4, color: this.game.look?.trail ?? 0xc8bca8 }); } this.game.audio.play('land', { pos: this.pos, vol: 0.5 + k * 0.5 }); }
       }
+      const pad = world.kind === 'hub' && this.vel.y < -1 && world.platformAt(this.pos.x, this.pos.z);
       this.pos.y = ground; if (this.vel.y < 0) this.vel.y = 0; this.onGround = true; this.jumps = 0;
+      if (pad && pad.bounce && !this.slamPending) { this.vel.y = pad.bounce; this.onGround = false; this.squash = 0.25; if (this.kind === 'local') this.game.audio.play('jump'); }
       if (this.slamPending) this.landSlam();
     } else this.onGround = this.pos.y - ground < 0.05 && this.vel.y <= 0;
     world.resolveCollision(this.pos, this.radius * (this.bulkT > 0 ? 1.6 : this.carT > 0 ? 1.8 : 1));

@@ -1075,6 +1075,7 @@ class Game {
     switch (it.kind) {
       case 'station': this.ui.openScreen({ upgrades: 'upgrades', inventory: 'inventory', characters: 'chars', coop: 'coop', missions: 'missions' }[it.action]); break;
       case 'hubportal': this.launchPending(); break;
+      case 'flavor': { it.n = (it.n ?? Math.floor(Math.random() * it.lines.length)) + 1; this.toast(it.lines[it.n % it.lines.length], '#ffe08a'); this.audio.play('uiSelect'); break; }
       case 'chest': this.openChest(it.chest); break;
       case 'cell': this.freeCell(it.cell); break;
       case 'exitportal': this.goDeeper(); break;
@@ -1087,6 +1088,7 @@ class Game {
     if (w.kind === 'hub') {
       if (w.hubPortal?.open) out.push({ label: '◎', x: w.hubPortal.pos.x, z: w.hubPortal.pos.z, cls: 'portal' });
       else out.push({ label: '⌬', x: 5.2, z: -8.6, cls: 'objective' });
+      if (!w.roomAt(this.localPlayer.pos)) out.push({ label: '⌂', x: -35.7, z: 12, cls: 'camp' });
       return out;
     }
     for (const c of w.camps) if (c.state !== 'cleared') out.push({ label: '◆', x: c.pos.x, z: c.pos.z, cls: 'camp' });
