@@ -22,7 +22,7 @@ function decode(g, base, rigged, glow) {
   const geos = g.lods.map(([o, c]) => { const q = new THREE.BufferGeometry(); for (const k in A) q.setAttribute(k, A[k]); q.setIndex(new THREE.BufferAttribute(indices(base + o, c, n > 65535), 1)); return q; });
   geos[0].computeBoundingSphere(); geos[0].computeBoundingBox(); for (const q of geos) { q.boundingSphere = geos[0].boundingSphere; q.boundingBox = geos[0].boundingBox; } return geos;
 }
-export async function loadModels(onProgress = () => {}, url = 'models/models.bin?v=3') {
+export async function loadModels(onProgress = () => {}, url = 'models/models.bin?v=4') {
   if (blob) return; let res = null, err = null;
   for (let t = 0; t < 3 && !res; t++) { try { const r = await fetch(url, t ? { cache: 'reload' } : undefined); if (!r.ok) throw new Error('HTTP ' + r.status); const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProgress(total ? Math.min(1, got / total) : 0.5); } res = new Blob(parts); } catch (e) { err = e; await new Promise((k) => setTimeout(k, 400 * (t + 1))); } }
   if (!res) throw new Error('Could not load the game models. ' + (err?.message || ''));
