@@ -11,7 +11,7 @@ import { buildCharacter, buildScenery, blinkRig } from './cast.js';
 import { lodFor } from './assets.js';
 import { gfx, noiseTexture } from './gfx.js';
 import { wallMaterial, yardDecor, yardLights } from './stage.js';
-import { buildEstate, updateEstate, ESTATE_R, HOUSE } from './estate.js';
+import { buildEstate, indexYard, updateEstate, ESTATE_R, HOUSE } from './estate.js';
 import { LOOKS, makeSky, makePlanet, makeSkyline, terrainMaterial, makeGrass, makeField, makeMotes } from './environment.js';
 
 /* ----------------------------------------------------------------------------
@@ -261,7 +261,7 @@ export class World {
     this.scene.add(this.root);
     this.colliders = []; this.boxes = []; this.props = []; this.interactables = []; this.chests = [];
     this.pickups = []; this.portals = []; this.camps = []; this.cells = []; this.flatZones = [];
-    this.bossArena = null; this.exitPortal = null; this.hubPortal = null; this.roomBox = null; this.floraChunks = null; this.platforms = []; this.estate = null; this.rooms = null; this.yardLamps = null;
+    this.bossArena = null; this.exitPortal = null; this.hubPortal = null; this.roomBox = null; this.floraChunks = null; this.platforms = []; this.estate = null; this.pieces = null; this.rooms = null; this.yardLamps = null;
     this.skyFollow = []; this.game.env?.clear(); this.field?.tex.dispose(); this.field = null; this.gradeZones = null;
   }
 
@@ -471,7 +471,7 @@ export class World {
     this.portals.push(portal);
     this.interactables.push({ id: 'hubportal', kind: 'hubportal', label: 'Enter the Rift', pos: new THREE.Vector3(0, 0, -8.6), radius: 2.6, enabled: false });
 
-    this._home = false; this.spawn.set(0, 0, 4);
+    indexYard(this); this._home = false; this.spawn.set(0, 0, 4);
     this.podPos = new THREE.Vector3(9.4, 0, -4);
   }
   setHubPortalOpen(open) {

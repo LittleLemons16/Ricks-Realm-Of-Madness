@@ -21,7 +21,7 @@ const rb = (p) => (w, h, d, c, pos, rot) => p.add(G.roundBox(w, h, d, Math.min(0
 /** Plain box for the many small flat pieces (pickets, planks, books): a tenth of the triangles. */
 const sq = (p) => (w, h, d, c, pos, rot) => p.add(new THREE.BoxGeometry(w, h, d), c, { pos, rot });
 /** Scenery pieces are baked in place, one mesh per area, so far areas are skipped as a whole. */
-const area = (w, key, fn, opts) => { const g = withDetail(0.55, () => buildStatic('estate_' + key, fn, opts)); w.root.add(g); return g; };
+const area = (w, key, fn, opts) => { const g = withDetail(gfx.detail < 1 ? 0.34 : 0.55, () => buildStatic('estate_' + key, fn, opts)); w.root.add(g); if (key === 'house_inside') g.userData.hideFar = 16; return g; };
 
 /* ----------------------------------------------------------------------------
  * The house
@@ -271,12 +271,18 @@ export function buildEstate(w, L) {
   say('fish', -35, -33, 'Fish off the dock', ['You catch a boot. The boot looks disappointed.', 'Something nibbles, thinks about it, and writes you a rude bubble.', 'A fish! It hands you its business card and leaves.', 'You catch the pond\'s plug. You put it back quickly.'], 2.4);
   say('fire', FIRE.x, FIRE.z, 'Toast a marshmallow', ['Golden brown. Perfect. Do not mess with it.', 'It is on fire. That is how you know it is done.', 'Tarn says he has waited forty years for the right marshmallow.'], 3);
   say('scarecrow', 14.4, -26, 'Talk to the scarecrow', ['...', 'He is outstanding in his field.', 'You could swear he was facing the other way.'], 2.2);
-  w.estate = { sails, shine, fire: new THREE.Vector3(FIRE.x, 0, FIRE.z), smoke: 0 };
+  w.estate = { sails, shine, fire: new THREE.Vector3(FIRE.x, 0, FIRE.z), smoke: 0, cull: 0 };
 }
 
+/** Note every piece of the yard, so its ink lines (or all of it, for the furniture) can be left out at a distance. */
+export function indexYard(w) {
+  w.pieces = [];
+  for (const g of w.root.children) { const ink = []; g.traverse((m) => { if (m.userData.outline) ink.push(m); }); if (ink.length) w.pieces.push({ g, ink, hide: g.userData.hideFar || 0, box: new THREE.Box3().setFromObject(g) }); }
+}
 /** Small movements around the grounds, called every frame while the player is there. */
 export function updateEstate(w, dt, time) {
   const e = w.estate; if (!e) return; const fx = w.game.fx, p = w.game.localPlayer;
+  if ((e.cull -= dt) < 0 && p) { e.cull = 0.25; for (const q of w.pieces) { const d = q.box.distanceToPoint(p.pos); if (q.hide) q.g.visible = d < q.hide; for (const m of q.ink) m.visible = d < gfx.outlineFar; } }
   e.sails.rotation.z -= dt * 0.55; e.shine.scale.setScalar(1 + Math.sin(time * 0.9) * 0.05); e.shine.position.y = 0.085;
   if (!p) return;
   if (p.pos.distanceToSquared(e.fire) < 1600 && Math.random() < dt * 9) fx.emit('glow', { pos: e.fire.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.9, (Math.random() - 0.5) * 0.6)), vel: new THREE.Vector3(0, 1.8, 0), life: 1.1, size: 0.07, color: 0xffb04a, drag: 0.6, stretch: 0.1 });
