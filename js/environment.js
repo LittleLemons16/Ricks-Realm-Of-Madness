@@ -7,7 +7,7 @@
 // =============================================================================
 import * as THREE from 'three';
 import { makeRng, TAU, toonGradient } from './models.js';
-import { ATMOS, ATMOS_PARS, noiseTexture, gfx } from './gfx.js';
+import { ATMOS, ATMOS_PARS, noiseTexture } from './gfx.js';
 
 const TIME = { value: 0 }; // advanced by Environment.update
 const col = (h) => new THREE.Color(h);

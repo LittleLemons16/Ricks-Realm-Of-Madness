@@ -67,7 +67,7 @@ In each **realm**, clear the enemy camps and free any captives. Then enter the r
 
 **When you fall:** if your whole party goes down, your lantern relights in the Yard. Glints, Star Seeds and parts are kept; un-banked run loot is lost.
 
-**Story:** collect the four Spire Keys (Saltglass Reach, the Sunken Mire, the Chime Gardens, Kiln Hollow). Then enter the Null Spire, rescue Ossian, Old Tarn and Barnaby Croke, and shut down Null.
+**Story:** collect the four Spire Keys (Saltglass Reach, the Sunken Mire, the Chime Gardens, Kiln Hollow). Then enter the Null Spire, rescue Ossian, Old Tarn and Barnaby Croke, and shut down Null. After that the post starts arriving: follow a torn postmark through Ashfall to the Lost Post and get Null's letter back from Postmaster Stilt. Saves that had already finished the story carry on at chapter 6.
 
 **Selective destruction:** crystals, crates, scrap, trees, boulders and barricades break and drop Glints, health orbs and parts. Buildings, terrain and quest props are indestructible.
 
