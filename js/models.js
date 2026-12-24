@@ -326,7 +326,7 @@ function _buildProp(type, variant = 0, palette = {}) {
       case 'tree': { // three shapes: cotton puffs, a stacked cone of cushions, a spotted parasol
         const h = 3 + rr.range(0, 1.5), kind = variant % 3, hi = new THREE.Color(c1).lerp(new THREE.Color(0xffffff), 0.28).getHex(), lo = new THREE.Color(c1).multiplyScalar(0.72).getHex(), bx = rr.range(-0.35, 0.35), bz = rr.range(-0.35, 0.35);
         p.add(G.tube([[0, -0.1, 0], [bx, h * 0.4, bz], [-bx, h * 0.8, -bz], [0, h, 0]], 0.24, 24, 12), c2);
-        for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.4; p.add(G.capsule(0.13, 0.42, 6, 10), c2, { pos: [Math.sin(a) * 0.32, 0.10, Math.cos(a) * 0.32], dir: [Math.sin(a), 0.42, Math.cos(a)] }); }
+        for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.4; p.add(new THREE.CapsuleGeometry(0.13, 0.42, 2, 6), c2, { pos: [Math.sin(a) * 0.32, 0.10, Math.cos(a) * 0.32], dir: [Math.sin(a), 0.42, Math.cos(a)] }); }
         if (kind === 0) {
           for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + variant; p.add(G.sphere(rr.range(0.85, 1.15), 26, 18), i % 2 ? c1 : lo, { pos: [Math.sin(a) * 1.05, h + rr.range(-0.15, 0.25), Math.cos(a) * 1.05] }); }
           p.add(G.sphere(1.45, 28, 20), c1, { pos: [0, h + 0.75, 0] }); p.add(G.sphere(0.62, 20, 14), hi, { pos: [0.55, h + 1.75, 0.45] }); p.add(G.sphere(0.40, 16, 12), hi, { pos: [-0.7, h + 1.5, 0.6] });
@@ -344,7 +344,7 @@ function _buildProp(type, variant = 0, palette = {}) {
         const h = 3.2 + rr.range(0, 1.2), curl = (x, y, z, a, k) => { const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8, w = t * 5.2, r = k * (1 - t * 0.72); pts.push([x + Math.sin(a) * (k + t * k * 0.6 - Math.cos(w) * r), y + Math.sin(w) * r, z + Math.cos(a) * (k + t * k * 0.6 - Math.cos(w) * r)]); } return pts; };
         p.add(G.tube([[0, -0.1, 0], [0.28, h * 0.4, 0.1], [-0.18, h * 0.75, 0], [0.05, h, 0]], 0.21, 28, 12), c2); p.add(G.tube(curl(0.05, h, 0, variant * 1.1, 0.42), 0.12, 26, 8), c2); p.add(G.sphere(0.21, 12, 10), c2, { pos: [0.05, h, 0] });
         for (let i = 0; i < 4; i++) { const a = i * 1.57 + rr.range(0, 0.8), y = h * (0.42 + i * 0.13); p.add(G.tube([[0, y, 0], [Math.sin(a) * 0.4, y + 0.12, Math.cos(a) * 0.4], [Math.sin(a) * 0.7, y + 0.42, Math.cos(a) * 0.7]], 0.09, 12, 8), c2); p.add(G.tube(curl(Math.sin(a) * 0.7, y + 0.42, Math.cos(a) * 0.7, a, rr.range(0.2, 0.32)), 0.075, 20, 7), c2); }
-        for (let i = 0; i < 4; i++) { const a = i * 1.571; p.add(G.capsule(0.11, 0.4, 6, 8), c2, { pos: [Math.sin(a) * 0.3, 0.08, Math.cos(a) * 0.3], dir: [Math.sin(a), 0.4, Math.cos(a)] }); }
+        for (let i = 0; i < 4; i++) { const a = i * 1.571; p.add(new THREE.CapsuleGeometry(0.11, 0.4, 2, 6), c2, { pos: [Math.sin(a) * 0.3, 0.08, Math.cos(a) * 0.3], dir: [Math.sin(a), 0.4, Math.cos(a)] }); }
         p.add(G.torus(0.13, 0.05, 8, 18), 0x15101a, { pos: [0.24, h * 0.46, 0.20], scale: [1, 1.3, 1] });
         break;
       }
@@ -405,9 +405,9 @@ function _buildProp(type, variant = 0, palette = {}) {
         for (const k of [-1, 1]) p.add(G.torus(0.13, 0.035, 8, 16), c1, { pos: [k * 0.13, y + 0.1, 0], rot: [0.3, 0, k * 0.5] }); break;
       }
       case 'lettertree': { // envelopes for leaves
-        const h = 3.4 + rr.range(0, 1.2); p.add(G.tube([[0, -0.1, 0], [0.3, h * 0.4, 0.1], [-0.2, h * 0.75, 0], [0, h, 0]], 0.22, 26, 12), c2); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.4; p.add(G.capsule(0.12, 0.4, 6, 8), c2, { pos: [Math.sin(a) * 0.3, 0.1, Math.cos(a) * 0.3], dir: [Math.sin(a), 0.42, Math.cos(a)] }); }
+        const h = 3.4 + rr.range(0, 1.2); p.add(G.tube([[0, -0.1, 0], [0.3, h * 0.4, 0.1], [-0.2, h * 0.75, 0], [0, h, 0]], 0.22, 26, 12), c2); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.4; p.add(new THREE.CapsuleGeometry(0.12, 0.4, 2, 6), c2, { pos: [Math.sin(a) * 0.3, 0.1, Math.cos(a) * 0.3], dir: [Math.sin(a), 0.42, Math.cos(a)] }); }
         for (let i = 0; i < 5; i++) { const a = i * 1.257 + variant, y = h * 0.72 + (i % 3) * 0.4; p.add(G.tube([[0, y - 0.3, 0], [Math.sin(a) * 0.7, y + 0.3, Math.cos(a) * 0.7], [Math.sin(a) * 1.4, y + 0.5, Math.cos(a) * 1.4]], 0.08, 12, 7), c2); }
-        for (let i = 0; i < 26; i++) { const a = i * 2.4, t = i / 26, r = 0.6 + 1.25 * Math.sin(t * 2.7 + 0.25), y = h - 0.55 + t * 2.2; p.add(G.roundBox(0.72, 0.46, 0.05, 0.02, 14), [0xf4ead2, 0xdfe6f0, c1][i % 3], { pos: [Math.sin(a) * r, y, Math.cos(a) * r], rot: [0.5 * Math.sin(i * 3), a, 0.4 * Math.cos(i * 5)] }); if (i % 4 === 0) p.glowAdd(G.sphere(0.07, 8, 6), glow, { pos: [Math.sin(a) * (r + 0.05), y, Math.cos(a) * (r + 0.05)] }); }
+        for (let i = 0; i < 26; i++) { const a = i * 2.4, t = i / 26, r = 0.6 + 1.25 * Math.sin(t * 2.7 + 0.25), y = h - 0.55 + t * 2.2; p.add(new THREE.BoxGeometry(0.72, 0.46, 0.05), [0xf4ead2, 0xdfe6f0, c1][i % 3], { pos: [Math.sin(a) * r, y, Math.cos(a) * r], rot: [0.5 * Math.sin(i * 3), a, 0.4 * Math.cos(i * 5)] }); if (i % 4 === 0) p.glowAdd(G.sphere(0.07, 8, 6), glow, { pos: [Math.sin(a) * (r + 0.05), y, Math.cos(a) * (r + 0.05)] }); }
         break;
       }
       case 'belltree': { // a tree that grows bells
@@ -440,13 +440,13 @@ function _buildProp(type, variant = 0, palette = {}) {
         p.add(G.torus(0.25, 0.03, 8, 28), 0xffffff, { rot: [Math.PI / 2, 0, 0] });
         break;
       case 'flora': { // the common plant of each world; a glowing bulb is instanced on top at 1.1
-        const pale = new THREE.Color(c1).lerp(new THREE.Color(0xffffff), 0.35).getHex(), leaf = (a, l, w, c, y = 0.05, up = 0.5) => p.add(G.sphere(1, 12, 8), c, { pos: [Math.sin(a) * l * 0.5, y + l * up * 0.5, Math.cos(a) * l * 0.5], dir: [Math.sin(a), up, Math.cos(a)], scale: [w, l * 0.55, 0.05] });
+        const ball = (r) => new THREE.SphereGeometry(r, 7, 5), pale = new THREE.Color(c1).lerp(new THREE.Color(0xffffff), 0.35).getHex(), leaf = (a, l, w, c, y = 0.05, up = 0.5) => p.add(new THREE.OctahedronGeometry(1, 1), c, { pos: [Math.sin(a) * l * 0.5, y + l * up * 0.5, Math.cos(a) * l * 0.5], dir: [Math.sin(a), up, Math.cos(a)], scale: [w, l * 0.55, 0.05] });
         const stalk = (r = 0.05) => p.add(G.tube([[0, 0, 0], [0.12, 0.4, 0.05], [-0.06, 0.8, 0], [0, 1.08, 0]], r, 14, 7), c2);
         switch (palette.kind) {
           case 'toadstool': stalk(0.09); p.add(G.lathe([[0, 0.24], [0.26, 0.16], [0.42, -0.06], [0.36, -0.10], [0, 0.0]], 18), c1, { pos: [0, 1.02, 0] }); for (const [x, z, k] of [[0.42, 0.1, 0.6], [-0.3, 0.32, 0.45]]) { p.add(G.cyl(0.05, 0.07, k, 8), c2, { pos: [x, k / 2, z] }); p.add(G.hemi(0.24, Math.PI / 2, 14, 6), pale, { pos: [x, k - 0.03, z], scale: [1, 0.7, 1] }); } break;
           case 'coral': for (let i = 0; i < 5; i++) { const a = i * 1.257, h = 0.5 + (i % 3) * 0.22; p.add(G.cyl(0.12, 0.08, h, 12), i % 2 ? c1 : pale, { pos: [Math.sin(a) * 0.26, h / 2, Math.cos(a) * 0.26], dir: [Math.sin(a) * 0.35, 1, Math.cos(a) * 0.35] }); } stalk(0.07); break;
-          case 'cactus': p.add(G.capsule(0.19, 0.62, 8, 14), c1, { pos: [0, 0.48, 0] }); for (const k of [-1, 1]) p.add(G.tube([[0, 0.42 + k * 0.08, 0], [k * 0.34, 0.44 + k * 0.08, 0], [k * 0.38, 0.72 + k * 0.08, 0]], 0.085, 14, 8), c1); for (let i = 0; i < 8; i++) p.add(G.cone(0.025, 0.12, 5), 0xf4e4c0, { pos: [Math.sin(i * 2.4) * 0.2, 0.25 + i * 0.09, Math.cos(i * 2.4) * 0.2], dir: [Math.sin(i * 2.4), 0.2, Math.cos(i * 2.4)] }); p.add(G.cyl(0.06, 0.06, 0.2, 8), c2, { pos: [0, 0.98, 0] }); break;
-          case 'bloom': stalk(0.045); for (let i = 0; i < 6; i++) { const a = i * 1.047; p.add(G.sphere(0.17, 12, 8), i % 2 ? c1 : pale, { pos: [Math.sin(a) * 0.25, 1.08, Math.cos(a) * 0.25], scale: [1, 0.35, 1] }); } leaf(0.6, 0.7, 0.13, c2); leaf(3.4, 0.6, 0.13, c2); break;
+          case 'cactus': p.add(new THREE.CapsuleGeometry(0.19, 0.62, 2, 8), c1, { pos: [0, 0.48, 0] }); for (const k of [-1, 1]) p.add(G.tube([[0, 0.42 + k * 0.08, 0], [k * 0.34, 0.44 + k * 0.08, 0], [k * 0.38, 0.72 + k * 0.08, 0]], 0.085, 14, 8), c1); for (let i = 0; i < 8; i++) p.add(new THREE.ConeGeometry(0.03, 0.13, 3, 1, true), 0xf4e4c0, { pos: [Math.sin(i * 2.4) * 0.2, 0.25 + i * 0.09, Math.cos(i * 2.4) * 0.2], dir: [Math.sin(i * 2.4), 0.2, Math.cos(i * 2.4)] }); p.add(G.cyl(0.06, 0.06, 0.2, 8), c2, { pos: [0, 0.98, 0] }); break;
+          case 'bloom': stalk(0.045); for (let i = 0; i < 6; i++) { const a = i * 1.047; p.add(ball(0.17), i % 2 ? c1 : pale, { pos: [Math.sin(a) * 0.25, 1.08, Math.cos(a) * 0.25], scale: [1, 0.35, 1] }); } leaf(0.6, 0.7, 0.13, c2); leaf(3.4, 0.6, 0.13, c2); break;
           case 'thistle': p.add(G.tube([[0, 0, 0], [0.14, 0.45, 0], [-0.05, 0.85, 0], [0.02, 1.06, 0]], 0.05, 14, 6), c2); for (let i = 0; i < 6; i++) leaf(i * 1.047, 0.55 + (i % 2) * 0.25, 0.09, i % 2 ? c1 : c2, 0, 0.75); break;
           case 'aerial': p.add(G.cyl(0.05, 0.07, 1.05, 8), c2, { pos: [0, 0.52, 0] }); p.add(G.roundBox(0.5, 0.22, 0.5, 0.06), c2, { pos: [0, 0.1, 0] }); for (let i = 0; i < 3; i++) p.add(G.torus(0.20 - i * 0.045, 0.028, 6, 18), c1, { pos: [0, 0.48 + i * 0.18, 0], rot: [Math.PI / 2, 0, 0] }); break;
           case 'quill': stalk(0.045); for (let i = 0; i < 6; i++) { const a = i * 1.047, l = 0.75 + (i % 2) * 0.3; leaf(a, l, 0.10, i % 2 ? c1 : pale, 0, 1.3); } break;

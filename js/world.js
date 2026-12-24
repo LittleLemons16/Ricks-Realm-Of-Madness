@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import {
   G, buildStatic, buildProp, toonMaterial, addOutline,
   fbm2, noise2, makeRng, clamp, lerp, smoothstep, TAU,
+  withDetail,
 } from './models.js';
 import { buildCharacter, buildScenery, blinkRig } from './cast.js';
 import { lodFor } from './assets.js';
@@ -719,7 +720,7 @@ export class World {
    */
   scatterFlora(rng, zones) {
     const d = this.dim;
-    const plantGeo = buildProp('flora', 0, { ...d.flora, key: d.id }).userData.solid.geometry;
+    const plantGeo = withDetail(0.6, () => buildProp('flora', 0, { ...d.flora, key: d.id })).userData.solid.geometry;
     const grassGeo = buildProp('grass', 0, { c1: (this.look.grass?.tip ?? d.grass), key: d.id }).userData.solid.geometry;
     const bulbGeo = G.sphere(0.17, 14, 10);
     const plantMat = toonMaterial({ vertexColors: true }), grassMat = toonMaterial({ vertexColors: true }), bulbMat = new THREE.MeshBasicMaterial({});
@@ -777,8 +778,8 @@ export class World {
     if (!this.floraChunks) return;
     const far = 236;
     for (const c of this.floraChunks) {
-      const vis = Math.hypot(cam.position.x - c.x, cam.position.z - c.z) - c.r < far;
-      for (const m of c.meshes) m.visible = vis;
+      const away = Math.hypot(cam.position.x - c.x, cam.position.z - c.z) - c.r, vis = away < far;
+      for (const m of c.meshes) { m.visible = vis; for (const k of m.children) if (k.userData.outline) k.visible = away < gfx.outlineFar * 0.6; } // no ink on distant plants
     }
     for (const p of this.props) {
       if (!p.alive) continue;

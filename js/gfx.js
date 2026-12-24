@@ -181,10 +181,10 @@ export function noiseTexture() {
  * HDR post pipeline.
  * ------------------------------------------------------------------------- */
 export const QUALITY = {
-  low: { post: false, pixelRatio: 1, msaa: 0, ao: false, shafts: false, bloomMips: 0, shadow: 1024, grass: 0, motes: 90, lights: 0, detail: 0.5, terrain: 0, outlineFar: 34 },
-  medium: { post: true, pixelRatio: 1.5, msaa: 2, ao: false, shafts: false, bloomMips: 4, shadow: 1024, grass: 7000, motes: 220, lights: 1, detail: 0.7, terrain: 1, outlineFar: 48 },
-  high: { post: true, pixelRatio: 1.5, msaa: 4, ao: true, shafts: true, bloomMips: 5, shadow: 2048, grass: 22000, motes: 480, lights: 2, detail: 1, terrain: 1, outlineFar: 80 },
-  ultra: { post: true, pixelRatio: 2, msaa: 4, ao: true, shafts: true, bloomMips: 6, shadow: 4096, grass: 46000, motes: 800, lights: 3, detail: 1, terrain: 1, outlineFar: 160 },
+  low: { post: false, pixelRatio: 1, msaa: 0, ao: false, shafts: false, bloomMips: 0, shadow: 1024, grass: 0, motes: 90, lights: 0, detail: 0.5, outlineFar: 34 },
+  medium: { post: true, pixelRatio: 1.5, msaa: 2, ao: false, shafts: false, bloomMips: 4, shadow: 1024, grass: 7000, motes: 220, lights: 1, detail: 0.7, outlineFar: 48 },
+  high: { post: true, pixelRatio: 1.5, msaa: 4, ao: true, shafts: true, bloomMips: 5, shadow: 2048, grass: 22000, motes: 480, lights: 2, detail: 1, outlineFar: 80 },
+  ultra: { post: true, pixelRatio: 2, msaa: 4, ao: true, shafts: true, bloomMips: 6, shadow: 4096, grass: 46000, motes: 800, lights: 3, detail: 1, outlineFar: 160 },
 };
 export const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 export const QUALITY_NAMES = { low: 'Performance', medium: 'Balanced', high: 'High', ultra: 'Ultra' };

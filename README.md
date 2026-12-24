@@ -1,6 +1,6 @@
 # Rick's Realm of Madness
 
-An open-world 3D roguelike across six broken realms that runs in the browser. It is built with plain HTML, CSS, JavaScript and **Three.js** (r170, loaded as an ES module from a CDN). There is no build step and nothing to install.
+An open-world 3D roguelike across seven broken realms that runs in the browser. It is built with plain HTML, CSS, JavaScript and **Three.js** (r170, loaded as an ES module from a CDN). There is no build step and nothing to install.
 
 > The characters, enemies, worlds, items and story are original to this game.
 
